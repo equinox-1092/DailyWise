@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import type { StreakSummary } from '@/app/features/streaks/application/streaks';
 import type { DayResult } from '@/app/features/streaks/domain/daily-streak';
 import type { MonthOutcome } from '@/app/features/streaks/domain/monthly-streak';
-import { AppText, Button, Card, Icon, type IconName, Row } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button, Card, Icon, IconButton, type IconName, Row } from '@/app/shared/presentation/components/primitives';
 import { formatDate, monthLabel, plural } from '@/app/shared/presentation/format/format';
 import { type Palette, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
@@ -15,9 +15,9 @@ const dayLook = (d: DayResult, c: Palette): { icon: IconName; bg: string; fg: st
 };
 
 const MONTH_TEXT: Record<MonthOutcome, string> = {
-  CUMPLIDO: 'cumpliste tu meta de ahorro',
-  NO_CUMPLIDO: 'no llegaste a tu meta de ahorro',
-  SIN_INGRESOS: 'no hubo ingresos',
+  CUMPLIDO: 'meta cumplida',
+  NO_CUMPLIDO: 'meta no cumplida',
+  SIN_INGRESOS: 'sin ingresos',
 };
 
 export const StreakCard = ({
@@ -37,13 +37,13 @@ export const StreakCard = ({
         <AppText variant="label" muted>
           Racha diaria
         </AppText>
-        <Button label="?" kind="ghost" onPress={onExplain} style={{ minHeight: 48, minWidth: 48 }} />
+        <IconButton icon="help-circle-outline" label="Cómo funcionan las rachas" color={c.primary} onPress={onExplain} />
       </Row>
       <AppText variant="title" accessibilityLabel={`Racha diaria: ${plural(summary.current, 'día', 'días')}`}>
         {plural(summary.current, 'día', 'días')}
       </AppText>
       <AppText variant="caption" muted>
-        Mejor racha: {plural(summary.best, 'día', 'días')} · Protectores este mes: {summary.protectorsLeft} de 2
+        Mejor: {plural(summary.best, 'día', 'días')} · Protectores: {summary.protectorsLeft} de 2
       </AppText>
 
       {summary.thisMonth.length > 0 && (
@@ -62,38 +62,42 @@ export const StreakCard = ({
       {summary.todayConfirmed ? (
         <Row>
           <Icon name="check-circle-outline" size={20} color={c.good} />
-          <AppText style={{ flex: 1 }}>Hoy: marcaste que no gastaste. Cuenta al terminar el día.</AppText>
+          <AppText style={{ flex: 1 }}>Hoy sin gastos</AppText>
         </Row>
       ) : summary.canConfirmToday ? (
         <Button label="Hoy no gasté" kind="secondary" icon="wallet-outline" onPress={onConfirmNoSpend} />
-      ) : (
-        <AppText variant="caption" muted>
-          Hoy cuenta al terminar el día si no pasas tu límite.
-        </AppText>
-      )}
+      ) : null}
 
       <View style={[s.divider, { backgroundColor: c.border }]} />
       <AppText>
-        Racha mensual de ahorro: {plural(monthly.current, 'mes', 'meses')}
-        {monthly.best > monthly.current ? ` (mejor: ${monthly.best})` : ''}
+        Ahorro: {plural(monthly.current, 'mes seguido', 'meses seguidos')}
       </AppText>
       {monthly.lastMonth && monthly.lastOutcome && (
         <AppText variant="caption" muted>
-          En {monthLabel(monthly.lastMonth).toLowerCase()} {MONTH_TEXT[monthly.lastOutcome]}.
+          {monthLabel(monthly.lastMonth)}: {MONTH_TEXT[monthly.lastOutcome]}
         </AppText>
       )}
     </Card>
   );
 };
 
+const RuleLine = ({ icon, text }: { icon: IconName; text: string }) => {
+  const c = useTheme();
+  return (
+    <Row style={{ alignItems: 'flex-start' }}>
+      <Icon name={icon} size={20} color={c.primary} />
+      <AppText style={{ flex: 1 }}>{text}</AppText>
+    </Row>
+  );
+};
+
 /** Reglas de las rachas, para la hoja "?". */
 export const StreakRules = () => (
   <View style={{ gap: space.sm }}>
-    <AppText>Un día suma a tu racha si gastas igual o menos que tu presupuesto de ese día.</AppText>
-    <AppText>Si un día no gastas nada, toca &quot;Hoy no gasté&quot; ese mismo día. Un día sin registros no suma.</AppText>
-    <AppText>Tienes 2 protectores cada mes. Si un día no cumples, se usa un protector y ese día cuenta igual.</AppText>
-    <AppText>Puedes corregir los días de este mes y la racha se recalcula. Los meses ya cerrados no cambian.</AppText>
-    <AppText>La racha mensual suma un mes si al cerrarlo apartaste tu meta de ahorro. Un mes sin ingresos no cuenta.</AppText>
+    <RuleLine icon="check" text="Suma un día si no pasas tu presupuesto." />
+    <RuleLine icon="wallet-outline" text='Un día sin registros no suma. ¿No gastaste? Toca "Hoy no gasté".' />
+    <RuleLine icon="shield-check-outline" text="Tienes 2 protectores al mes; cada uno salva un día." />
+    <RuleLine icon="piggy-bank-outline" text="Suma un mes si apartas tu meta. Un mes sin ingresos no cuenta." />
   </View>
 );
 

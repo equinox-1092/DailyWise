@@ -262,7 +262,7 @@ export const OptionCard = ({
       onPress={onPress}
       style={({ pressed }) => [
         s.option,
-        { backgroundColor: selected ? c.primarySoft : c.surface, borderColor: selected ? c.primary : c.border },
+        { backgroundColor: selected ? c.primarySoft : c.surface, borderColor: selected ? c.primary : c.borderStrong },
         pressed && { transform: [{ scale: 0.98 }] },
       ]}
     >

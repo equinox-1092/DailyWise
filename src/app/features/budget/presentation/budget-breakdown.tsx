@@ -35,10 +35,9 @@ export const BudgetBreakdown = ({ budget }: { budget: DailyBudget }) => {
       <Line label={`÷ ${plural(budget.daysToCover, 'día', 'días')}`} value={`hasta ${formatDate(budget.windowEnd)}`} />
       <Line label="= Por día" value={formatMoney(budget.budgetCents)} strong />
       <AppText variant="caption" muted>
-        Cubrimos {plural(budget.daysToCover, 'día', 'días')} {REASON[budget.windowReason]}, contando hoy. Redondeamos hacia
-        abajo al céntimo. Se calcula al empezar el día y no cambia hasta mañana; lo que no gastes se reparte en los días
-        siguientes.
-        {budget.shortfallCents > 0 && ` Como el resultado es negativo, hoy es S/ 0.00 y te faltan ${formatMoney(budget.shortfallCents)} en total.`}
+        {plural(budget.daysToCover, 'día', 'días')} {REASON[budget.windowReason]}, contando hoy. No cambia hasta mañana; lo que
+        no gastes pasa a los días siguientes.
+        {budget.shortfallCents > 0 && ` Te faltan ${formatMoney(budget.shortfallCents)}, así que hoy es S/ 0.00.`}
       </AppText>
     </View>
   );

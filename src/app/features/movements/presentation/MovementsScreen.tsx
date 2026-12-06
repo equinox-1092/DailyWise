@@ -102,7 +102,7 @@ export const MovementsScreen = () => {
           value={filter}
           onChange={setFilter}
         />
-        <FirstTimeHint hintKey="movimientos" text="Toca un movimiento para editarlo o eliminarlo. Cambia de mes con las flechas." />
+        <FirstTimeHint hintKey="movimientos" text="Toca un movimiento para editarlo." />
       </View>
       <FlashList
         data={rows}
@@ -125,7 +125,7 @@ export const MovementsScreen = () => {
             <EmptyState
               icon="format-list-bulleted"
               title="Sin movimientos este mes"
-              body="Registra un gasto o ingreso con el botón + de abajo."
+              body="Registra uno con +."
               action={{ label: 'Registrar', onPress: () => router.push('/registrar') }}
             />
           ) : null

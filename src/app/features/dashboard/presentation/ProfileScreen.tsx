@@ -42,7 +42,7 @@ export const ProfileScreen = () => {
   const enableReminders = async () => {
     const granted = await notifier.ensurePermission();
     if (granted) await onboarding.refreshReminders(userId);
-    showToast({ message: granted ? 'Recordatorios activados.' : 'Activa las notificaciones en Ajustes del sistema.' });
+    showToast({ message: granted ? 'Recordatorios activados.' : 'Actívalas en los ajustes del celular.' });
   };
 
   const seed = async () => {
@@ -66,13 +66,13 @@ export const ProfileScreen = () => {
         </AppText>
         {fixed && <AppText muted money>Cobras {formatMoney(fixed.amountCents)} ({fixed.schedule.frequency.toLowerCase()})</AppText>}
         <AppText muted money>Ahorro: {savings} · Colchón: {formatMoney(profile.cushionCents)}</AppText>
-        <AppText variant="caption" muted>Usas DailyWise desde el {formatDate(profile.openingDate)}.</AppText>
+        <AppText variant="caption" muted>Desde el {formatDate(profile.openingDate)}</AppText>
         <Button label="Cambiar perfil" kind="secondary" icon="account-edit-outline" onPress={() => router.push('/configuracion?modo=editar')} />
       </Card>
       <Card>
-        <LinkRow icon="shape-outline" label="Categorías y presupuestos" href="/categorias" />
+        <LinkRow icon="shape-outline" label="Categorías" href="/categorias" />
         <LinkRow icon="calendar-sync-outline" label="Pagos fijos" href="/pagos-fijos" />
-        <LinkRow icon="school-outline" label="Ver el tutorial otra vez" href="/tutorial" />
+        <LinkRow icon="school-outline" label="Ver tutorial" href="/tutorial" />
       </Card>
       <BackupCard />
       <Button label="Activar recordatorios" kind="secondary" icon="bell-outline" onPress={enableReminders} />

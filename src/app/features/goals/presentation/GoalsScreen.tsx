@@ -15,8 +15,8 @@ type Form = { id: number | null; name: string; targetCents: number | null };
 type Move = { goal: GoalView; kind: 'APORTAR' | 'RETIRAR'; amountCents: number | null };
 
 const estimateText = (e: GoalEstimate): string => {
-  if (e.kind === 'FECHA') return `A tu ritmo de aportes, la logras el ${formatDate(e.date)}.`;
-  if (e.kind === 'SIN_RITMO') return 'Aporta para ver cuándo la lograrás.';
+  if (e.kind === 'FECHA') return `A este ritmo: ${formatDate(e.date)}`;
+  if (e.kind === 'SIN_RITMO') return 'Aporta para ver tu fecha';
   return 'Meta lograda.';
 };
 
@@ -95,7 +95,7 @@ export const GoalsScreen = () => {
       showToast({
         message:
           kind === 'APORTAR'
-            ? `Apartaste ${formatMoney(amount)} para ${goal.name}. Tu presupuesto lo descontará desde mañana.`
+            ? `Apartaste ${formatMoney(amount)} para ${goal.name}. Cuenta desde mañana.`
             : `Retiraste ${formatMoney(amount)} de ${goal.name}.`,
         actionLabel: 'Deshacer',
         onAction: () =>
@@ -112,7 +112,7 @@ export const GoalsScreen = () => {
       const removed = await goals.remove(userId, goal.id);
       invalidate();
       showToast({
-        message: removed.savedCents > 0 ? `Eliminaste ${goal.name}. ${formatMoney(removed.savedCents)} vuelven a tu disponible.` : `Eliminaste ${goal.name}.`,
+        message: removed.savedCents > 0 ? `${goal.name} eliminada. ${formatMoney(removed.savedCents)} vuelven a tu disponible.` : `${goal.name} eliminada.`,
         actionLabel: 'Deshacer',
         onAction: () => void goals.undoRemove(userId, removed).then(invalidate),
       });
@@ -134,13 +134,13 @@ export const GoalsScreen = () => {
         <>
           <FirstTimeHint
             hintKey="metas"
-            text="Lo que aportas a una meta se aparta: deja de estar disponible para gastar desde mañana. Puedes retirarlo cuando quieras."
+            text="Lo que aportas se aparta. Puedes retirarlo cuando quieras."
           />
           {data.items.length === 0 ? (
             <EmptyState
               icon="flag-outline"
               title="Crea tu primera meta"
-              body="Ponle nombre y monto, por ejemplo: laptop, S/ 2,500. Te mostraremos cuándo llegarás según tus aportes."
+              body="Ej.: laptop, S/ 2,500."
               action={{ label: 'Crear meta', onPress: newGoal }}
             />
           ) : (
@@ -164,7 +164,7 @@ export const GoalsScreen = () => {
         {form && (
           <>
             <TextField label="Nombre" value={form.name} onChangeText={(name) => setForm({ ...form, name })} placeholder="Ej.: Laptop" maxLength={40} />
-            <CentsInput label="Monto que quieres juntar" cents={form.targetCents} onCents={(targetCents) => setForm({ ...form, targetCents })} />
+            <CentsInput label="Monto a juntar" cents={form.targetCents} onCents={(targetCents) => setForm({ ...form, targetCents })} />
             {error && <AppText accessibilityLiveRegion="polite" color={c.bad}>{error}</AppText>}
             <Button label="Guardar meta" icon="check" onPress={saveForm} />
           </>
@@ -185,7 +185,7 @@ export const GoalsScreen = () => {
               hint={
                 move.kind === 'APORTAR'
                   ? `Puedes apartar hasta ${formatMoney(Math.max(0, data.spendable))}.`
-                  : `En esta meta tienes ${formatMoney(move.goal.savedCents)}. Vuelve a tu disponible.`
+                  : `Tienes ${formatMoney(move.goal.savedCents)} aquí.`
               }
             />
             {error && <AppText accessibilityLiveRegion="polite" color={c.bad}>{error}</AppText>}

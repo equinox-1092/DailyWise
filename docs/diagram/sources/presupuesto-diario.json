@@ -1,0 +1,265 @@
+{
+ "schema_version": 1,
+ "diagram_type": "sequence",
+ "meta": {
+  "title": "DailyWise: cómo se calcula \"Puedes gastar hoy\"",
+  "locale": "es",
+  "output": "docs/diagramas/presupuesto-diario.html",
+  "quality_profile": "showcase",
+  "repository": {
+   "url": "https://github.com/equinox-1092/DailyWise.git",
+   "provider": "github",
+   "revision": "b7785de2abef7727e460ffe391dd520cd5fe83e6"
+  }
+ },
+ "participants": [
+  {
+   "id": "inicio",
+   "type": "frontend",
+   "label": "Inicio",
+   "sublabel": "HomeScreen",
+   "sources": [
+    {
+     "path": "src/app/features/dashboard/presentation/HomeScreen.tsx",
+     "line": 27,
+     "end_line": 36
+    }
+   ]
+  },
+  {
+   "id": "budget",
+   "type": "backend",
+   "label": "Caso de uso budget",
+   "sublabel": "home / budgetFor",
+   "sources": [
+    {
+     "path": "src/app/features/budget/application/budget.ts",
+     "line": 77,
+     "end_line": 84,
+     "label": "budgetFor"
+    },
+    {
+     "path": "src/app/features/budget/application/budget.ts",
+     "line": 119,
+     "end_line": 149,
+     "label": "home"
+    }
+   ]
+  },
+  {
+   "id": "dominio",
+   "type": "backend",
+   "label": "Dominio",
+   "sublabel": "computeDailyBudget",
+   "sources": [
+    {
+     "path": "src/app/features/budget/domain/daily-budget.ts",
+     "line": 30,
+     "end_line": 36
+    }
+   ]
+  },
+  {
+   "id": "ledger",
+   "type": "backend",
+   "label": "Repositorios SQLite",
+   "sublabel": "ledger, savings, fixedPayments",
+   "sources": [
+    {
+     "path": "src/app/features/budget/data/sqlite-budget-repositories.ts",
+     "line": 60,
+     "end_line": 110,
+     "label": "ledger"
+    },
+    {
+     "path": "src/app/features/budget/data/sqlite-budget-repositories.ts",
+     "line": 138,
+     "end_line": 144,
+     "label": "savings"
+    },
+    {
+     "path": "src/app/features/fixed-payments/data/sqlite-fixed-payment-repository.ts",
+     "line": 134,
+     "end_line": 145,
+     "label": "fijos pendientes"
+    }
+   ]
+  },
+  {
+   "id": "db",
+   "type": "database",
+   "label": "dailywise.db",
+   "sublabel": "daily_budget_snapshots",
+   "sources": [
+    {
+     "path": "src/app/shared/data/sqlite/migrations.ts",
+     "line": 102,
+     "end_line": 117
+    }
+   ]
+  }
+ ],
+ "segments": [
+  {
+   "from": 150,
+   "to": 270,
+   "label": "¿Ya se calculó hoy?"
+  },
+  {
+   "from": 280,
+   "to": 522,
+   "label": "Solo la primera vez del día"
+  },
+  {
+   "from": 532,
+   "to": 622,
+   "label": "En paralelo con el cálculo"
+  }
+ ],
+ "messages": [
+  {
+   "id": "m1",
+   "from": "inicio",
+   "to": "budget",
+   "y": 165,
+   "label": "home(usuario, perfil)",
+   "variant": "emphasis"
+  },
+  {
+   "id": "m2",
+   "from": "budget",
+   "to": "ledger",
+   "y": 197,
+   "label": "ledger.getSnapshot(hoy)"
+  },
+  {
+   "id": "m3",
+   "from": "ledger",
+   "to": "db",
+   "y": 229,
+   "label": "SELECT"
+  },
+  {
+   "id": "m4",
+   "from": "db",
+   "to": "ledger",
+   "y": 261,
+   "label": "fila o nada",
+   "variant": "return"
+  },
+  {
+   "id": "m5",
+   "from": "budget",
+   "to": "ledger",
+   "y": 292,
+   "label": "ledger + savings + fixedPayments",
+   "note": "saldo neto, ahorro y fijos pendientes con fecha < hoy"
+  },
+  {
+   "id": "m6",
+   "from": "ledger",
+   "to": "budget",
+   "y": 348,
+   "label": "totales",
+   "variant": "return"
+  },
+  {
+   "id": "m7",
+   "from": "budget",
+   "to": "dominio",
+   "y": 380,
+   "label": "computeDailyBudget"
+  },
+  {
+   "id": "m8",
+   "from": "dominio",
+   "to": "budget",
+   "y": 412,
+   "label": "libre ÷ días = por día",
+   "variant": "return"
+  },
+  {
+   "id": "m9",
+   "from": "budget",
+   "to": "ledger",
+   "y": 444,
+   "label": "ledger.saveSnapshot"
+  },
+  {
+   "id": "m10",
+   "from": "ledger",
+   "to": "db",
+   "y": 476,
+   "label": "INSERT OR IGNORE",
+   "variant": "emphasis",
+   "note": "gana el primero: el monto no cambia hasta mañana"
+  },
+  {
+   "id": "m11",
+   "from": "budget",
+   "to": "ledger",
+   "y": 545,
+   "label": "ledger.spentOn(hoy)"
+  },
+  {
+   "id": "m12",
+   "from": "ledger",
+   "to": "budget",
+   "y": 577,
+   "label": "gastado hoy",
+   "variant": "return"
+  },
+  {
+   "id": "m13",
+   "from": "budget",
+   "to": "inicio",
+   "y": 609,
+   "label": "restante + semáforo",
+   "variant": "return"
+  }
+ ],
+ "activations": [
+  {
+   "participant": "budget",
+   "from": 160,
+   "to": 615,
+   "type": "backend"
+  },
+  {
+   "participant": "ledger",
+   "from": 192,
+   "to": 267,
+   "type": "backend"
+  },
+  {
+   "participant": "db",
+   "from": 224,
+   "to": 267,
+   "type": "database"
+  },
+  {
+   "participant": "dominio",
+   "from": 375,
+   "to": 418,
+   "type": "backend"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "emerald",
+   "title": "Fijo durante el día",
+   "items": [
+    "El primer cálculo del día se guarda en daily_budget_snapshots",
+    "Un ingreso de hoy cuenta desde mañana"
+   ]
+  },
+  {
+   "dot": "cyan",
+   "title": "Fórmula",
+   "items": [
+    "libre = disponible − ahorro − fijos − colchón",
+    "por día = floor(libre ÷ días a cubrir)"
+   ]
+  }
+ ]
+}

@@ -32,11 +32,12 @@ const PaymentRow = ({
     <TextField label="Nombre" value={payment.name} onChangeText={(name) => onChange({ ...payment, name })} error={errorFor(errors, `pago.${index}.nombre`)} />
     <CentsInput label="Monto" cents={payment.amountCents || null} onCents={(c) => onChange({ ...payment, amountCents: c ?? 0 })} error={errorFor(errors, `pago.${index}.monto`)} />
     <TextField
-      label="Día de vencimiento (1 a 31)"
+      label="Día de vencimiento"
       keyboardType="number-pad"
       defaultValue={payment.dueDay ? String(payment.dueDay) : ''}
       onChangeText={(t) => onChange({ ...payment, dueDay: Number(t) || 0 })}
       error={errorFor(errors, `pago.${index}.vencimiento`)}
+      hint="1 a 31. 31 = fin de mes."
     />
     <AppText variant="label">Categoría</AppText>
     <Choice
@@ -63,7 +64,7 @@ export const FixedPaymentsStep = ({ draft, update, errors }: StepProps) => {
     <>
       <Question
         title={optional ? '¿Tienes pagos fijos? (opcional)' : 'Tus pagos fijos'}
-        help="Pagos que se repiten cada mes. Reservamos su dinero para que no lo gastes antes del vencimiento."
+        help="Los que se repiten cada mes. Guardamos su dinero."
       />
       {payments.map((p, i) => (
         <PaymentRow
@@ -75,14 +76,14 @@ export const FixedPaymentsStep = ({ draft, update, errors }: StepProps) => {
           onRemove={() => setPayments(payments.filter((_, j) => j !== i))}
         />
       ))}
-      <AppText variant="label">Agregar rápido</AppText>
+      <AppText variant="label">Agregar</AppText>
       <Wrap>
         {QUICK_PAYMENTS.map((name) => (
           <Chip key={name} label={name} icon="plus" selected={false} onPress={() => add(name)} />
         ))}
       </Wrap>
-      <Button label="Agregar otro pago" kind="secondary" icon="plus" onPress={() => add()} />
-      {payments.length === 0 && <Note>Si no tienes pagos fijos, continúa. Puedes agregarlos después en Perfil.</Note>}
+      <Button label="Otro pago" kind="secondary" icon="plus" onPress={() => add()} />
+      {payments.length === 0 && <Note>¿Ninguno? Continúa.</Note>}
     </>
   );
 };
@@ -90,9 +91,9 @@ export const FixedPaymentsStep = ({ draft, update, errors }: StepProps) => {
 const CushionField = ({ draft, update, errors, today }: StepProps) => {
   const s = setupSuggestions(draft, today);
   const origin = {
-    PORCENTAJE_SUELDO: '5 % de tu ingreso mensual',
-    PORCENTAJE_PROMEDIO: '10 % de tu promedio mensual (los ingresos variables necesitan más margen)',
-    MONTO_BASE: 'un monto base, porque no indicaste un promedio de ingresos',
+    PORCENTAJE_SUELDO: ' (5 % de tu ingreso)',
+    PORCENTAJE_PROMEDIO: ' (10 % de tu promedio)',
+    MONTO_BASE: '',
   }[s.cushionExplanation];
   return (
     <CentsInput
@@ -100,14 +101,14 @@ const CushionField = ({ draft, update, errors, today }: StepProps) => {
       cents={draft.cushionCents ?? s.cushionCents}
       onCents={(c) => update({ cushionCents: c ?? undefined })}
       error={errorFor(errors, 'colchon')}
-      hint={`Sugerido: ${formatMoney(s.cushionCents)}, que es ${origin}. No se reparte en tus días.`}
+      hint={`Sugerido: ${formatMoney(s.cushionCents)}${origin}.`}
     />
   );
 };
 
 export const CushionStep = (props: StepProps) => (
   <>
-    <Question title="Un colchón para imprevistos" help="Dinero que no cuenta para tu gasto diario: para una emergencia o un gasto inesperado." />
+    <Question title="Colchón para imprevistos" help="Dinero aparte para emergencias." />
     <CushionField {...props} />
   </>
 );
@@ -118,15 +119,12 @@ export const EstimatesStep = (props: StepProps) => {
   const estimates = draft.categoryEstimates ?? {};
   return (
     <>
-      <Question title="¿Cuánto gastas al mes en cada categoría?" help="Usamos estos montos como presupuesto mensual por categoría." />
-      <Note>
-        Sugerencia: repartimos tu dinero libre al mes ({formatMoney(Math.max(0, s.freeMonthlyCents))} = ingreso − pagos fijos − ahorro) según
-        proporciones comunes. Ajústalas a tu realidad.
-      </Note>
+      <Question title="Gasto por categoría" help="Lo que gastas al mes en cada una." />
+      <Note>Sugerido según tus {formatMoney(Math.max(0, s.freeMonthlyCents))} libres al mes. Ajústalo.</Note>
       {DEFAULT_CATEGORIES.map((c) => (
         <CentsInput
           key={c.name}
-          label={`${c.name} (sugerido ${formatPercent(c.share)})`}
+          label={c.name}
           cents={estimates[c.name] ?? s.categoryBudgets[c.name]}
           onCents={(cents) => update({ categoryEstimates: { ...s.categoryBudgets, ...estimates, [c.name]: cents ?? 0 } })}
           error={errors.estimados && estimates[c.name] === -1 ? errorFor(errors, 'estimados') : undefined}
@@ -140,7 +138,7 @@ export const EstimatesStep = (props: StepProps) => {
 
 export const BalanceStep = ({ draft, update, errors }: StepProps) => (
   <>
-    <Question title="¿Cuánto dinero tienes hoy?" help="Suma efectivo, cuentas y billeteras (Yape/Plin). Solo te lo preguntamos una vez." />
+    <Question title="¿Cuánto tienes hoy?" help="Efectivo, cuentas y Yape/Plin." />
     <CentsInput label="Saldo actual" cents={draft.openingBalanceCents} onCents={(c) => update({ openingBalanceCents: c ?? undefined })} error={errorFor(errors, 'saldo')} />
   </>
 );
@@ -151,7 +149,7 @@ export const SavingsStep = ({ draft, update, errors, today }: StepProps) => {
   const synced = syncSavings(goal.mode === 'PORCENTAJE' ? { percent: goal.value } : { amountCents: goal.value }, income);
   return (
     <>
-      <Question title="Tu meta de ahorro mensual" help="Escríbela en % o en soles: el otro valor se calcula solo." />
+      <Question title="Meta de ahorro mensual" help="En % o en soles." />
       <Choice
         options={[{ value: 'PORCENTAJE', label: 'En %' }, { value: 'MONTO', label: 'En S/' }] as const}
         value={goal.mode}
@@ -160,7 +158,7 @@ export const SavingsStep = ({ draft, update, errors, today }: StepProps) => {
       {goal.mode === 'PORCENTAJE' ? (
         <TextField
           key="pct"
-          label="Porcentaje de tu ingreso mensual"
+          label="Porcentaje"
           keyboardType="decimal-pad"
           defaultValue={String(goal.value / 100)}
           onChangeText={(t) => update({ savings: { mode: 'PORCENTAJE', value: Math.round(Number(t.replace(',', '.')) * 100) } })}
@@ -173,7 +171,6 @@ export const SavingsStep = ({ draft, update, errors, today }: StepProps) => {
         <AppText variant="heading" money>
           {formatPercent(synced.percent)} = {formatMoney(synced.amountCents)} al mes
         </AppText>
-        <Note>Se aparta en proporción a lo que cobras: si cobras la mitad del mes, apartas la mitad de la meta.</Note>
       </Card>
     </>
   );

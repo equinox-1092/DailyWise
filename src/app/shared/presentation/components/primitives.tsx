@@ -89,8 +89,10 @@ export const Button = ({
   style?: ViewStyle;
 }) => {
   const c = useTheme();
-  const bg = { primary: c.primary, brand: brand.teal, secondary: c.surfaceAlt, ghost: 'transparent', danger: c.badSoft }[kind];
-  const fg = { primary: c.onPrimary, brand: brand.paper, secondary: c.text, ghost: c.primary, danger: c.bad }[kind];
+  // Secundario: relleno del acento; ghost: contorno del acento. Ambos se leen como botón sobre una tarjeta blanca.
+  const bg = { primary: c.primary, brand: brand.teal, secondary: c.primarySoft, ghost: 'transparent', danger: c.badSoft }[kind];
+  const fg = { primary: c.onPrimary, brand: brand.paper, secondary: c.primary, ghost: c.primary, danger: c.bad }[kind];
+  const edge = { primary: c.primary, brand: 'transparent', secondary: `${c.primary}59`, ghost: c.primary, danger: c.bad }[kind];
   const off = disabled || loading;
   // Escala en el hilo de UI: responde al tocar (no al soltar) y se puede interrumpir.
   const scale = useSharedValue(1);
@@ -107,7 +109,7 @@ export const Button = ({
       disabled={off}
       style={[
         styles.button,
-        { backgroundColor: bg, opacity: disabled ? 0.5 : 1 },
+        { backgroundColor: bg, borderColor: edge, opacity: disabled ? 0.5 : 1 },
         // 'brand': el degradado de marca, solo en la acción principal de acceso.
         kind === 'brand' && { backgroundImage: brand.gradient },
         pressStyle,
@@ -162,7 +164,7 @@ export const Chip = ({
         styles.chip,
         {
           backgroundColor: selected ? c.primarySoft : c.surface,
-          borderColor: selected ? c.primary : c.border,
+          borderColor: selected ? c.primary : c.borderStrong,
         },
         pressed && styles.pressed,
       ]}
@@ -189,6 +191,7 @@ export const styles = StyleSheet.create({
   button: {
     minHeight: TOUCH + 4,
     borderRadius: radius.md,
+    borderWidth: 1.5,
     paddingHorizontal: space.lg,
     flexDirection: 'row',
     alignItems: 'center',

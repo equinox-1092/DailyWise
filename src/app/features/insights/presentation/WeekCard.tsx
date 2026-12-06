@@ -10,20 +10,20 @@ const adviceLook = (a: Advice, names: Record<number, string>): { icon: IconName;
     case 'RITMO_CATEGORIA':
       return {
         icon: 'speedometer',
-        text: `A este ritmo, en ${name(a.categoryId)} gastarás ${formatMoney(a.projectedCents)} este mes y tu presupuesto es ${formatMoney(a.budgetCents)}. Te quedan ${formatMoney(a.budgetCents - a.spentCents)} para ${plural(a.daysLeft, 'día', 'días')}.`,
+        text: `${name(a.categoryId)}: a este ritmo llegas a ${formatMoney(a.projectedCents)} de ${formatMoney(a.budgetCents)}. Quedan ${formatMoney(a.budgetCents - a.spentCents)} para ${plural(a.daysLeft, 'día', 'días')}.`,
       };
     case 'SEMANA_SUBE':
       return {
         icon: 'trending-up',
-        text: `Esta semana gastaste ${formatMoney(a.changeCents)} más que a esta altura de la semana pasada${a.categoryId !== null ? `; lo que más subió fue ${name(a.categoryId)} (+${formatMoney(a.riseCents)})` : ''}.`,
+        text: `${formatMoney(a.changeCents)} más que la semana pasada${a.categoryId !== null ? `, sobre todo ${name(a.categoryId)} (+${formatMoney(a.riseCents)})` : ''}.`,
       };
     case 'INNECESARIO_SEMANA':
       return {
         icon: 'cart-remove',
-        text: `Esta semana marcaste ${formatMoney(a.unnecessaryCents)} como innecesario. Es lo más fácil de recortar la próxima.`,
+        text: `${formatMoney(a.unnecessaryCents)} innecesario. Fácil de recortar.`,
       };
     case 'SEMANA_BAJA':
-      return { icon: 'trending-down', text: `Vas ${formatMoney(a.savedCents)} por debajo de la semana pasada a esta altura. Sigue así.` };
+      return { icon: 'trending-down', text: `${formatMoney(a.savedCents)} menos que la semana pasada. Sigue así.` };
   }
 };
 
@@ -39,14 +39,14 @@ export const WeekCard = ({ data }: { data: WeekInsights }) => {
     <Card>
       <AppText variant="heading">Esta semana</AppText>
       <AppText variant="caption" muted>
-        Del {formatDate(week.from)} a hoy, comparado con los mismos días de la semana pasada.
+        Desde el {formatDate(week.from)}, vs. los mismos días anteriores
       </AppText>
       {empty ? (
-        <AppText muted>Aún no hay gastos esta semana ni la anterior. Cuando registres, verás aquí cómo vas.</AppText>
+        <AppText muted>Aún sin gastos esta semana.</AppText>
       ) : (
         <>
           <Row style={{ justifyContent: 'space-between' }}>
-            <AppText muted>Gasto del día a día</AppText>
+            <AppText muted>Gasto diario</AppText>
             <AppText variant="heading" money>{formatMoney(week.dailyCents)}</AppText>
           </Row>
           {week.fixedCents > 0 && (
@@ -65,7 +65,7 @@ export const WeekCard = ({ data }: { data: WeekInsights }) => {
           )}
           {week.topCategory && (
             <AppText muted money>
-              Donde más gastaste: {categoryNames[week.topCategory.categoryId] ?? 'otra categoría'} ({formatMoney(week.topCategory.spentCents)})
+              Más gasto: {categoryNames[week.topCategory.categoryId] ?? 'otra categoría'} ({formatMoney(week.topCategory.spentCents)})
             </AppText>
           )}
           {advice.map((a) => {

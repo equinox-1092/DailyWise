@@ -36,7 +36,7 @@ export const BackupCard = () => {
       if (profile) {
         setConfirming(false);
         setProfile(profile); // también invalida: todas las pantallas recargan y los recordatorios se reprograman
-        showToast({ message: 'Listo: restauraste tu respaldo.' });
+        showToast({ message: 'Respaldo restaurado.' });
       }
     } catch (e) {
       setError(describeFileError(e));
@@ -52,22 +52,19 @@ export const BackupCard = () => {
         <AppText variant="heading">Respaldo</AppText>
       </Row>
       <AppText variant="caption" muted>
-        Tus datos solo están en este celular. Guarda una copia en Drive, en tu correo o en tu computadora para no perderlos si cambias de celular.
+        Tus datos viven solo en este celular. Guarda una copia.
       </AppText>
       <Button label="Guardar respaldo" icon="content-save-outline" kind="secondary" onPress={() => void save()} loading={busy === 'GUARDAR'} disabled={busy !== null} />
-      <Button label="Restaurar un respaldo" icon="backup-restore" kind="ghost" onPress={() => setConfirming(true)} disabled={busy !== null} />
+      <Button label="Restaurar" icon="backup-restore" kind="ghost" onPress={() => setConfirming(true)} disabled={busy !== null} />
 
       <Sheet visible={confirming} onClose={() => (busy ? undefined : setConfirming(false))} title="¿Restaurar un respaldo?">
-        <AppText>
-          Todos tus datos actuales (movimientos, metas, pagos fijos, categorías y rachas) se reemplazan por los del archivo. Esto no se puede deshacer.
-        </AppText>
-        <AppText muted>Si quieres conservar lo que tienes ahora, guarda primero un respaldo.</AppText>
+        <AppText>Reemplaza todos tus datos actuales. No se puede deshacer.</AppText>
         {error && (
           <AppText color={c.bad} accessibilityLiveRegion="polite">
             {error}
           </AppText>
         )}
-        <Button label="Guardar respaldo actual primero" icon="content-save-outline" kind="secondary" onPress={() => void save()} loading={busy === 'GUARDAR'} disabled={busy !== null} />
+        <Button label="Guardar copia primero" icon="content-save-outline" kind="secondary" onPress={() => void save()} loading={busy === 'GUARDAR'} disabled={busy !== null} />
         <Button label="Elegir archivo y reemplazar" icon="file-replace-outline" kind="danger" onPress={() => void restore()} loading={busy === 'RESTAURAR'} disabled={busy !== null} />
       </Sheet>
     </Card>

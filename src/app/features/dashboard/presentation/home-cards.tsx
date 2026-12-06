@@ -3,7 +3,7 @@ import type { HomeData } from '@/app/features/budget/application/budget';
 import { formatDate, formatMoney } from '@/app/shared/presentation/format/format';
 import { ProgressBar, Sheet, StatusPill } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, Choice } from '@/app/shared/presentation/components/inputs';
-import { AppText, Button, Card, Icon, Row } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button, Card, Icon, IconButton, Row } from '@/app/shared/presentation/components/primitives';
 import type { FixedOccurrence, FixedPayment } from '@/app/features/fixed-payments/domain/fixed-payment';
 import { PAYMENT_METHODS, type PaymentMethod } from '@/app/features/movements/domain/movement';
 import type { StatusReason } from '@/app/features/budget/domain/traffic-light';
@@ -30,7 +30,7 @@ export const TodayCard = ({ data, onExplain }: { data: HomeData; onExplain: () =
         <AppText variant="label" muted>
           {over ? 'Te pasaste hoy por' : 'Puedes gastar hoy'}
         </AppText>
-        <Button label="?" kind="ghost" onPress={onExplain} style={{ minHeight: 48, minWidth: 48 }} />
+        <IconButton icon="help-circle-outline" label="Cómo se calcula" color={c.primary} onPress={onExplain} />
       </Row>
       <AppText variant="display" money color={over ? c.bad : c.text} accessibilityLiveRegion="polite">
         {formatMoney(Math.abs(remainingCents))}
@@ -41,16 +41,15 @@ export const TodayCard = ({ data, onExplain }: { data: HomeData; onExplain: () =
       <ProgressBar ratio={budget.budgetCents > 0 ? spentTodayCents / budget.budgetCents : spentTodayCents > 0 ? 1 : 0} light={status.light} />
       <StatusPill light={status.light} text={REASON_TEXT[status.reason]} />
       {budget.shortfallCents > 0 && (
-        <AppText color={c.bad}>
-          Te faltan {formatMoney(budget.shortfallCents)} para cubrir tus pagos, tu ahorro y tu colchón. Toca &quot;?&quot; para ver el detalle.
+        <AppText color={c.bad} money>
+          Te faltan {formatMoney(budget.shortfallCents)} para tus compromisos
         </AppText>
       )}
       {data.tomorrowBudgetCents !== null && (
         <Row style={{ alignItems: 'flex-start' }}>
           <Icon name="information-outline" size={18} color={c.primary} />
           <AppText variant="caption" style={{ flex: 1 }}>
-            Registraste un ingreso hoy. Tu presupuesto de hoy no cambia; desde mañana será de unos{' '}
-            {formatMoney(data.tomorrowBudgetCents)} por día.
+            Desde mañana: unos {formatMoney(data.tomorrowBudgetCents)} por día
           </AppText>
         </Row>
       )}
@@ -69,13 +68,13 @@ export const MoneyCard = ({ data, onSetAside }: { data: HomeData; onSetAside: (c
         </AppText>
       </Row>
       <Row style={{ justifyContent: 'space-between' }}>
-        <AppText muted>Ahorrado (apartado)</AppText>
+        <AppText muted>Ahorrado</AppText>
         <AppText variant="heading" money>
           {formatMoney(s.totalSavedCents)}
         </AppText>
       </Row>
       <AppText variant="caption" muted money>
-        Ahorro del mes: {formatMoney(s.setAsideThisMonthCents)} de {formatMoney(s.monthTargetCents)}
+        Este mes: {formatMoney(s.setAsideThisMonthCents)} de {formatMoney(s.monthTargetCents)}
       </AppText>
       {s.pendingNowCents > 0 && (
         <Button label={`Apartar ${formatMoney(s.pendingNowCents)}`} icon="piggy-bank-outline" kind="secondary" onPress={() => onSetAside(s.pendingNowCents)} />
@@ -89,7 +88,6 @@ export const SalaryDueCard = ({ due, onRegister }: { due: NonNullable<HomeData['
   return (
     <Card style={{ backgroundColor: c.primarySoft, borderColor: c.primarySoft }}>
       <AppText variant="heading">¿Ya cobraste tu sueldo del {formatDate(due.date)}?</AppText>
-      <AppText muted>Regístralo para que tu presupuesto lo incluya desde mañana.</AppText>
       <Button label={`Registrar ${formatMoney(due.amountCents)}`} icon="cash-plus" onPress={onRegister} />
     </Card>
   );
@@ -108,7 +106,7 @@ export const UpcomingPayments = ({
   if (!items.length) return null;
   return (
     <Card>
-      <AppText variant="heading">Pagos fijos pendientes</AppText>
+      <AppText variant="heading">Por pagar</AppText>
       {items.map((o) => {
         const overdue = o.dueDate < today;
         return (
@@ -154,11 +152,11 @@ export const PaySheet = ({
         label="Monto pagado"
         cents={occurrence.amountCents}
         onCents={setAmount}
-        hint={`Reservado: ${formatMoney(occurrence.amountCents)}. Si pagas más, la diferencia cuenta en tu gasto de hoy.`}
+        hint={`Reservado: ${formatMoney(occurrence.amountCents)}. El exceso cuenta como gasto de hoy.`}
       />
       <Choice options={PAYMENT_METHODS.map((m) => ({ value: m, label: METHOD_LABEL[m] }))} value={method} onChange={setMethod} />
-      <Button label={`Registrar pago de ${formatMoney(Math.max(0, value))}`} onPress={() => onPay(value, method)} disabled={value <= 0} />
-      <Button label="Ya lo pagué antes (no registrar gasto)" kind="ghost" onPress={onSettle} />
+      <Button label={`Pagar ${formatMoney(Math.max(0, value))}`} onPress={() => onPay(value, method)} disabled={value <= 0} />
+      <Button label="Ya lo pagué (sin registrar gasto)" kind="ghost" onPress={onSettle} />
     </Sheet>
   );
 };

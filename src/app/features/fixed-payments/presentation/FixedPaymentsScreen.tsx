@@ -83,15 +83,15 @@ export const FixedPaymentsScreen = () => {
   const remove = async (p: FixedPayment) => {
     await fixedPayments.deactivateFixedPayment(userId, p.id);
     invalidate();
-    showToast({ message: `${p.name} eliminado. Sus pagos pasados se conservan.` });
+    showToast({ message: `${p.name} eliminado.` });
   };
 
   return (
     <Screen>
       <BackHeader title="Pagos fijos" />
-      <FirstTimeHint hintKey="pagos-fijos" text="Reservamos el dinero de cada pago hasta su vencimiento. Al pagarlo desde Inicio, no cuenta contra tu gasto del día." />
+      <FirstTimeHint hintKey="pagos-fijos" text="Guardamos su dinero hasta el vencimiento. Págalos desde Inicio." />
       {data && data.payments.length === 0 && (
-        <EmptyState icon="calendar-sync-outline" title="Sin pagos fijos" body="Agrega alquiler, luz, internet o cuotas para que tu presupuesto los reserve." />
+        <EmptyState icon="calendar-sync-outline" title="Sin pagos fijos" body="Alquiler, luz, internet, cuotas." />
       )}
       {data?.payments.map((p) => {
         const next = nextFor(p);
@@ -102,8 +102,7 @@ export const FixedPaymentsScreen = () => {
               <AppText variant="heading" money>{formatMoney(p.amountCents)}</AppText>
             </Row>
             <AppText muted>
-              Vence el día {p.dueDay === 31 ? 'fin de mes' : p.dueDay} de cada mes
-              {next ? ` · próximo: ${formatDate(next.dueDate)}` : ''}
+              {next ? `Próximo: ${formatDate(next.dueDate)}` : p.dueDay === 31 ? 'Fin de mes' : `Día ${p.dueDay}`}
             </AppText>
             <Row>
               <Button label="Editar" kind="secondary" onPress={() => open(p)} style={{ flex: 1 }} />
@@ -118,8 +117,8 @@ export const FixedPaymentsScreen = () => {
           <>
             <TextField label="Nombre" value={form.name} onChangeText={(name) => setForm({ ...form, name })} maxLength={40} />
             <CentsInput key={form.id ?? 'nuevo'} label="Monto" cents={form.amount} onCents={(amount) => setForm({ ...form, amount })} />
-            <TextField label="Vence el día (1 a 31; 31 = fin de mes)" keyboardType="number-pad" value={form.dueDay} onChangeText={(dueDay) => setForm({ ...form, dueDay })} />
-            <TextField label="Avisarme cuántos días antes (0 a 15)" keyboardType="number-pad" value={form.remindDaysBefore} onChangeText={(remindDaysBefore) => setForm({ ...form, remindDaysBefore })} />
+            <TextField label="Día de vencimiento" hint="1 a 31. 31 = fin de mes." keyboardType="number-pad" value={form.dueDay} onChangeText={(dueDay) => setForm({ ...form, dueDay })} />
+            <TextField label="Avisarme días antes" hint="0 a 15." keyboardType="number-pad" value={form.remindDaysBefore} onChangeText={(remindDaysBefore) => setForm({ ...form, remindDaysBefore })} />
             <Choice
               options={(data?.categories ?? []).map((x) => ({ value: String(x.id), label: x.name, icon: x.icon }))}
               value={form.categoryId === null ? null : String(form.categoryId)}

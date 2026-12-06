@@ -14,7 +14,7 @@ import { formatMoney, formatPercent } from '@/app/shared/presentation/format/for
 import { useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer } from '@/app/main/session/container-context';
 
-const LIGHT_TEXT = { VERDE: 'Dentro del presupuesto', AMARILLO: 'Cerca del límite', ROJO: 'Pasaste el presupuesto' };
+const LIGHT_TEXT = { VERDE: 'Vas bien', AMARILLO: 'Cerca del límite', ROJO: 'Te pasaste' };
 
 /** Historial por mes: totales y presupuesto por categoría con semáforo (todo calculado en SQL). */
 export const SummaryScreen = () => {
@@ -41,7 +41,7 @@ export const SummaryScreen = () => {
   return (
     <Screen>
       <AppText variant="title">Resumen</AppText>
-      <FirstTimeHint hintKey="resumen" text="Arriba ves tu semana y consejos con tus propios números. Abajo, cada mes: cuánto entró, cuánto salió y cómo vas en cada categoría." />
+      <FirstTimeHint hintKey="resumen" text="Arriba tu semana. Abajo, cada mes por categoría." />
       {weekError ? (
         <AppText>{describeError(weekError)}</AppText>
       ) : week ? (
@@ -67,7 +67,7 @@ export const SummaryScreen = () => {
           {totals.expenseCents > 0 && (
             <StatusPill
               light={unnecessaryShare > 2000 ? 'ROJO' : unnecessaryShare > 1000 ? 'AMARILLO' : 'VERDE'}
-              text={`Innecesario: ${formatPercent(unnecessaryShare)} de tus gastos`}
+              text={`${formatPercent(unnecessaryShare)} innecesario`}
             />
           )}
         </Card>
@@ -75,8 +75,8 @@ export const SummaryScreen = () => {
       {totals && totals.expenseCents === 0 && totals.incomeCents === 0 ? (
         <EmptyState
           icon="chart-donut"
-          title="Aún no hay datos este mes"
-          body="Cuando registres movimientos, verás aquí tus totales por categoría."
+          title="Sin datos este mes"
+          body="Registra un movimiento para verlo aquí."
           action={{ label: 'Registrar', onPress: () => router.push('/registrar') }}
         />
       ) : (

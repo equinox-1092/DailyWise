@@ -48,7 +48,7 @@ export const monthReportHtml = ({ month, totals, movements, categoryNames, categ
     .sort((a, b) => b.spentCents - a.spentCents)
     .map((c) => {
       const budget = categoryBudgets[c.categoryId] ?? 0;
-      return `<tr><td>${name(c.categoryId)}</td><td class="n">${formatMoney(c.spentCents)}</td><td class="n">${budget > 0 ? formatMoney(budget) : '—'}</td></tr>`;
+      return `<tr><td>${name(c.categoryId)}</td><td class="n">${formatMoney(c.spentCents)}</td><td class="n">${budget > 0 ? formatMoney(budget) : 'Sin límite'}</td></tr>`;
     })
     .join('');
   const rows = movements

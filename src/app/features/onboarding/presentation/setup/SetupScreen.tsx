@@ -131,14 +131,14 @@ export const SetupScreen = () => {
         {StepView ? <StepView key={step} {...props} /> : <SummaryStep {...props} goTo={goTo} editing={editing} />}
         {Object.keys(errors).length > 0 && (
           <AppText color={c.bad} accessibilityLiveRegion="polite">
-            Revisa los campos marcados para continuar.
+            Revisa los campos marcados.
           </AppText>
         )}
         {saveError && <AppText color={c.bad}>{saveError}</AppText>}
         <Row>
           {(index > 0 || editing) && <Button label="Atrás" kind="secondary" onPress={back} style={{ flex: 1 }} />}
           <Button
-            label={isSummary ? (editing ? 'Guardar cambios' : 'Empezar a usar DailyWise') : 'Continuar'}
+            label={isSummary ? (editing ? 'Guardar cambios' : 'Empezar') : 'Continuar'}
             onPress={next}
             loading={saving}
             style={{ flex: 2 }}

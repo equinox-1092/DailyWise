@@ -15,7 +15,7 @@ import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
 const PILL: Record<AffordReason, string> = {
   CABE_HOY: 'Sí te alcanza',
-  AJUSTA_MANANA: 'Te alcanza, pero ajusta mañana',
+  AJUSTA_MANANA: 'Sí, pero ajusta mañana',
   TOCA_RESERVADO: 'No te conviene',
   MANANA_EN_CERO: 'Hoy no te alcanza',
   NO_ALCANZA: 'No te alcanza',
@@ -24,15 +24,15 @@ const PILL: Record<AffordReason, string> = {
 const explain = (r: Affordability): string => {
   switch (r.reason) {
     case 'CABE_HOY':
-      return `Entra en lo que te queda hoy. Te quedarían ${formatMoney(r.remainingTodayCents - r.priceCents)} para el resto del día.`;
+      return `Te quedarían ${formatMoney(r.remainingTodayCents - r.priceCents)} hoy.`;
     case 'AJUSTA_MANANA':
-      return `Hoy te quedan ${formatMoney(Math.max(0, r.remainingTodayCents))}. Si lo compras, tu presupuesto de mañana bajaría de ${formatMoney(r.tomorrowBeforeCents)} a ${formatMoney(r.tomorrowAfterCents)} por día.`;
+      return `Mañana bajarías de ${formatMoney(r.tomorrowBeforeCents)} a ${formatMoney(r.tomorrowAfterCents)} por día.`;
     case 'TOCA_RESERVADO':
-      return 'Para pagarlo usarías dinero que separaste para tu ahorro, tus pagos fijos o tu colchón. Tu presupuesto de mañana quedaría en S/ 0.00.';
+      return 'Usarías tu ahorro, pagos fijos o colchón.';
     case 'MANANA_EN_CERO':
-      return `Hoy te quedan ${formatMoney(Math.max(0, r.remainingTodayCents))}, y tu presupuesto de mañana ya está en S/ 0.00 hasta que registres tu próximo ingreso. Espera a cobrar.`;
+      return `Hoy te quedan ${formatMoney(Math.max(0, r.remainingTodayCents))}. Espera a cobrar.`;
     case 'NO_ALCANZA':
-      return 'Cuesta más que todo el dinero que tienes disponible ahora.';
+      return 'Cuesta más de lo que tienes.';
   }
 };
 
@@ -73,7 +73,7 @@ export const AffordScreen = () => {
         <View style={{ width: 48 }} />
       </Row>
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md }}>
-        <AppText muted>¿Cuánto cuesta lo que quieres comprar hoy? Es solo una prueba: no se registra nada.</AppText>
+        <AppText muted>¿Cuánto cuesta? Es solo una prueba.</AppText>
         <AppText variant="display" money accessibilityLabel={`Precio ${formatMoney(cents)}`} color={amount ? c.text : c.textMuted}>
           S/ {amount || '0'}
         </AppText>
@@ -82,7 +82,7 @@ export const AffordScreen = () => {
             <StatusPill light={result.light} text={PILL[result.reason]} />
             <AppText accessibilityLiveRegion="polite">{explain(result)}</AppText>
             <Button
-              label="Registrar este gasto"
+              label="Registrar gasto"
               kind="secondary"
               icon="plus"
               onPress={() => router.replace({ pathname: '/registrar', params: { monto: amount } })}

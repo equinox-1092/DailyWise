@@ -1,0 +1,321 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "DailyWise: arquitectura de la app",
+  "locale": "es",
+  "output": "docs/diagramas/arquitectura.html",
+  "quality_profile": "showcase",
+  "repository": {
+   "url": "https://github.com/equinox-1092/DailyWise.git",
+   "provider": "github",
+   "revision": "b7785de2abef7727e460ffe391dd520cd5fe83e6"
+  }
+ },
+ "layout": {
+  "mode": "auto"
+ },
+ "components": [
+  {
+   "id": "persona",
+   "type": "external",
+   "label": "Persona usuaria",
+   "sublabel": "celular Android",
+   "icon": "person"
+  },
+  {
+   "id": "rutas",
+   "type": "frontend",
+   "label": "Rutas expo-router",
+   "sublabel": "guardas por sesión",
+   "explanation": "Stack.Protected muestra (auth), tutorial, configuración o las pestañas según haya sesión, perfil y tutorial visto.",
+   "sources": [
+    {
+     "path": "src/app/routes/_layout.tsx",
+     "line": 87,
+     "end_line": 115,
+     "label": "guardas de rutas"
+    }
+   ]
+  },
+  {
+   "id": "pantallas",
+   "type": "frontend",
+   "label": "Pantallas",
+   "sublabel": "Inicio, Registrar, Metas, Resumen",
+   "explanation": "Cada contexto tiene su capa presentation. Las pantallas piden los casos de uso con useContainer(), no por import.",
+   "sources": [
+    {
+     "path": "src/app/features/dashboard/presentation/HomeScreen.tsx",
+     "line": 17,
+     "end_line": 38,
+     "label": "HomeScreen"
+    },
+    {
+     "path": "src/app/routes/(tabs)/_layout.tsx",
+     "line": 1,
+     "end_line": 7,
+     "label": "pestañas"
+    }
+   ]
+  },
+  {
+   "id": "sesion",
+   "type": "frontend",
+   "label": "Estado de sesión",
+   "sublabel": "zustand: usuario, perfil",
+   "explanation": "Guarda usuario, perfil y tutorial visto. invalidate() sube dataVersion y las pantallas recargan.",
+   "sources": [
+    {
+     "path": "src/app/main/session/app-store.ts",
+     "line": 33,
+     "end_line": 51
+    }
+   ]
+  },
+  {
+   "id": "raiz",
+   "type": "backend",
+   "label": "Raíz de composición",
+   "sublabel": "createContainer",
+   "explanation": "El único lugar que conoce las implementaciones concretas: abre SQLite y arma los casos de uso con sus puertos.",
+   "sources": [
+    {
+     "path": "src/app/main/container.ts",
+     "line": 20,
+     "end_line": 45,
+     "label": "createContainer"
+    },
+    {
+     "path": "src/app/main/services.ts",
+     "line": 48,
+     "end_line": 66,
+     "label": "createServices"
+    }
+   ]
+  },
+  {
+   "id": "casos",
+   "type": "backend",
+   "label": "Casos de uso",
+   "sublabel": "budget, movements, streaks, goals…",
+   "explanation": "Funciones async por contexto (make<Contexto>(deps)). Reciben solo los puertos que declaran.",
+   "sources": [
+    {
+     "path": "src/app/features/budget/application/budget.ts",
+     "line": 46,
+     "end_line": 84,
+     "label": "presupuesto diario"
+    },
+    {
+     "path": "src/app/features/movements/application/movements.ts",
+     "line": 26,
+     "end_line": 51,
+     "label": "movimientos"
+    }
+   ]
+  },
+  {
+   "id": "repos",
+   "type": "backend",
+   "label": "Repositorios SQLite",
+   "sublabel": "implementan los puertos",
+   "sources": [
+    {
+     "path": "src/app/features/budget/data/sqlite-budget-repositories.ts",
+     "line": 75,
+     "end_line": 110,
+     "label": "snapshot del día"
+    },
+    {
+     "path": "src/app/features/movements/data/sqlite-movement-repository.ts",
+     "line": 42,
+     "end_line": 50,
+     "label": "movimientos"
+    }
+   ]
+  },
+  {
+   "id": "db",
+   "type": "database",
+   "label": "dailywise.db",
+   "sublabel": "SQLite WAL + migraciones",
+   "explanation": "Se abre con WAL y foreign_keys. Las migraciones avanzan PRAGMA user_version.",
+   "sources": [
+    {
+     "path": "src/app/shared/data/sqlite/open-database.ts",
+     "line": 7,
+     "end_line": 24
+    }
+   ]
+  },
+  {
+   "id": "llavero",
+   "type": "security",
+   "label": "expo-secure-store",
+   "sublabel": "id de sesión (Keystore)",
+   "sources": [
+    {
+     "path": "src/app/features/auth/data/secure-session-store.ts",
+     "line": 1,
+     "end_line": 15
+    }
+   ]
+  },
+  {
+   "id": "argon",
+   "type": "security",
+   "label": "Argon2id",
+   "sublabel": "hash de contraseña nativo",
+   "sources": [
+    {
+     "path": "src/app/features/auth/data/argon2-password-hasher.ts",
+     "line": 1,
+     "end_line": 16
+    }
+   ]
+  },
+  {
+   "id": "avisos",
+   "type": "external",
+   "label": "Notificaciones locales",
+   "sublabel": "cobros y vencimientos",
+   "sources": [
+    {
+     "path": "src/app/features/onboarding/data/expo-notifier.ts",
+     "line": 33,
+     "end_line": 57
+    }
+   ]
+  },
+  {
+   "id": "compartir",
+   "type": "external",
+   "label": "Compartir archivos",
+   "sublabel": "PDF, CSV, respaldo JSON",
+   "sources": [
+    {
+     "path": "src/app/features/backup/data/expo-file-sharer.ts",
+     "line": 14,
+     "end_line": 38
+    }
+   ]
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "region",
+   "label": "App DailyWise (proceso JS, 100 % offline)",
+   "wraps": [
+    "rutas",
+    "pantallas",
+    "sesion",
+    "raiz",
+    "casos",
+    "repos"
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "id": "toca",
+   "from": "persona",
+   "to": "pantallas",
+   "label": "toca",
+   "variant": "emphasis"
+  },
+  {
+   "id": "guardas",
+   "from": "sesion",
+   "to": "rutas",
+   "label": "sesión y perfil"
+  },
+  {
+   "id": "muestra",
+   "from": "rutas",
+   "to": "pantallas",
+   "label": "muestra"
+  },
+  {
+   "id": "usa",
+   "from": "pantallas",
+   "to": "casos",
+   "label": "useContainer()",
+   "variant": "emphasis"
+  },
+  {
+   "id": "arma",
+   "from": "raiz",
+   "to": "casos",
+   "label": "construye",
+   "variant": "dashed"
+  },
+  {
+   "id": "puertos",
+   "from": "casos",
+   "to": "repos",
+   "label": "puertos"
+  },
+  {
+   "id": "sql",
+   "from": "repos",
+   "to": "db",
+   "label": "SQL",
+   "variant": "emphasis"
+  },
+  {
+   "id": "guarda-sesion",
+   "from": "casos",
+   "to": "llavero",
+   "label": "guarda sesión",
+   "variant": "security"
+  },
+  {
+   "id": "hash",
+   "from": "casos",
+   "to": "argon",
+   "label": "hash / verifica",
+   "variant": "security"
+  },
+  {
+   "id": "programa",
+   "from": "casos",
+   "to": "avisos",
+   "label": "programa avisos",
+   "variant": "dashed"
+  },
+  {
+   "id": "exporta",
+   "from": "casos",
+   "to": "compartir",
+   "label": "exporta",
+   "variant": "dashed"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "Capas por contexto",
+   "items": [
+    "domain ← application ← data / presentation",
+    "ESLint verifica la regla de dependencias"
+   ]
+  },
+  {
+   "dot": "emerald",
+   "title": "Datos",
+   "items": [
+    "Todo en SQLite local, sin servidor",
+    "Montos en céntimos, fechas en hora de Lima"
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "Seguridad",
+   "items": [
+    "Contraseña con Argon2id",
+    "Solo el id de sesión va al Keystore"
+   ]
+  }
+ ]
+}

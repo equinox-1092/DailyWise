@@ -41,7 +41,7 @@ export const SummaryStep = ({
 
   return (
     <>
-      <Question title="Tu resumen" help="Revisa y corrige lo que haga falta antes de empezar." />
+      <Question title="Tu resumen" />
       <Card>
         <SummaryLine label="Ingreso" value={isFixed ? 'Fijo' : 'Variable'} onEdit={() => goTo('TIPO_INGRESO')} />
         <SummaryLine label="Gastos" value={draft.expenseStyle === 'FIJOS' ? 'Mayormente fijos' : 'Fluctuantes'} onEdit={() => goTo('TIPO_GASTO')} />
@@ -59,10 +59,7 @@ export const SummaryStep = ({
       </Card>
 
       {editing ? (
-        <Note>
-          Los cambios se aplican desde hoy: recalculamos tu presupuesto de hoy con este perfil. Tu historial y los días ya
-          cerrados no cambian.
-        </Note>
+        <Note>Se aplica desde hoy. Tu historial no cambia.</Note>
       ) : (
       <>
       <Card>
@@ -82,8 +79,8 @@ export const SummaryStep = ({
 
       {adjustments.length > 0 && (
         <Card style={{ borderColor: c.bad }}>
-          <AppText variant="heading">No alcanza para tus pagos y tu ahorro</AppText>
-          <Note>Te proponemos estos ajustes. Puedes aplicarlos o cambiar tus datos.</Note>
+          <AppText variant="heading">No alcanza</AppText>
+          <Note>Prueba uno de estos ajustes.</Note>
           {adjustments.map((a) => {
             if (a.kind === 'REDUCIR_COLCHON') {
               const cushion = draft.cushionCents ?? 0;
@@ -97,7 +94,7 @@ export const SummaryStep = ({
               );
             }
             if (a.kind === 'POSPONER_AHORRO') {
-              return <Note key={a.kind}>Aparta menos ahorro este mes (hasta {formatMoney(a.byCents)} menos).</Note>;
+              return <Note key={a.kind}>Ahorra hasta {formatMoney(a.byCents)} menos este mes.</Note>;
             }
             return (
               <Button key={a.kind} kind="secondary" label="Revisar pagos fijos" onPress={() => goTo('PAGOS_FIJOS')} />
@@ -107,10 +104,8 @@ export const SummaryStep = ({
       )}
       {freeMonthlyCents < 0 && (
         <Card style={{ borderColor: c.warn }}>
-          <AppText variant="heading">Tu ingreso mensual no cubre tus pagos fijos y tu meta</AppText>
-          <Note>
-            Faltan {formatMoney(-freeMonthlyCents)} al mes. Prueba bajar tu meta de ahorro o revisar tus pagos fijos.
-          </Note>
+          <AppText variant="heading">Tu ingreso no cubre todo</AppText>
+          <Note>Faltan {formatMoney(-freeMonthlyCents)} al mes. Baja tu meta o tus pagos fijos.</Note>
         </Card>
       )}
       </>

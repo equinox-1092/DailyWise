@@ -88,7 +88,7 @@ export const RegisterScreen = () => {
         showToast({
           message:
             type === 'INGRESO'
-              ? `Ingreso de ${formatMoney(cents)} registrado. Se reflejará en tu presupuesto desde mañana.`
+              ? `Ingreso de ${formatMoney(cents)} registrado. Cuenta desde mañana.`
               : `Gasto de ${formatMoney(cents)} registrado.`,
           actionLabel: 'Deshacer',
           onAction: undo,
@@ -138,7 +138,7 @@ export const RegisterScreen = () => {
         </AppText>
         {ready && type === 'GASTO' && (
           <>
-            <FirstTimeHint hintKey="registrar" text="Elegimos la categoría y el método que usaste la última vez. Si están bien, solo escribe el monto y toca Guardar." />
+            <FirstTimeHint hintKey="registrar" text="Usamos tu última categoría. Escribe el monto y guarda." />
             <Wrap>
               {categories.map((cat) => (
                 <Chip key={cat.id} label={cat.name} icon={cat.icon} selected={categoryId === cat.id} onPress={() => setCategoryId(cat.id)} />
@@ -148,7 +148,7 @@ export const RegisterScreen = () => {
           </>
         )}
         <Button
-          label={showDetails ? 'Ocultar detalles' : 'Fecha, método, descripción y notas'}
+          label={showDetails ? 'Menos detalles' : 'Más detalles'}
           kind="ghost"
           icon={showDetails ? 'chevron-up' : 'chevron-down'}
           onPress={() => setShowDetails(!showDetails)}

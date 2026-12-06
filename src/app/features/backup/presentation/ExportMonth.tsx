@@ -51,12 +51,9 @@ export const ExportMonth = ({ month }: { month: MonthKey }) => {
   return (
     <Card>
       <AppText variant="heading">Exportar {monthLabel(month)}</AppText>
-      <AppText variant="caption" muted>
-        PDF para leer o guardar; CSV para abrir en Excel o Google Sheets.
-      </AppText>
       <Row>
         <Button label="PDF" icon="file-pdf-box" kind="secondary" onPress={() => void run('PDF')} loading={busy === 'PDF'} disabled={busy !== null} style={{ flex: 1 }} />
-        <Button label="CSV" icon="file-delimited-outline" kind="secondary" onPress={() => void run('CSV')} loading={busy === 'CSV'} disabled={busy !== null} style={{ flex: 1 }} />
+        <Button label="Excel (CSV)" icon="file-delimited-outline" kind="secondary" onPress={() => void run('CSV')} loading={busy === 'CSV'} disabled={busy !== null} style={{ flex: 1 }} />
       </Row>
     </Card>
   );

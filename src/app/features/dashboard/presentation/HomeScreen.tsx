@@ -85,7 +85,7 @@ export const HomeScreen = () => {
           })
         ).id;
       },
-      'Sueldo registrado. Tu presupuesto lo incluirá desde mañana.',
+      'Sueldo registrado. Cuenta desde mañana.',
       async () => movements.remove(userId, createdId),
     );
   };
@@ -95,7 +95,7 @@ export const HomeScreen = () => {
     const payment = data.payments.find((p) => p.id === occurrence?.fixedPaymentId);
     setPaying(null);
     if (!occurrence || !payment) return;
-    void run(() => movements.payOccurrence(userId, occurrence, payment, amountCents, method), `Pago de ${occurrence.name} registrado.`);
+    void run(() => movements.payOccurrence(userId, occurrence, payment, amountCents, method), `${occurrence.name} pagado.`);
   };
 
   return (
@@ -106,17 +106,10 @@ export const HomeScreen = () => {
         </AppText>
         <IconButton icon="account-circle-outline" label="Perfil y ajustes" onPress={() => router.push('/perfil')} />
       </Row>
-      <FirstTimeHint
-        hintKey="inicio"
-        text="Este es tu presupuesto de hoy. Registra cada gasto con el botón + de abajo; toca ? para ver cómo se calculó."
-      />
+      <FirstTimeHint hintKey="inicio" text="Esto puedes gastar hoy. Registra cada gasto con +." />
       {home.salaryDue && <SalaryDueCard due={home.salaryDue} onRegister={registerSalary} />}
       <TodayCard data={home} onExplain={() => setExplaining(true)} />
       <Button label="¿Me alcanza?" icon="scale-balance" kind="secondary" onPress={() => router.push('/me-alcanza')} />
-      <FirstTimeHint
-        hintKey="rachas"
-        text='Cada día que gastas dentro de tu presupuesto suma a tu racha. Si no gastas nada, toca "Hoy no gasté".'
-      />
       {streakError ? (
         <Row>
           <AppText style={{ flex: 1 }}>No pudimos calcular tu racha.</AppText>
@@ -131,7 +124,7 @@ export const HomeScreen = () => {
           onConfirmNoSpend={() =>
             void run(
               () => streaks.confirmNoSpendToday(userId),
-              'Listo: hoy cuenta como día sin gastos.',
+              'Hoy marcado sin gastos.',
               () => streaks.undoConfirmToday(userId),
             )
           }
@@ -143,7 +136,7 @@ export const HomeScreen = () => {
         onSetAside={(cents) =>
           void run(
             () => savings.setAside(userId, profile, cents),
-            `Apartaste ${formatMoney(cents)} para tu ahorro.`,
+            `Apartaste ${formatMoney(cents)}.`,
             () => savings.withdraw(userId, cents),
           )
         }
@@ -152,17 +145,17 @@ export const HomeScreen = () => {
         <EmptyState
           icon="gesture-tap-button"
           title="Registra tu primer gasto"
-          body="Toca + abajo, escribe el monto y elige la categoría. Toma menos de 10 segundos."
+          body="Toca + y escribe el monto."
           action={{
             label: 'Registrar ahora',
             onPress: () => router.push('/registrar'),
           }}
         />
       )}
-      <Sheet visible={explaining} onClose={() => setExplaining(false)} title="¿Cómo se calculó?">
+      <Sheet visible={explaining} onClose={() => setExplaining(false)} title="Cómo se calcula">
         <BudgetBreakdown budget={home.budget} />
       </Sheet>
-      <Sheet visible={streakHelp} onClose={() => setStreakHelp(false)} title="¿Cómo funcionan las rachas?">
+      <Sheet visible={streakHelp} onClose={() => setStreakHelp(false)} title="Cómo funcionan las rachas">
         <StreakRules />
       </Sheet>
       <PaySheet

@@ -49,7 +49,7 @@ export const CategoriesScreen = () => {
     await categoryCatalog.setCategoryArchived(userId, cat.id, !cat.archived);
     invalidate();
     showToast({
-      message: cat.archived ? `${cat.name} vuelve a estar disponible.` : `${cat.name} archivada. Su historial se conserva.`,
+      message: cat.archived ? `${cat.name} restaurada.` : `${cat.name} archivada.`,
       actionLabel: 'Deshacer',
       onAction: () => void categoryCatalog.setCategoryArchived(userId, cat.id, cat.archived).then(invalidate),
     });
@@ -58,7 +58,6 @@ export const CategoriesScreen = () => {
   return (
     <Screen>
       <BackHeader title="Categorías" />
-      <AppText muted>El presupuesto mensual de cada categoría alimenta el semáforo del Resumen.</AppText>
       {data?.map((cat) => (
         <Card key={cat.id} style={{ opacity: cat.archived ? 0.6 : 1 }}>
           <Row>
@@ -80,7 +79,7 @@ export const CategoriesScreen = () => {
         {editing && (
           <>
             <TextField label="Nombre" value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} maxLength={24} />
-            <CentsInput key={editing.id ?? 'nueva'} label="Presupuesto mensual" cents={editing.budget} onCents={(budget) => setEditing({ ...editing, budget })} hint="0 = sin presupuesto." />
+            <CentsInput key={editing.id ?? 'nueva'} label="Presupuesto mensual" cents={editing.budget} onCents={(budget) => setEditing({ ...editing, budget })} hint="0 = sin límite." />
             <AppText variant="label">Icono</AppText>
             <Wrap>
               {ICONS.map((icon) => (

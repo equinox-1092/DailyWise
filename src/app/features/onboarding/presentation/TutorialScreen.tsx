@@ -18,40 +18,37 @@ const PAGES: Page[] = [
   {
     icon: 'wallet-outline',
     title: 'Controla tu dinero',
-    body: 'Registra tus gastos e ingresos en segundos y cumple tus metas de ahorro. Todo se guarda en tu celular.',
+    body: 'Registra gastos en segundos. Todo queda en tu celular.',
   },
   {
     icon: 'calendar-today',
     title: '¿Cuánto puedo gastar hoy?',
-    body: 'Cada mañana calculamos tu presupuesto del día. No cambia durante el día, y lo que no gastes pasa a los días siguientes.',
+    body: 'Cada mañana te damos un monto. Lo que sobra se reparte en los próximos días.',
     extra: 'budget',
   },
   {
     icon: 'fire',
     title: 'Rachas',
-    body: 'Racha diaria: días en que gastas dentro de tu presupuesto. Si un día no gastas nada, toca "Hoy no gasté". Racha mensual: meses en que cumples tu meta de ahorro. Tienes 2 protectores al mes para no perder tu racha diaria.',
+    body: 'Cada día dentro de tu presupuesto suma. Tienes 2 protectores al mes.',
   },
   {
     icon: 'flag-checkered',
     title: 'Metas y "¿Me alcanza?"',
-    body: 'Ahorra para una laptop o un viaje y mira cuándo llegarás. Antes de comprar algo, prueba "¿Me alcanza?" para ver su efecto sin guardarlo.',
+    body: 'Ahorra para algo y prueba una compra antes de hacerla.',
   },
 ];
 
 const BudgetExample = () => (
   <Card>
     <AppText variant="label">Ejemplo</AppText>
-    <AppText muted>
-      Tienes S/ 1,500.00. Separas S/ 450.00 de pagos fijos, S/ 200.00 de ahorro y S/ 100.00 de colchón. Quedan
-      S/ 750.00 para 15 días:
-    </AppText>
+    <AppText muted money>S/ 750.00 libres ÷ 15 días</AppText>
     <AppText variant="title" money>
       S/ 50.00 por día
     </AppText>
     <View style={{ gap: space.sm }}>
-      <StatusPill light="VERDE" text="Verde: vas bien" />
-      <StatusPill light="AMARILLO" text="Amarillo: cerca del límite" />
-      <StatusPill light="ROJO" text="Rojo: te pasaste o gastas mucho en innecesario" />
+      <StatusPill light="VERDE" text="Vas bien" />
+      <StatusPill light="AMARILLO" text="Cerca del límite" />
+      <StatusPill light="ROJO" text="Te pasaste" />
     </View>
   </Card>
 );

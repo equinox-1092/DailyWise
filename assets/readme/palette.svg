@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="690" viewBox="0 0 1200 690" role="img" aria-labelledby="title desc">
+  <title id="title">DailyWise color tokens</title>
+  <desc id="desc">Interface colors for the light and dark themes, from src/app/shared/presentation/theme/tokens.ts, and the fixed brand colors of the mark.</desc>
+  <g font-family="Roboto, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif">
+  <rect width="1200" height="690" rx="24" fill="#F6F6F3"/>
+  <text x="56" y="48" font-size="24" font-weight="700" fill="#16181A">Interface, light theme</text>
+  <rect x="56" y="68" width="120" height="84" rx="12" fill="#F6F6F3" stroke="#E2E2DD" stroke-width="1.5"/>
+  <text x="56" y="180" font-size="20" font-weight="600" fill="#16181A">bg</text>
+  <text x="56" y="206" font-size="18" fill="#5E6267">#F6F6F3</text>
+  <rect x="192" y="68" width="120" height="84" rx="12" fill="#FFFFFF" stroke="#E2E2DD" stroke-width="1.5"/>
+  <text x="192" y="180" font-size="20" font-weight="600" fill="#16181A">surface</text>
+  <text x="192" y="206" font-size="18" fill="#5E6267">#FFFFFF</text>
+  <rect x="328" y="68" width="120" height="84" rx="12" fill="#16181A" stroke="#E2E2DD" stroke-width="1.5"/>
+  <text x="328" y="180" font-size="20" font-weight="600" fill="#16181A">text</text>
+  <text x="328" y="206" font-size="18" fill="#5E6267">#16181A</text>
+  <rect x="464" y="68" width="120" height="84" rx="12" fill="#0F6E66" stroke="#E2E2DD" stroke-width="1.5"/>
+  <text x="464" y="180" font-size="20" font-weight="600" fill="#16181A">primary</text>
+  <text x="464" y="206" font-size="18" fill="#5E6267">#0F6E66</text>
+  <rect x="600" y="68" width="120" height="84" rx="12" fill="#DDEFEC" stroke="#E2E2DD" stroke-width="1.5"/>
+  <text x="600" y="180" font-size="20" font-weight="600" fill="#16181A">primarySoft</text>
+  <text x="600" y="206" font-size="18" fill="#5E6267">#DDEFEC</text>
+  <rect x="736" y="68" width="120" height="84" rx="12" fill="#17733A" stroke="#E2E2DD" stroke-width="1.5"/>
+  <text x="736" y="180" font-size="20" font-weight="600" fill="#16181A">good</text>
+  <text x="736" y="206" font-size="18" fill="#5E6267">#17733A</text>
+  <rect x="872" y="68" width="120" height="84" rx="12" fill="#9A5B00" stroke="#E2E2DD" stroke-width="1.5"/>
+  <text x="872" y="180" font-size="20" font-weight="600" fill="#16181A">warn</text>
+  <text x="872" y="206" font-size="18" fill="#5E6267">#9A5B00</text>
+  <rect x="1008" y="68" width="120" height="84" rx="12" fill="#B42318" stroke="#E2E2DD" stroke-width="1.5"/>
+  <text x="1008" y="180" font-size="20" font-weight="600" fill="#16181A">bad</text>
+  <text x="1008" y="206" font-size="18" fill="#5E6267">#B42318</text>
+  <rect x="24" y="244" width="1152" height="214" rx="20" fill="#0E0F10"/>
+  <text x="56" y="290" font-size="24" font-weight="700" fill="#F1F1EE">Interface, dark theme</text>
+  <rect x="56" y="310" width="120" height="84" rx="12" fill="#0E0F10" stroke="#2C2E31" stroke-width="1.5"/>
+  <text x="56" y="422" font-size="20" font-weight="600" fill="#F1F1EE">bg</text>
+  <text x="56" y="448" font-size="18" fill="#A3A7AC">#0E0F10</text>
+  <rect x="192" y="310" width="120" height="84" rx="12" fill="#18191B" stroke="#2C2E31" stroke-width="1.5"/>
+  <text x="192" y="422" font-size="20" font-weight="600" fill="#F1F1EE">surface</text>
+  <text x="192" y="448" font-size="18" fill="#A3A7AC">#18191B</text>
+  <rect x="328" y="310" width="120" height="84" rx="12" fill="#F1F1EE" stroke="#2C2E31" stroke-width="1.5"/>
+  <text x="328" y="422" font-size="20" font-weight="600" fill="#F1F1EE">text</text>
+  <text x="328" y="448" font-size="18" fill="#A3A7AC">#F1F1EE</text>
+  <rect x="464" y="310" width="120" height="84" rx="12" fill="#3CC4B5" stroke="#2C2E31" stroke-width="1.5"/>
+  <text x="464" y="422" font-size="20" font-weight="600" fill="#F1F1EE">primary</text>
+  <text x="464" y="448" font-size="18" fill="#A3A7AC">#3CC4B5</text>
+  <rect x="600" y="310" width="120" height="84" rx="12" fill="#123430" stroke="#2C2E31" stroke-width="1.5"/>
+  <text x="600" y="422" font-size="20" font-weight="600" fill="#F1F1EE">primarySoft</text>
+  <text x="600" y="448" font-size="18" fill="#A3A7AC">#123430</text>
+  <rect x="736" y="310" width="120" height="84" rx="12" fill="#5BD38A" stroke="#2C2E31" stroke-width="1.5"/>
+  <text x="736" y="422" font-size="20" font-weight="600" fill="#F1F1EE">good</text>
+  <text x="736" y="448" font-size="18" fill="#A3A7AC">#5BD38A</text>
+  <rect x="872" y="310" width="120" height="84" rx="12" fill="#F2B84B" stroke="#2C2E31" stroke-width="1.5"/>
+  <text x="872" y="422" font-size="20" font-weight="600" fill="#F1F1EE">warn</text>
+  <text x="872" y="448" font-size="18" fill="#A3A7AC">#F2B84B</text>
+  <rect x="1008" y="310" width="120" height="84" rx="12" fill="#FF8A7E" stroke="#2C2E31" stroke-width="1.5"/>
+  <text x="1008" y="422" font-size="20" font-weight="600" fill="#F1F1EE">bad</text>
+  <text x="1008" y="448" font-size="18" fill="#A3A7AC">#FF8A7E</text>
+  <text x="56" y="502" font-size="24" font-weight="700" fill="#16181A">Brand, fixed in both themes</text>
+  <rect x="56" y="522" width="120" height="84" rx="12" fill="#0F766E" stroke="#E2E2DD" stroke-width="1.5"/>
+  <text x="56" y="634" font-size="20" font-weight="600" fill="#16181A">teal</text>
+  <text x="56" y="660" font-size="18" fill="#5E6267">#0F766E</text>
+  <rect x="192" y="522" width="120" height="84" rx="12" fill="#0A524C" stroke="#E2E2DD" stroke-width="1.5"/>
+  <text x="192" y="634" font-size="20" font-weight="600" fill="#16181A">tealDeep</text>
+  <text x="192" y="660" font-size="18" fill="#5E6267">#0A524C</text>
+  <rect x="328" y="522" width="120" height="84" rx="12" fill="#F59E0B" stroke="#E2E2DD" stroke-width="1.5"/>
+  <text x="328" y="634" font-size="20" font-weight="600" fill="#16181A">flame</text>
+  <text x="328" y="660" font-size="18" fill="#5E6267">#F59E0B</text>
+  <rect x="464" y="522" width="120" height="84" rx="12" fill="#FCD34D" stroke="#E2E2DD" stroke-width="1.5"/>
+  <text x="464" y="634" font-size="20" font-weight="600" fill="#16181A">glow</text>
+  <text x="464" y="660" font-size="18" fill="#5E6267">#FCD34D</text>
+  <g transform="translate(640 512) scale(0.164)"><rect width="512" height="512" rx="112" fill="#0F766E"/>
+    <path d="M119,116 Q119,104 131,104 L252,104 C350,104 426,174 426,258 C426,342 350,412 252,412 L131,412 Q119,412 119,400 Z" fill="#fff"/>
+    <g stroke="#0F766E" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M178,302 C154,258 172,208 216,180 C246,160 254,134 242,108 C292,132 318,182 306,230 C322,220 334,206 340,190 C364,228 356,276 326,302 Z" fill="#fff"/>
+    <path d="M194,302 C182,262 200,224 238,202 C262,188 272,168 270,142 C298,178 304,226 290,262 C284,280 284,292 288,302 Z" fill="#F59E0B" stroke="none"/>
+    <path d="M288,300 C280,272 292,244 306,232" fill="none"/>
+    <path d="M168,300 L168,356 C168,384 204,396 253,396 C302,396 338,384 338,356 L338,300 Z" fill="#fff"/>
+    <ellipse cx="253" cy="300" rx="85" ry="17" fill="#fff"/>
+    <path d="M168,338 C196,356 310,356 338,338" fill="none"/>
+    <path d="M172,316 C158,336 154,372 156,406" fill="none"/></g></g>
+  <text x="740" y="556" font-size="20" font-weight="600" fill="#16181A">The mark: D, flame, coins</text>
+  <text x="740" y="582" font-size="18" fill="#5E6267">Icon, splash, intro and the sign-in screen.</text>
+  <text x="740" y="606" font-size="18" fill="#5E6267">Every other action uses primary.</text>
+  </g>
+</svg>

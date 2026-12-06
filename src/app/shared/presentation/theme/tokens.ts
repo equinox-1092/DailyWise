@@ -9,6 +9,8 @@ const light = {
   text: '#16181A',
   textMuted: '#5E6267',
   border: '#E2E2DD',
+  // Contorno de controles (chips, opciones): 3:1 sobre la superficie para que se vean tocables.
+  borderStrong: '#8F938D',
   primary: '#0F6E66',
   onPrimary: '#FFFFFF',
   primarySoft: '#DDEFEC',
@@ -32,6 +34,7 @@ const dark: typeof light = {
   text: '#F1F1EE',
   textMuted: '#A3A7AC',
   border: '#2C2E31',
+  borderStrong: '#6B7075',
   primary: '#3CC4B5',
   onPrimary: '#06201D',
   primarySoft: '#123430',
