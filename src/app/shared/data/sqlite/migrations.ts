@@ -1,0 +1,152 @@
+/**
+ * Migraciones en orden. La posición + 1 es la versión guardada en PRAGMA user_version.
+ * Nunca se edita una migración publicada: se agrega una nueva.
+ */
+export const MIGRATIONS: readonly string[] = [
+  `
+  CREATE TABLE users (
+    id INTEGER PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    salt TEXT NOT NULL,
+    iterations INTEGER NOT NULL,
+    algorithm TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE user_settings (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    profile_json TEXT,
+    tutorial_seen INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE setup_progress (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    step TEXT NOT NULL,
+    draft_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE help_seen (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    PRIMARY KEY (user_id, key)
+  ) WITHOUT ROWID;
+
+  CREATE TABLE categories (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    icon TEXT NOT NULL,
+    monthly_budget_cents INTEGER NOT NULL DEFAULT 0 CHECK (monthly_budget_cents >= 0),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    archived INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (user_id, name)
+  );
+
+  CREATE TABLE fixed_payments (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    category_id INTEGER NOT NULL REFERENCES categories(id),
+    due_day INTEGER NOT NULL CHECK (due_day BETWEEN 1 AND 31),
+    remind_days_before INTEGER NOT NULL DEFAULT 1,
+    start_month TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1
+  );
+
+  CREATE TABLE movements (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type TEXT NOT NULL CHECK (type IN ('INGRESO', 'GASTO')),
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    local_date TEXT NOT NULL,
+    category_id INTEGER REFERENCES categories(id),
+    description TEXT NOT NULL DEFAULT '',
+    payment_method TEXT NOT NULL,
+    necessity TEXT,
+    notes TEXT NOT NULL DEFAULT '',
+    fixed_occurrence_id INTEGER,
+    created_at INTEGER NOT NULL,
+    deleted_at INTEGER
+  );
+  -- Índices parciales: las filas borradas (deshacer) no pesan en las consultas.
+  CREATE INDEX ix_mov_list ON movements (user_id, local_date DESC, id DESC) WHERE deleted_at IS NULL;
+  CREATE INDEX ix_mov_type ON movements (user_id, type, local_date, amount_cents) WHERE deleted_at IS NULL;
+  CREATE INDEX ix_mov_category ON movements (user_id, category_id, local_date) WHERE deleted_at IS NULL;
+  CREATE INDEX ix_mov_deleted ON movements (deleted_at) WHERE deleted_at IS NOT NULL;
+
+  CREATE TABLE fixed_occurrences (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    fixed_payment_id INTEGER NOT NULL REFERENCES fixed_payments(id) ON DELETE CASCADE,
+    due_date TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    paid_movement_id INTEGER,
+    paid_date TEXT,
+    UNIQUE (fixed_payment_id, due_date)
+  );
+  CREATE INDEX ix_occ_due ON fixed_occurrences (user_id, due_date);
+
+  CREATE TABLE savings_entries (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    local_date TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    goal_id INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX ix_sav_date ON savings_entries (user_id, local_date);
+
+  CREATE TABLE daily_budget_snapshots (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    local_date TEXT NOT NULL,
+    budget_cents INTEGER NOT NULL,
+    free_cents INTEGER NOT NULL,
+    shortfall_cents INTEGER NOT NULL,
+    available_cents INTEGER NOT NULL,
+    pending_savings_cents INTEGER NOT NULL,
+    pending_fixed_cents INTEGER NOT NULL,
+    cushion_cents INTEGER NOT NULL,
+    days_to_cover INTEGER NOT NULL,
+    window_end TEXT NOT NULL,
+    window_reason TEXT NOT NULL,
+    computed_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, local_date)
+  ) WITHOUT ROWID;
+  `,
+  // 002: rachas y metas.
+  `
+  CREATE TABLE goals (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    target_cents INTEGER NOT NULL,
+    created_on TEXT NOT NULL,
+    archived_at INTEGER
+  );
+  CREATE INDEX ix_goals_user ON goals (user_id) WHERE archived_at IS NULL;
+  CREATE INDEX ix_sav_goal ON savings_entries (user_id, goal_id) WHERE goal_id IS NOT NULL;
+
+  CREATE TABLE day_confirmations (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    local_date TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, local_date)
+  ) WITHOUT ROWID;
+
+  -- Un mes cerrado queda fijo: editar días de ese mes ya no cambia las rachas.
+  CREATE TABLE month_closures (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    month TEXT NOT NULL,
+    daily_streak_end INTEGER NOT NULL,
+    daily_best_end INTEGER NOT NULL,
+    savings_outcome TEXT,
+    monthly_streak_end INTEGER NOT NULL,
+    monthly_best_end INTEGER NOT NULL,
+    closed_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, month)
+  ) WITHOUT ROWID;
+  `,
+];

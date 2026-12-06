@@ -1,0 +1,10 @@
+import type { Backup } from '@/app/features/backup/domain/backup-format';
+
+/** Los datos de un usuario, sin la cabecera del archivo. */
+export type BackupData = Omit<Backup, 'format' | 'version' | 'schemaVersion' | 'exportedAt'>;
+
+export interface BackupRepository {
+  read(userId: number): Promise<BackupData>;
+  /** Borra los datos del usuario y escribe los del respaldo con ids nuevos. Debe correr dentro de una transacción. */
+  replace(userId: number, data: BackupData): Promise<void>;
+}

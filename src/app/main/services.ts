@@ -1,0 +1,66 @@
+import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
+import { makeAuth } from '@/app/features/auth/application/auth';
+import type { PasswordHasher, SessionStore } from '@/app/features/auth/application/ports';
+import type { UserRepository } from '@/app/features/auth/domain/user-repository';
+import { makeBudget } from '@/app/features/budget/application/budget';
+import { makeSavings } from '@/app/features/budget/application/savings';
+import type { LedgerRepository, ProfileRepository, SavingsRepository } from '@/app/features/budget/domain/repositories';
+import { makeCategories } from '@/app/features/categories/application/categories';
+import type { CategoryRepository } from '@/app/features/categories/domain/category-repository';
+import { makeFixedPayments } from '@/app/features/fixed-payments/application/fixed-payments';
+import type { FixedPaymentRepository } from '@/app/features/fixed-payments/domain/fixed-payment-repository';
+import { makeMovements } from '@/app/features/movements/application/movements';
+import type { MovementRepository } from '@/app/features/movements/domain/movement-repository';
+import { makeOnboarding } from '@/app/features/onboarding/application/onboarding';
+import type { Notifier } from '@/app/features/onboarding/application/ports';
+import type { SetupRepository } from '@/app/features/onboarding/domain/setup-repository';
+import { makeGoals } from '@/app/features/goals/application/goals';
+import type { GoalRepository } from '@/app/features/goals/domain/goal-repository';
+import { makeInsights } from '@/app/features/insights/application/insights';
+import { makeBackup } from '@/app/features/backup/application/backup';
+import type { FileSharer } from '@/app/features/backup/application/ports';
+import type { BackupRepository } from '@/app/features/backup/domain/backup-repository';
+import { MIGRATIONS } from '@/app/shared/data/sqlite/migrations';
+import { makeStreaks } from '@/app/features/streaks/application/streaks';
+import type { StreakRepository } from '@/app/features/streaks/domain/streak-repository';
+
+/** Todos los puertos. Cada contexto recibe solo los que declara en sus `*Deps`. */
+export interface AppDeps {
+  clock: Clock;
+  uow: UnitOfWork;
+  hasher: PasswordHasher;
+  session: SessionStore;
+  notifier: Notifier;
+  users: UserRepository;
+  profiles: ProfileRepository;
+  setup: SetupRepository;
+  categories: CategoryRepository;
+  movements: MovementRepository;
+  ledger: LedgerRepository;
+  savings: SavingsRepository;
+  fixedPayments: FixedPaymentRepository;
+  streaks: StreakRepository;
+  goals: GoalRepository;
+  backups: BackupRepository;
+  files: FileSharer;
+}
+
+export const createServices = (deps: AppDeps) => {
+  const budget = makeBudget(deps);
+  const savings = makeSavings(deps);
+  return {
+    auth: makeAuth(deps),
+    onboarding: makeOnboarding(deps),
+    budget,
+    movements: makeMovements(deps),
+    categoryCatalog: makeCategories(deps),
+    fixedPayments: makeFixedPayments(deps),
+    savings,
+    // Rachas y metas usan el presupuesto y el saldo de budget a través de funciones, no de sus repositorios.
+    streaks: makeStreaks({ ...deps, budgetFor: budget.budgetFor }),
+    insights: makeInsights(deps),
+    goals: makeGoals({ ...deps, spendable: savings.spendable }),
+    backup: makeBackup({ ...deps, schemaVersion: MIGRATIONS.length }),
+    notifier: deps.notifier,
+  };
+};

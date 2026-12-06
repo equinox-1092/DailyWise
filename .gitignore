@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# Recibos de Archify: contienen rutas absolutas locales
+docs/diagram/sources/verificacion/

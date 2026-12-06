@@ -1,0 +1,9 @@
+/** Archivos y compartir del sistema. Cancelar la hoja de compartir no es un error. */
+export interface FileSharer {
+  /** Escribe un archivo temporal y abre la hoja de compartir (WhatsApp, Drive, correo…). */
+  shareText(fileName: string, mimeType: string, content: string): Promise<void>;
+  /** Convierte HTML en PDF y lo comparte. */
+  sharePdf(fileName: string, html: string): Promise<void>;
+  /** Abre el selector de archivos. null si el usuario cancela. Lanza ARCHIVO_MUY_GRANDE si pasa de maxBytes. */
+  pickText(maxBytes: number): Promise<string | null>;
+}
