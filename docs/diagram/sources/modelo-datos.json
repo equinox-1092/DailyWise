@@ -1,0 +1,734 @@
+{
+ "schema_version": 1,
+ "diagram_type": "erd",
+ "meta": {
+  "title": "DailyWise: modelo de datos (SQLite)",
+  "locale": "es",
+  "output": "docs/diagramas/modelo-datos.html",
+  "quality_profile": "standard",
+  "repository": {
+   "url": "https://github.com/equinox-1092/DailyWise.git",
+   "provider": "github",
+   "revision": "b7785de2abef7727e460ffe391dd520cd5fe83e6"
+  }
+ },
+ "layout": {
+  "mode": "grid"
+ },
+ "entities": [
+  {
+   "id": "users",
+   "label": "users",
+   "tag": "Cuenta",
+   "row": 0,
+   "col": 0,
+   "sources": [
+    {
+     "path": "src/app/shared/data/sqlite/migrations.ts",
+     "line": 7,
+     "end_line": 15
+    }
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "key": "pk"
+    },
+    {
+     "name": "username",
+     "type": "TEXT NOCASE",
+     "key": "uk"
+    },
+    {
+     "name": "password_hash",
+     "type": "TEXT"
+    },
+    {
+     "name": "salt",
+     "type": "TEXT"
+    },
+    {
+     "name": "iterations",
+     "type": "INTEGER"
+    },
+    {
+     "name": "algorithm",
+     "type": "TEXT"
+    },
+    {
+     "name": "created_at",
+     "type": "INTEGER"
+    }
+   ]
+  },
+  {
+   "id": "user_settings",
+   "label": "user_settings",
+   "tag": "Cuenta",
+   "row": 1,
+   "col": 0,
+   "sources": [
+    {
+     "path": "src/app/shared/data/sqlite/migrations.ts",
+     "line": 17,
+     "end_line": 21
+    }
+   ],
+   "attributes": [
+    {
+     "name": "user_id",
+     "type": "INTEGER",
+     "key": [
+      "pk",
+      "fk"
+     ],
+     "references": "users.id"
+    },
+    {
+     "name": "profile_json",
+     "type": "TEXT"
+    },
+    {
+     "name": "tutorial_seen",
+     "type": "INTEGER"
+    }
+   ]
+  },
+  {
+   "id": "setup_progress",
+   "label": "setup_progress",
+   "tag": "Cuenta",
+   "row": 2,
+   "col": 0,
+   "sources": [
+    {
+     "path": "src/app/shared/data/sqlite/migrations.ts",
+     "line": 23,
+     "end_line": 28
+    }
+   ],
+   "attributes": [
+    {
+     "name": "user_id",
+     "type": "INTEGER",
+     "key": [
+      "pk",
+      "fk"
+     ],
+     "references": "users.id"
+    },
+    {
+     "name": "step",
+     "type": "TEXT"
+    },
+    {
+     "name": "draft_json",
+     "type": "TEXT"
+    },
+    {
+     "name": "updated_at",
+     "type": "INTEGER"
+    }
+   ]
+  },
+  {
+   "id": "help_seen",
+   "label": "help_seen",
+   "tag": "Cuenta",
+   "row": 3,
+   "col": 0,
+   "sources": [
+    {
+     "path": "src/app/shared/data/sqlite/migrations.ts",
+     "line": 30,
+     "end_line": 34
+    }
+   ],
+   "attributes": [
+    {
+     "name": "user_id",
+     "type": "INTEGER",
+     "key": [
+      "pk",
+      "fk"
+     ],
+     "references": "users.id"
+    },
+    {
+     "name": "key",
+     "type": "TEXT",
+     "key": "pk"
+    }
+   ]
+  },
+  {
+   "id": "categories",
+   "label": "categories",
+   "tag": "Movimientos",
+   "row": 0,
+   "col": 1,
+   "sources": [
+    {
+     "path": "src/app/shared/data/sqlite/migrations.ts",
+     "line": 36,
+     "end_line": 45
+    }
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "key": "pk"
+    },
+    {
+     "name": "user_id",
+     "type": "INTEGER",
+     "key": [
+      "fk",
+      "uk"
+     ],
+     "references": "users.id"
+    },
+    {
+     "name": "name",
+     "type": "TEXT",
+     "key": "uk"
+    },
+    {
+     "name": "icon",
+     "type": "TEXT"
+    },
+    {
+     "name": "monthly_budget_cents",
+     "type": "INTEGER"
+    },
+    {
+     "name": "sort_order",
+     "type": "INTEGER"
+    },
+    {
+     "name": "archived",
+     "type": "INTEGER"
+    }
+   ]
+  },
+  {
+   "id": "movements",
+   "label": "movements",
+   "tag": "Movimientos",
+   "row": 1,
+   "col": 1,
+   "sources": [
+    {
+     "path": "src/app/shared/data/sqlite/migrations.ts",
+     "line": 59,
+     "end_line": 78
+    }
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "key": "pk"
+    },
+    {
+     "name": "user_id",
+     "type": "INTEGER",
+     "key": "fk",
+     "references": "users.id"
+    },
+    {
+     "name": "type",
+     "type": "TEXT"
+    },
+    {
+     "name": "amount_cents",
+     "type": "INTEGER"
+    },
+    {
+     "name": "local_date",
+     "type": "TEXT"
+    },
+    {
+     "name": "category_id",
+     "type": "INTEGER",
+     "key": "fk",
+     "references": "categories.id"
+    },
+    {
+     "name": "description",
+     "type": "TEXT"
+    },
+    {
+     "name": "payment_method",
+     "type": "TEXT"
+    },
+    {
+     "name": "necessity",
+     "type": "TEXT"
+    },
+    {
+     "name": "notes",
+     "type": "TEXT"
+    },
+    {
+     "name": "fixed_occurrence_id",
+     "type": "INTEGER (lógica)"
+    },
+    {
+     "name": "created_at",
+     "type": "INTEGER"
+    },
+    {
+     "name": "deleted_at",
+     "type": "INTEGER"
+    }
+   ]
+  },
+  {
+   "id": "fixed_payments",
+   "label": "fixed_payments",
+   "tag": "Pagos fijos",
+   "row": 0,
+   "col": 2,
+   "sources": [
+    {
+     "path": "src/app/shared/data/sqlite/migrations.ts",
+     "line": 47,
+     "end_line": 57
+    }
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "key": "pk"
+    },
+    {
+     "name": "user_id",
+     "type": "INTEGER",
+     "key": "fk",
+     "references": "users.id"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "amount_cents",
+     "type": "INTEGER"
+    },
+    {
+     "name": "category_id",
+     "type": "INTEGER",
+     "key": "fk",
+     "references": "categories.id"
+    },
+    {
+     "name": "due_day",
+     "type": "INTEGER"
+    },
+    {
+     "name": "remind_days_before",
+     "type": "INTEGER"
+    },
+    {
+     "name": "start_month",
+     "type": "TEXT"
+    },
+    {
+     "name": "active",
+     "type": "INTEGER"
+    }
+   ]
+  },
+  {
+   "id": "fixed_occurrences",
+   "label": "fixed_occurrences",
+   "tag": "Pagos fijos",
+   "row": 1,
+   "col": 2,
+   "sources": [
+    {
+     "path": "src/app/shared/data/sqlite/migrations.ts",
+     "line": 80,
+     "end_line": 90
+    }
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "key": "pk"
+    },
+    {
+     "name": "user_id",
+     "type": "INTEGER",
+     "key": "fk",
+     "references": "users.id"
+    },
+    {
+     "name": "fixed_payment_id",
+     "type": "INTEGER",
+     "key": [
+      "fk",
+      "uk"
+     ],
+     "references": "fixed_payments.id"
+    },
+    {
+     "name": "due_date",
+     "type": "TEXT",
+     "key": "uk"
+    },
+    {
+     "name": "amount_cents",
+     "type": "INTEGER"
+    },
+    {
+     "name": "paid_movement_id",
+     "type": "INTEGER (lógica)"
+    },
+    {
+     "name": "paid_date",
+     "type": "TEXT"
+    }
+   ]
+  },
+  {
+   "id": "goals",
+   "label": "goals",
+   "tag": "Ahorro y metas",
+   "row": 0,
+   "col": 3,
+   "sources": [
+    {
+     "path": "src/app/shared/data/sqlite/migrations.ts",
+     "line": 121,
+     "end_line": 130
+    }
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "key": "pk"
+    },
+    {
+     "name": "user_id",
+     "type": "INTEGER",
+     "key": "fk",
+     "references": "users.id"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "target_cents",
+     "type": "INTEGER"
+    },
+    {
+     "name": "created_on",
+     "type": "TEXT"
+    },
+    {
+     "name": "archived_at",
+     "type": "INTEGER"
+    }
+   ]
+  },
+  {
+   "id": "savings_entries",
+   "label": "savings_entries",
+   "tag": "Ahorro y metas",
+   "row": 1,
+   "col": 3,
+   "sources": [
+    {
+     "path": "src/app/shared/data/sqlite/migrations.ts",
+     "line": 92,
+     "end_line": 100
+    }
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "key": "pk"
+    },
+    {
+     "name": "user_id",
+     "type": "INTEGER",
+     "key": "fk",
+     "references": "users.id"
+    },
+    {
+     "name": "local_date",
+     "type": "TEXT"
+    },
+    {
+     "name": "amount_cents",
+     "type": "INTEGER (+/−)"
+    },
+    {
+     "name": "goal_id",
+     "type": "INTEGER (lógica)"
+    },
+    {
+     "name": "created_at",
+     "type": "INTEGER"
+    }
+   ]
+  },
+  {
+   "id": "daily_budget_snapshots",
+   "label": "daily_budget_snapshots",
+   "tag": "Presupuesto y rachas",
+   "row": 0,
+   "col": 4,
+   "sources": [
+    {
+     "path": "src/app/shared/data/sqlite/migrations.ts",
+     "line": 102,
+     "end_line": 117
+    }
+   ],
+   "attributes": [
+    {
+     "name": "user_id",
+     "type": "INTEGER",
+     "key": [
+      "pk",
+      "fk"
+     ],
+     "references": "users.id"
+    },
+    {
+     "name": "local_date",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "budget_cents",
+     "type": "INTEGER"
+    },
+    {
+     "name": "free_cents",
+     "type": "INTEGER"
+    },
+    {
+     "name": "shortfall_cents",
+     "type": "INTEGER"
+    },
+    {
+     "name": "available_cents",
+     "type": "INTEGER"
+    },
+    {
+     "name": "pending_savings_cents",
+     "type": "INTEGER"
+    },
+    {
+     "name": "pending_fixed_cents",
+     "type": "INTEGER"
+    },
+    {
+     "name": "cushion_cents",
+     "type": "INTEGER"
+    },
+    {
+     "name": "days_to_cover",
+     "type": "INTEGER"
+    },
+    {
+     "name": "window_end",
+     "type": "TEXT"
+    },
+    {
+     "name": "window_reason",
+     "type": "TEXT"
+    },
+    {
+     "name": "computed_at",
+     "type": "INTEGER"
+    }
+   ]
+  },
+  {
+   "id": "day_confirmations",
+   "label": "day_confirmations",
+   "tag": "Presupuesto y rachas",
+   "row": 1,
+   "col": 4,
+   "sources": [
+    {
+     "path": "src/app/shared/data/sqlite/migrations.ts",
+     "line": 132,
+     "end_line": 137
+    }
+   ],
+   "attributes": [
+    {
+     "name": "user_id",
+     "type": "INTEGER",
+     "key": [
+      "pk",
+      "fk"
+     ],
+     "references": "users.id"
+    },
+    {
+     "name": "local_date",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "created_at",
+     "type": "INTEGER"
+    }
+   ]
+  },
+  {
+   "id": "month_closures",
+   "label": "month_closures",
+   "tag": "Presupuesto y rachas",
+   "row": 2,
+   "col": 4,
+   "sources": [
+    {
+     "path": "src/app/shared/data/sqlite/migrations.ts",
+     "line": 140,
+     "end_line": 150
+    }
+   ],
+   "attributes": [
+    {
+     "name": "user_id",
+     "type": "INTEGER",
+     "key": [
+      "pk",
+      "fk"
+     ],
+     "references": "users.id"
+    },
+    {
+     "name": "month",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "daily_streak_end",
+     "type": "INTEGER"
+    },
+    {
+     "name": "daily_best_end",
+     "type": "INTEGER"
+    },
+    {
+     "name": "savings_outcome",
+     "type": "TEXT"
+    },
+    {
+     "name": "monthly_streak_end",
+     "type": "INTEGER"
+    },
+    {
+     "name": "monthly_best_end",
+     "type": "INTEGER"
+    },
+    {
+     "name": "closed_at",
+     "type": "INTEGER"
+    }
+   ]
+  }
+ ],
+ "relationships": [
+  {
+   "id": "r-settings",
+   "from": "user_settings",
+   "to": "users",
+   "fromCardinality": "one",
+   "fromOptional": true,
+   "toCardinality": "one",
+   "label": "perfil"
+  },
+  {
+   "id": "r-mov-cat",
+   "from": "movements",
+   "to": "categories",
+   "fromCardinality": "many",
+   "fromOptional": true,
+   "toCardinality": "one",
+   "toOptional": true,
+   "label": "categoría"
+  },
+  {
+   "id": "r-fix-cat",
+   "from": "fixed_payments",
+   "to": "categories",
+   "fromCardinality": "many",
+   "fromOptional": true,
+   "toCardinality": "one"
+  },
+  {
+   "id": "r-occ-fix",
+   "from": "fixed_occurrences",
+   "to": "fixed_payments",
+   "fromCardinality": "many",
+   "fromOptional": true,
+   "toCardinality": "one",
+   "label": "vencimientos"
+  },
+  {
+   "id": "r-mov-occ",
+   "from": "movements",
+   "to": "fixed_occurrences",
+   "fromCardinality": "one",
+   "fromOptional": true,
+   "toCardinality": "one",
+   "toOptional": true,
+   "variant": "dashed",
+   "label": "paga (lógica)"
+  },
+  {
+   "id": "r-sav-goal",
+   "from": "savings_entries",
+   "to": "goals",
+   "fromCardinality": "many",
+   "fromOptional": true,
+   "toCardinality": "one",
+   "toOptional": true,
+   "variant": "dashed",
+   "label": "aporte (lógica)"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "Una base por celular",
+   "items": [
+    "Todas las tablas (salvo users) tienen user_id → users.id con ON DELETE CASCADE",
+    "Esas 12 líneas a users no se dibujan para que el diagrama se lea"
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Referencias lógicas",
+   "items": [
+    "fixed_occurrence_id, paid_movement_id y goal_id no tienen FK en SQL",
+    "Las mantiene el código, por eso van punteadas"
+   ]
+  },
+  {
+   "dot": "emerald",
+   "title": "Reglas",
+   "items": [
+    "Montos en céntimos (INTEGER), fechas TEXT YYYY-MM-DD en hora de Lima",
+    "deleted_at: borrado lógico para Deshacer; índices parciales lo ignoran"
+   ]
+  }
+ ]
+}

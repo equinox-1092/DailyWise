@@ -1,56 +1,130 @@
-# Welcome to your Expo app 👋
+<p align="center">
+  <img src="./assets/readme/hero.svg" width="100%" alt="DailyWise: know what you can spend today. Offline personal finance for Peru. The home card reads 'Puedes gastar hoy: S/ 102.85'.">
+</p>
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+<p align="center">
+  <a href="docs/ARCHITECTURE.md">Architecture and formulas</a> ·
+  <a href="docs/DESIGN.md">Visual direction</a> ·
+  <a href="docs/diagram/">Diagrams (Spanish)</a>
+</p>
 
-## Get started
+DailyWise turns your balance, your fixed payments and your savings target into **one number a day**: how much you can spend today without falling short before your next payday. It is built for Peru (soles, dd/mm/yyyy, America/Lima), runs 100 % offline and keeps everything in SQLite on the phone. Android first. The app's interface is in Spanish.
 
-1. Install dependencies
+## How today's number is made
 
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+today = (available − pending savings − pending fixed payments − cushion) ÷ days until payday
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+With S/ 1,900 available, S/ 200 of savings still to set aside, S/ 210 of bills due before payday, a S/ 50 cushion and 14 days to cover, you can spend **S/ 102.85** today. The number is fixed when the day starts: what you spend today lowers what is left today, and tomorrow's number is recomputed from your real balance, so whatever you don't spend is spread across the remaining days.
 
-### Other setup steps
+The four income and expense profiles, the negative case and every invariant are worked through in [ARCHITECTURE.md](docs/ARCHITECTURE.md#3-formulas-and-invariants).
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## What's in the app
 
-## Learn more
+- **Register in 2 or 3 taps:** the "+" button opens the number pad with last time's category and payment method already chosen.
+- **Fixed payments** with due dates and local reminders, reserved before they fall due.
+- **Savings target and goals**, set aside without counting the same money twice.
+- **Streaks:** a daily streak with 2 automatic protectors a month, and a monthly savings streak.
+- **"¿Me alcanza?"** (Can I afford it?): tests a purchase against today and tomorrow without saving anything.
+- **Weekly summary and tips** that quote your own figures.
+- **PDF and CSV export, and a JSON backup** validated before anything is replaced.
 
-To learn more about developing your project with Expo, look at the following resources:
+## How it's built
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Expo SDK 58, React Native 0.88, React 19.3, TypeScript and expo-router. Each feature is a bounded context with Clean Architecture layers (`domain`, `application`, `data`, `presentation`), wired in a single composition root, and ESLint enforces the dependency rule between them. Passwords use Argon2id; there is no server and no account recovery.
 
-## Join the community
+Details: [folder structure and dependency rule](docs/ARCHITECTURE.md#1-folder-structure), [data model](docs/ARCHITECTURE.md#2-data-model-sqlite), and the [diagrams](#diagrams) below.
 
-Join our community of developers creating universal apps.
+## Tech stack
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+| Area | Technology | Used for |
+|---|---|---|
+| Platform | Expo SDK 58, React Native 0.88, React 19.3 | Android app, development build with React Compiler |
+| Language | TypeScript 6 | Strict types across every layer |
+| Navigation | expo-router, react-native-safe-area-context | File-based routes with session guards |
+| Lists and motion | @shopify/flash-list, react-native-reanimated 4 | 10,000-row lists with keyset pagination, press and sheet motion |
+| State and validation | zustand, zod | Session state; form validation and backup import |
+| Storage | expo-sqlite (WAL, `PRAGMA user_version` migrations) | All data, local and offline |
+| Security | react-native-quick-crypto (Argon2id), expo-secure-store | Password hashing; session id in the Android Keystore |
+| Device features | expo-notifications, expo-print, expo-sharing, expo-file-system, expo-document-picker | Payment reminders, PDF reports, CSV and backup sharing, restoring a backup |
+| Icons | @expo/vector-icons (Material Community Icons) | Outline icons, filled for the active tab |
+| Quality | jest-expo, `node:sqlite`, ESLint 9 | Domain and SQLite flow tests; the dependency rule between layers |
+
+## Diagrams
+
+Generated from the source code at commit `b7785de`. The labels are in Spanish, like the app. Click an image to open it at full size.
+
+**Architecture.** The JS process, its composition root, the use cases and the native services around them.
+
+![Architecture Diagram - DailyWise app structure](docs/diagram/references/dailywise-diagrama-arquitectura.png)
+
+**App flow.** From opening the app to registering an expense, including the session, profile and tutorial checks.
+
+![Flow Diagram - From opening the app to registering an expense](docs/diagram/references/dailywise-diagrama-flujo.png)
+
+**Daily budget.** How "Puedes gastar hoy" is computed once a day and fixed with `INSERT OR IGNORE`.
+
+![Sequence Diagram - How the daily budget is computed](docs/diagram/references/dailywise-presupuesto.png)
+
+**Classes.** The ports and data types behind the daily budget. The code has no classes except `DomainError`; the rest are TypeScript interfaces and records.
+
+![Class Diagram - Daily budget ports and data types](docs/diagram/references/dailywise-diagrama-clases.png)
+
+**Database.** The physical SQLite schema with only the foreign keys the migrations declare.
+
+![Database Diagram - SQLite physical schema](docs/diagram/references/dailywise-diagrama-base-datos.png)
+
+## Run it
+
+You need:
+
+- Node 22.5 or later (the tests use `node:sqlite`) and pnpm.
+- Android SDK + JDK 17, and a phone with USB debugging or an emulator.
+- **A development build. It does not run in Expo Go**, because Argon2id password hashing uses a native module.
+
+```bash
+pnpm install
+pnpm android            # builds and installs the development build, then opens Metro
+pnpm android:release    # release build on the device, for performance checks
+```
+
+## Test it
+
+```bash
+pnpm test               # domain rules + full flow against real SQLite
+pnpm typecheck          # strict TypeScript
+pnpm lint               # ESLint, including the dependency rule between layers
+```
+
+<details>
+<summary><strong>Measure the requirements (usability and performance targets)</strong></summary>
+
+These are the targets and how to measure them on a device. They are not recorded results.
+
+1. **Startup under 2 s** (release build, mid-range Android):
+   - `adb shell am force-stop com.dailywise.app`
+   - `adb shell am start -W -n com.dailywise.app/.MainActivity` → note `TotalTime`.
+   - `adb logcat -s ReactNativeJS | grep "\[perf\]"` → shows `inicio usable: N ms`, from JS start until Home has data.
+   - Repeat 5 times and use the median.
+2. **10,000 movements:**
+   - Open Profile (icon at the top right of Home) and **long-press** the version text.
+   - Tap "Generar 10 000 movimientos" (Generate 10,000 movements). They are dated before your opening balance, so they do not change your balance.
+   - Repeat step 1, then scroll Movements and Summary in earlier months with the Perf Monitor (developer menu). Target: above 55 fps while scrolling.
+3. **Register an expense in 3 taps and under 10 s:**
+   - Count the taps: + → amount → (category, if it is not the usual one) → Guardar.
+   - Time 10 registrations. Target: p95 under 10 s.
+4. **Backup with 10,000 movements** (after step 2):
+   - Profile → Respaldo → "Guardar respaldo": time it until the share sheet appears, and note the file size.
+   - Create another account, set it up, and in Profile → "Restaurar un respaldo" pick that file: time the import.
+
+</details>
+
+<details>
+<summary><strong>Manual checks the tests don't cover</strong></summary>
+
+- **¿Me alcanza?:** Home → "¿Me alcanza?". Try an amount below what is left today (green), one above it (amber, with tomorrow's budget before and after) and a huge one (red). Check in Movements that nothing was registered.
+- **Export:** Summary → pick a month with data → PDF and CSV. Open the CSV in Excel or Google Sheets on the phone and confirm that accents, ñ and amounts read correctly.
+- **Backup:** save a backup, change something, restore the backup and confirm everything came back. Also try a file that is not a backup: it must say it is not valid and change nothing.
+
+</details>

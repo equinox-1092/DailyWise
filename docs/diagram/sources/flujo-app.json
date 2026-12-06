@@ -1,0 +1,396 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "meta": {
+  "title": "DailyWise: flujo de la app, del arranque a registrar un gasto",
+  "locale": "es",
+  "output": "docs/diagramas/flujo-app.html",
+  "quality_profile": "showcase",
+  "repository": {
+   "url": "https://github.com/equinox-1092/DailyWise.git",
+   "provider": "github",
+   "revision": "b7785de2abef7727e460ffe391dd520cd5fe83e6"
+  },
+  "legend": {
+   "entries": {
+    "external": {
+     "label": "Persona"
+    },
+    "frontend": {
+     "label": "Pantalla"
+    },
+    "backend": {
+     "label": "Lógica o decisión"
+    },
+    "database": {
+     "label": "Datos locales"
+    }
+   }
+  }
+ },
+ "lanes": [
+  {
+   "id": "arranque",
+   "label": "Arranque"
+  },
+  {
+   "id": "errores",
+   "label": "Error",
+   "variant": "exception"
+  },
+  {
+   "id": "acceso",
+   "label": "Acceso"
+  },
+  {
+   "id": "primeruso",
+   "label": "Primer uso"
+  },
+  {
+   "id": "diario",
+   "label": "Uso diario"
+  }
+ ],
+ "mainPath": [
+  "abrir",
+  "cargar",
+  "hay_sesion",
+  "hay_perfil",
+  "inicio",
+  "registrar",
+  "guardar"
+ ],
+ "nodes": [
+  {
+   "id": "abrir",
+   "lane": "arranque",
+   "col": 0,
+   "type": "external",
+   "label": "Abrir la app",
+   "sublabel": "splash + intro 3 s",
+   "icon": "start",
+   "sources": [
+    {
+     "path": "src/app/routes/_layout.tsx",
+     "line": 117,
+     "end_line": 141,
+     "label": "intro sobre la app"
+    }
+   ]
+  },
+  {
+   "id": "cargar",
+   "lane": "arranque",
+   "col": 1,
+   "type": "backend",
+   "label": "Cargar datos",
+   "sublabel": "SQLite + migraciones",
+   "sources": [
+    {
+     "path": "src/app/routes/_layout.tsx",
+     "line": 21,
+     "end_line": 28,
+     "label": "boot"
+    }
+   ]
+  },
+  {
+   "id": "hay_sesion",
+   "lane": "arranque",
+   "col": 2,
+   "type": "backend",
+   "label": "¿Hay sesión?",
+   "sublabel": "id en secure-store",
+   "icon": "decision",
+   "sources": [
+    {
+     "path": "src/app/features/auth/application/auth.ts",
+     "line": 27,
+     "end_line": 33,
+     "label": "restore"
+    }
+   ]
+  },
+  {
+   "id": "hay_perfil",
+   "lane": "arranque",
+   "col": 3,
+   "type": "backend",
+   "label": "¿Tiene perfil?",
+   "sublabel": "guardas de rutas",
+   "icon": "decision",
+   "sources": [
+    {
+     "path": "src/app/routes/_layout.tsx",
+     "line": 93,
+     "end_line": 109,
+     "label": "Stack.Protected"
+    }
+   ]
+  },
+  {
+   "id": "error",
+   "lane": "errores",
+   "col": 1,
+   "type": "frontend",
+   "label": "No pudimos abrir tus datos",
+   "sublabel": "botón Reintentar",
+   "icon": "failure",
+   "sources": [
+    {
+     "path": "src/app/routes/_layout.tsx",
+     "line": 73,
+     "end_line": 86
+    }
+   ]
+  },
+  {
+   "id": "acceder",
+   "lane": "acceso",
+   "col": 2,
+   "type": "frontend",
+   "label": "Ingresar / Crear cuenta",
+   "sublabel": "Argon2id, guarda sesión",
+   "sources": [
+    {
+     "path": "src/app/features/auth/presentation/AuthScreen.tsx",
+     "line": 142,
+     "end_line": 163
+    },
+    {
+     "path": "src/app/features/auth/application/auth.ts",
+     "line": 5,
+     "end_line": 23
+    }
+   ]
+  },
+  {
+   "id": "tutorial",
+   "lane": "primeruso",
+   "col": 4,
+   "type": "frontend",
+   "label": "Tutorial",
+   "sublabel": "4 pantallas, se puede omitir",
+   "sources": [
+    {
+     "path": "src/app/features/onboarding/presentation/TutorialScreen.tsx",
+     "line": 60,
+     "end_line": 75
+    }
+   ]
+  },
+  {
+   "id": "configurar",
+   "lane": "primeruso",
+   "col": 5,
+   "type": "frontend",
+   "label": "Configuración inicial",
+   "sublabel": "una pregunta por pantalla",
+   "tag": "borrador guardado",
+   "sources": [
+    {
+     "path": "src/app/features/onboarding/presentation/setup/SetupScreen.tsx",
+     "line": 85,
+     "end_line": 102
+    },
+    {
+     "path": "src/app/features/onboarding/application/onboarding.ts",
+     "line": 144,
+     "end_line": 158
+    }
+   ]
+  },
+  {
+   "id": "inicio",
+   "lane": "diario",
+   "col": 3,
+   "type": "frontend",
+   "label": "Inicio",
+   "sublabel": "Puedes gastar hoy",
+   "emphasis": true,
+   "sources": [
+    {
+     "path": "src/app/features/dashboard/presentation/HomeScreen.tsx",
+     "line": 17,
+     "end_line": 38
+    },
+    {
+     "path": "src/app/features/budget/application/budget.ts",
+     "line": 119,
+     "end_line": 149,
+     "label": "home()"
+    }
+   ]
+  },
+  {
+   "id": "registrar",
+   "lane": "diario",
+   "col": 4,
+   "type": "frontend",
+   "label": "Registrar",
+   "sublabel": "monto, categoría, Guardar",
+   "sources": [
+    {
+     "path": "src/app/features/movements/presentation/RegisterScreen.tsx",
+     "line": 69,
+     "end_line": 100
+    }
+   ]
+  },
+  {
+   "id": "guardar",
+   "lane": "diario",
+   "col": 5,
+   "type": "database",
+   "label": "Guardar movimiento",
+   "sublabel": "INSERT + aviso Deshacer",
+   "sources": [
+    {
+     "path": "src/app/features/movements/application/movements.ts",
+     "line": 42,
+     "end_line": 51
+    },
+    {
+     "path": "src/app/features/movements/data/sqlite-movement-repository.ts",
+     "line": 43,
+     "end_line": 50
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "id": "e-abrir",
+   "from": "abrir",
+   "to": "cargar",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e-cargar",
+   "from": "cargar",
+   "to": "hay_sesion",
+   "label": "listo",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e-fallo",
+   "from": "cargar",
+   "to": "error",
+   "label": "falla",
+   "variant": "security",
+   "role": "error"
+  },
+  {
+   "id": "e-reintentar",
+   "from": "error",
+   "to": "cargar",
+   "label": "Reintentar",
+   "variant": "dashed",
+   "role": "return"
+  },
+  {
+   "id": "e-con-sesion",
+   "from": "hay_sesion",
+   "to": "hay_perfil",
+   "label": "sí",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e-sin-sesion",
+   "from": "hay_sesion",
+   "to": "acceder",
+   "label": "no",
+   "role": "branch"
+  },
+  {
+   "id": "e-acceso-ok",
+   "from": "acceder",
+   "to": "hay_perfil",
+   "label": "sesión abierta",
+   "role": "branch"
+  },
+  {
+   "id": "e-con-perfil",
+   "from": "hay_perfil",
+   "to": "inicio",
+   "label": "sí",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e-sin-perfil",
+   "from": "hay_perfil",
+   "to": "tutorial",
+   "label": "no, tutorial sin ver",
+   "role": "branch"
+  },
+  {
+   "id": "e-tutorial",
+   "from": "tutorial",
+   "to": "configurar",
+   "label": "Empezar / Omitir",
+   "role": "branch"
+  },
+  {
+   "id": "e-config",
+   "from": "configurar",
+   "to": "inicio",
+   "label": "perfil guardado",
+   "role": "return"
+  },
+  {
+   "id": "e-mas",
+   "from": "inicio",
+   "to": "registrar",
+   "label": "botón +",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e-guardar",
+   "from": "registrar",
+   "to": "guardar",
+   "label": "Guardar",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e-recarga",
+   "from": "guardar",
+   "to": "inicio",
+   "label": "vuelve y recarga",
+   "variant": "dashed",
+   "role": "return"
+  },
+  {
+   "id": "e-tutorial-visto",
+   "from": "hay_perfil",
+   "to": "configurar",
+   "label": "no, tutorial visto",
+   "role": "branch"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "Guardas de rutas",
+   "items": [
+    "Sin sesión: solo Ingresar / Crear cuenta",
+    "Sin perfil: tutorial (si no se vio) y configuración",
+    "Con perfil: pestañas y modales"
+   ]
+  },
+  {
+   "dot": "emerald",
+   "title": "Uso diario",
+   "items": [
+    "El presupuesto del día queda fijo hasta mañana",
+    "Al guardar, invalidate() recarga Inicio"
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Fuera de este flujo",
+   "items": [
+    "¿Me alcanza?, Metas, Resumen y Perfil salen de Inicio y las pestañas"
+   ]
+  }
+ ]
+}

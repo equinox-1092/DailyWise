@@ -1,0 +1,167 @@
+import { z } from 'zod';
+import { isValidLocalDate } from '@/app/shared/domain/calendar';
+import { DomainError } from '@/app/shared/domain/errors';
+import { MAX_AMOUNT_CENTS } from '@/app/shared/domain/money';
+import { CATEGORY_NAME_MAX } from '@/app/features/categories/domain/category';
+import { DESCRIPTION_MAX, NECESSITIES, NOTES_MAX, PAYMENT_METHODS } from '@/app/features/movements/domain/movement';
+
+/**
+ * Respaldo JSON de un usuario. Los ids son referencias internas del archivo: al importar se crean ids nuevos.
+ * Nunca incluye la contraseña, la sesión ni el avance de una configuración a medias.
+ */
+export const BACKUP_FORMAT = 'dailywise-respaldo';
+export const BACKUP_VERSION = 1;
+/** Un respaldo real con 10 000 movimientos pesa ~3 MB; más que esto no es un respaldo de la app. */
+export const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
+const MAX_ROWS = 200_000;
+
+const id = z.number().int().positive();
+const date = z.string().refine(isValidLocalDate, 'fecha');
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+const amount = z.number().int().positive().max(MAX_AMOUNT_CENTS);
+const nonNegative = z.number().int().min(0).max(MAX_AMOUNT_CENTS);
+/** Puede ser negativo (saldos, faltantes, retiros). */
+const signed = z.number().int().min(-MAX_AMOUNT_CENTS).max(MAX_AMOUNT_CENTS);
+const timestamp = z.number().int().min(0);
+const name = (max: number) => z.string().trim().min(1).max(max);
+const rows = <T extends z.ZodType>(item: T) => z.array(item).max(MAX_ROWS);
+
+const paySchedule = z.strictObject({
+  frequency: z.enum(['SEMANAL', 'QUINCENAL', 'MENSUAL']),
+  // Con SEMANAL no se usan, y pueden quedar los de una frecuencia anterior: solo se exige que sean días.
+  payDays: z.array(z.number().int().min(1).max(31)).max(31),
+  anchorDate: date,
+});
+
+/** El perfil se valida completo: toda la app confía en él. */
+export const profileSchema = z
+  .strictObject({
+    incomeType: z.enum(['FIJO', 'VARIABLE']),
+    expenseStyle: z.enum(['FIJOS', 'FLUCTUANTES']),
+    fixedIncome: z.strictObject({ amountCents: nonNegative, schedule: paySchedule }).nullable(),
+    variableIncome: z.strictObject({ nextEstimatedDate: date.nullable(), referenceMonthlyCents: nonNegative.nullable() }).nullable(),
+    savings: z.strictObject({ mode: z.enum(['PORCENTAJE', 'MONTO']), value: z.number().int().min(0) }),
+    cushionCents: nonNegative,
+    openingBalanceCents: signed,
+    openingDate: date,
+  })
+  .refine((p) => (p.incomeType === 'FIJO' ? p.fixedIncome !== null && p.variableIncome === null : p.variableIncome !== null && p.fixedIncome === null), 'tipo de ingreso')
+  .refine((p) => {
+    const s = p.fixedIncome?.schedule;
+    return !s || s.payDays.length === { MENSUAL: 1, QUINCENAL: 2, SEMANAL: s.payDays.length }[s.frequency];
+  }, 'días de cobro')
+  .refine((p) => (p.savings.mode === 'PORCENTAJE' ? p.savings.value <= 10_000 : p.savings.value <= MAX_AMOUNT_CENTS), 'ahorro');
+
+export const backupSchema = z.strictObject({
+  format: z.literal(BACKUP_FORMAT),
+  version: z.literal(BACKUP_VERSION),
+  /** Versión del esquema de la base al exportar (PRAGMA user_version). */
+  schemaVersion: z.number().int().positive(),
+  exportedAt: timestamp,
+  profile: profileSchema,
+  tutorialSeen: z.boolean(),
+  helpSeen: z.array(z.string().min(1).max(40)).max(100),
+  categories: rows(
+    z.strictObject({ id, name: name(CATEGORY_NAME_MAX), icon: z.string().min(1).max(60), monthlyBudgetCents: nonNegative, sortOrder: z.number().int(), archived: z.boolean() }),
+  ),
+  fixedPayments: rows(
+    z.strictObject({
+      id,
+      name: name(40),
+      amountCents: amount,
+      categoryId: id,
+      dueDay: z.number().int().min(1).max(31),
+      remindDaysBefore: z.number().int().min(0).max(15),
+      startMonth: month,
+      active: z.boolean(),
+    }),
+  ),
+  fixedOccurrences: rows(
+    z.strictObject({ id, fixedPaymentId: id, dueDate: date, amountCents: amount, paidMovementId: id.nullable(), paidDate: date.nullable() }),
+  ),
+  movements: rows(
+    z.strictObject({
+      id,
+      type: z.enum(['INGRESO', 'GASTO']),
+      amountCents: amount,
+      date,
+      categoryId: id.nullable(),
+      description: z.string().max(DESCRIPTION_MAX),
+      paymentMethod: z.enum(PAYMENT_METHODS),
+      necessity: z.enum(NECESSITIES).nullable(),
+      notes: z.string().max(NOTES_MAX),
+      fixedOccurrenceId: id.nullable(),
+      createdAt: timestamp,
+    }),
+  ),
+  goals: rows(z.strictObject({ id, name: name(40), targetCents: amount, createdOn: date, archivedAt: timestamp.nullable() })),
+  savingsEntries: rows(z.strictObject({ date, amountCents: signed, goalId: id.nullable(), createdAt: timestamp })),
+  budgetSnapshots: rows(
+    z.strictObject({
+      date,
+      budgetCents: nonNegative,
+      freeCents: signed,
+      shortfallCents: nonNegative,
+      availableCents: signed,
+      pendingSavingsCents: nonNegative,
+      pendingFixedCents: nonNegative,
+      cushionCents: nonNegative,
+      daysToCover: z.number().int().min(1).max(400),
+      windowEnd: date,
+      windowReason: z.enum(['PROXIMO_COBRO', 'COBRO_ESTIMADO', 'FIN_DE_MES']),
+      computedAt: timestamp,
+    }),
+  ),
+  dayConfirmations: rows(z.strictObject({ date, createdAt: timestamp })),
+  monthClosures: rows(
+    z.strictObject({
+      month,
+      dailyStreakEnd: z.number().int().min(0),
+      dailyBestEnd: z.number().int().min(0),
+      savingsOutcome: z.enum(['CUMPLIDO', 'NO_CUMPLIDO', 'SIN_INGRESOS']).nullable(),
+      monthlyStreakEnd: z.number().int().min(0),
+      monthlyBestEnd: z.number().int().min(0),
+      closedAt: timestamp,
+    }),
+  ),
+});
+
+export type Backup = z.infer<typeof backupSchema>;
+
+const unique = (values: readonly (string | number)[]) => new Set(values).size === values.length;
+
+/** Referencias entre tablas: un archivo editado a mano no puede dejar datos huérfanos. */
+const checkReferences = (b: Backup): string | null => {
+  const cats = new Set(b.categories.map((c) => c.id));
+  const pays = new Set(b.fixedPayments.map((p) => p.id));
+  const occs = new Set(b.fixedOccurrences.map((o) => o.id));
+  const movs = new Set(b.movements.map((m) => m.id));
+  const goals = new Set(b.goals.map((g) => g.id));
+  if (![b.categories, b.fixedPayments, b.fixedOccurrences, b.movements, b.goals].every((t) => unique(t.map((r) => r.id)))) return 'ids repetidos';
+  if (!unique(b.categories.map((c) => c.name.toLocaleLowerCase('es-PE')))) return 'categorías repetidas';
+  if (!unique(b.fixedOccurrences.map((o) => `${o.fixedPaymentId}|${o.dueDate}`))) return 'vencimientos repetidos';
+  if (![b.budgetSnapshots, b.dayConfirmations].every((t) => unique(t.map((r) => r.date))) || !unique(b.monthClosures.map((m) => m.month))) return 'fechas repetidas';
+  if (b.fixedPayments.some((p) => !cats.has(p.categoryId))) return 'pago fijo sin categoría';
+  if (b.fixedOccurrences.some((o) => !pays.has(o.fixedPaymentId))) return 'vencimiento sin pago fijo';
+  if (b.fixedOccurrences.some((o) => (o.paidMovementId !== null && !movs.has(o.paidMovementId)))) return 'vencimiento pagado con un movimiento que no existe';
+  for (const m of b.movements) {
+    if (m.categoryId !== null && !cats.has(m.categoryId)) return 'movimiento sin categoría';
+    if (m.fixedOccurrenceId !== null && !occs.has(m.fixedOccurrenceId)) return 'movimiento de un vencimiento que no existe';
+    if (m.type === 'GASTO' && (m.categoryId === null || m.necessity === null)) return 'gasto incompleto';
+  }
+  if (b.savingsEntries.some((s) => s.goalId !== null && !goals.has(s.goalId))) return 'aporte a una meta que no existe';
+  return null;
+};
+
+/** Valida un respaldo leído de un archivo. Lanza RESPALDO_INVALIDO con el motivo, sin tocar nada. */
+export const parseBackup = (raw: unknown, currentSchemaVersion: number): Backup => {
+  const parsed = backupSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new DomainError('RESPALDO_INVALIDO', issue ? `${issue.path.join('.')}: ${issue.message}` : undefined);
+  }
+  if (parsed.data.schemaVersion > currentSchemaVersion) throw new DomainError('RESPALDO_INVALIDO', 'versión más nueva que la app');
+  const problem = checkReferences(parsed.data);
+  if (problem) throw new DomainError('RESPALDO_INVALIDO', problem);
+  return parsed.data;
+};

@@ -1,0 +1,651 @@
+{
+ "schema_version": 1,
+ "diagram_type": "class",
+ "meta": {
+  "title": "DailyWise: tipos e interfaces del presupuesto diario",
+  "locale": "es",
+  "output": "docs/diagramas/clases.html",
+  "quality_profile": "showcase",
+  "repository": {
+   "url": "https://github.com/equinox-1092/DailyWise.git",
+   "provider": "github",
+   "revision": "b7785de2abef7727e460ffe391dd520cd5fe83e6"
+  }
+ },
+ "layout": {
+  "mode": "grid",
+  "gapX": 44,
+  "typeMaxW": 250
+ },
+ "types": [
+  {
+   "id": "budget_deps",
+   "label": "BudgetDeps",
+   "kind": "interface",
+   "sublabel": "dependencias de makeBudget",
+   "row": 0,
+   "col": 1.5,
+   "sources": [
+    {
+     "path": "src/app/features/budget/application/budget.ts",
+     "line": 15,
+     "end_line": 22
+    }
+   ],
+   "attributes": [
+    {
+     "name": "clock",
+     "type": "Clock"
+    },
+    {
+     "name": "profiles",
+     "type": "ProfileRepository"
+    },
+    {
+     "name": "ledger",
+     "type": "LedgerRepository"
+    },
+    {
+     "name": "savings",
+     "type": "SavingsRepository"
+    },
+    {
+     "name": "fixedPayments",
+     "type": "FixedPaymentRepository"
+    },
+    {
+     "name": "movements",
+     "type": "MovementRepository"
+    }
+   ]
+  },
+  {
+   "id": "profile_repo",
+   "label": "ProfileRepository",
+   "kind": "interface",
+   "row": 1,
+   "col": 0,
+   "sources": [
+    {
+     "path": "src/app/features/budget/domain/repositories.ts",
+     "line": 11,
+     "end_line": 15
+    }
+   ],
+   "methods": [
+    {
+     "name": "get",
+     "parameters": "userId",
+     "returns": "Promise<ProfileState>"
+    },
+    {
+     "name": "save",
+     "parameters": "userId, profile",
+     "returns": "Promise<void>"
+    },
+    {
+     "name": "markTutorialSeen",
+     "parameters": "userId, seen",
+     "returns": "Promise<void>"
+    }
+   ]
+  },
+  {
+   "id": "ledger_repo",
+   "label": "LedgerRepository",
+   "kind": "interface",
+   "row": 1,
+   "col": 1,
+   "sources": [
+    {
+     "path": "src/app/features/budget/domain/repositories.ts",
+     "line": 18,
+     "end_line": 32
+    }
+   ],
+   "methods": [
+    {
+     "name": "netBetween",
+     "parameters": "userId, from, before",
+     "returns": "Promise<Cents>"
+    },
+    {
+     "name": "spentOn",
+     "parameters": "userId, date",
+     "returns": "Promise<Cents>"
+    },
+    {
+     "name": "getSnapshot",
+     "parameters": "userId, date",
+     "returns": "Promise<DailyBudget | null>"
+    },
+    {
+     "name": "saveSnapshot",
+     "parameters": "userId, budget, computedAt",
+     "returns": "Promise<void>"
+    }
+   ]
+  },
+  {
+   "id": "movement_repo",
+   "label": "MovementRepository",
+   "kind": "interface",
+   "row": 1,
+   "col": 2,
+   "sources": [
+    {
+     "path": "src/app/features/movements/domain/movement-repository.ts",
+     "line": 38,
+     "end_line": 51
+    }
+   ],
+   "methods": [
+    {
+     "name": "add",
+     "parameters": "userId, draft, createdAt",
+     "returns": "Promise<Movement>"
+    },
+    {
+     "name": "findById",
+     "parameters": "userId, id",
+     "returns": "Promise<Movement | null>"
+    },
+    {
+     "name": "softDelete",
+     "parameters": "userId, id, deletedAt",
+     "returns": "Promise<void>"
+    },
+    {
+     "name": "page",
+     "parameters": "userId, query",
+     "returns": "Promise<MovementPage>"
+    }
+   ]
+  },
+  {
+   "id": "fixed_repo",
+   "label": "FixedPaymentRepository",
+   "kind": "interface",
+   "row": 1,
+   "col": 3,
+   "sources": [
+    {
+     "path": "src/app/features/fixed-payments/domain/fixed-payment-repository.ts",
+     "line": 5,
+     "end_line": 18
+    }
+   ],
+   "methods": [
+    {
+     "name": "list",
+     "parameters": "userId",
+     "returns": "Promise<FixedPayment[]>"
+    },
+    {
+     "name": "occurrences",
+     "parameters": "userId, from, to",
+     "returns": "Promise<FixedOccurrence[]>"
+    },
+    {
+     "name": "pendingTotal",
+     "parameters": "userId, until, asOf",
+     "returns": "Promise<Cents>"
+    },
+    {
+     "name": "markPaid",
+     "parameters": "userId, occurrenceId, paidDate, movementId",
+     "returns": "Promise<void>"
+    }
+   ]
+  },
+  {
+   "id": "profile",
+   "label": "FinancialProfile",
+   "kind": "record",
+   "row": 2,
+   "col": 0,
+   "sources": [
+    {
+     "path": "src/app/features/budget/domain/financial-profile.ts",
+     "line": 36,
+     "end_line": 46
+    }
+   ],
+   "attributes": [
+    {
+     "name": "incomeType",
+     "type": "IncomeType"
+    },
+    {
+     "name": "expenseStyle",
+     "type": "ExpenseStyle"
+    },
+    {
+     "name": "fixedIncome",
+     "type": "FixedIncome | null"
+    },
+    {
+     "name": "variableIncome",
+     "type": "VariableIncome | null"
+    },
+    {
+     "name": "savings",
+     "type": "SavingsGoal"
+    },
+    {
+     "name": "cushionCents",
+     "type": "Cents"
+    },
+    {
+     "name": "openingBalanceCents",
+     "type": "Cents"
+    },
+    {
+     "name": "openingDate",
+     "type": "LocalDate"
+    }
+   ]
+  },
+  {
+   "id": "daily_budget",
+   "label": "DailyBudget",
+   "kind": "record",
+   "row": 2,
+   "col": 1,
+   "sources": [
+    {
+     "path": "src/app/features/budget/domain/daily-budget.ts",
+     "line": 18,
+     "end_line": 24
+    }
+   ],
+   "attributes": [
+    {
+     "name": "freeCents",
+     "type": "Cents"
+    },
+    {
+     "name": "budgetCents",
+     "type": "Cents"
+    },
+    {
+     "name": "shortfallCents",
+     "type": "Cents"
+    }
+   ]
+  },
+  {
+   "id": "movement",
+   "label": "Movement",
+   "kind": "record",
+   "row": 2,
+   "col": 2,
+   "sources": [
+    {
+     "path": "src/app/features/movements/domain/movement.ts",
+     "line": 12,
+     "end_line": 28
+    }
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "number"
+    },
+    {
+     "name": "type",
+     "type": "MovementType"
+    },
+    {
+     "name": "amountCents",
+     "type": "Cents"
+    },
+    {
+     "name": "date",
+     "type": "LocalDate"
+    },
+    {
+     "name": "categoryId",
+     "type": "number | null"
+    },
+    {
+     "name": "paymentMethod",
+     "type": "PaymentMethod"
+    },
+    {
+     "name": "necessity",
+     "type": "Necessity | null"
+    },
+    {
+     "name": "fixedOccurrenceId",
+     "type": "number | null"
+    }
+   ]
+  },
+  {
+   "id": "occurrence",
+   "label": "FixedOccurrence",
+   "kind": "record",
+   "row": 2,
+   "col": 3,
+   "sources": [
+    {
+     "path": "src/app/features/fixed-payments/domain/fixed-payment.ts",
+     "line": 21,
+     "end_line": 32
+    }
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "number"
+    },
+    {
+     "name": "fixedPaymentId",
+     "type": "number"
+    },
+    {
+     "name": "dueDate",
+     "type": "LocalDate"
+    },
+    {
+     "name": "amountCents",
+     "type": "Cents"
+    },
+    {
+     "name": "paidMovementId",
+     "type": "number | null"
+    },
+    {
+     "name": "paidDate",
+     "type": "LocalDate | null"
+    }
+   ]
+  },
+  {
+   "id": "fixed_income",
+   "label": "FixedIncome",
+   "kind": "record",
+   "row": 3,
+   "col": 0,
+   "sources": [
+    {
+     "path": "src/app/features/budget/domain/financial-profile.ts",
+     "line": 18,
+     "end_line": 21
+    }
+   ],
+   "attributes": [
+    {
+     "name": "amountCents",
+     "type": "Cents"
+    },
+    {
+     "name": "schedule",
+     "type": "PaySchedule"
+    }
+   ]
+  },
+  {
+   "id": "budget_inputs",
+   "label": "DailyBudgetInputs",
+   "kind": "record",
+   "row": 3,
+   "col": 1,
+   "sources": [
+    {
+     "path": "src/app/features/budget/domain/daily-budget.ts",
+     "line": 6,
+     "end_line": 16
+    }
+   ],
+   "attributes": [
+    {
+     "name": "date",
+     "type": "LocalDate"
+    },
+    {
+     "name": "availableCents",
+     "type": "Cents"
+    },
+    {
+     "name": "pendingSavingsCents",
+     "type": "Cents"
+    },
+    {
+     "name": "pendingFixedCents",
+     "type": "Cents"
+    },
+    {
+     "name": "cushionCents",
+     "type": "Cents"
+    },
+    {
+     "name": "daysToCover",
+     "type": "number"
+    }
+   ]
+  },
+  {
+   "id": "domain_error",
+   "label": "DomainError",
+   "kind": "class",
+   "sublabel": "única clase del código",
+   "row": 3,
+   "col": 2,
+   "sources": [
+    {
+     "path": "src/app/shared/domain/errors.ts",
+     "line": 24,
+     "end_line": 32
+    }
+   ],
+   "attributes": [
+    {
+     "name": "code",
+     "type": "DomainErrorCode"
+    },
+    {
+     "name": "field",
+     "type": "string | undefined"
+    }
+   ]
+  },
+  {
+   "id": "fixed_payment",
+   "label": "FixedPayment",
+   "kind": "record",
+   "row": 3,
+   "col": 3,
+   "sources": [
+    {
+     "path": "src/app/features/fixed-payments/domain/fixed-payment.ts",
+     "line": 5,
+     "end_line": 16
+    }
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "number"
+    },
+    {
+     "name": "name",
+     "type": "string"
+    },
+    {
+     "name": "amountCents",
+     "type": "Cents"
+    },
+    {
+     "name": "categoryId",
+     "type": "number"
+    },
+    {
+     "name": "dueDay",
+     "type": "number"
+    },
+    {
+     "name": "active",
+     "type": "boolean"
+    }
+   ]
+  },
+  {
+   "id": "pay_schedule",
+   "label": "PaySchedule",
+   "kind": "record",
+   "row": 4,
+   "col": 0,
+   "sources": [
+    {
+     "path": "src/app/features/budget/domain/financial-profile.ts",
+     "line": 10,
+     "end_line": 16
+    }
+   ],
+   "attributes": [
+    {
+     "name": "frequency",
+     "type": "PayFrequency"
+    },
+    {
+     "name": "payDays",
+     "type": "number[]"
+    },
+    {
+     "name": "anchorDate",
+     "type": "LocalDate"
+    }
+   ]
+  },
+  {
+   "id": "js_error",
+   "label": "Error",
+   "kind": "class",
+   "sublabel": "nativa de JavaScript",
+   "row": 4,
+   "col": 2
+  }
+ ],
+ "relationships": [
+  {
+   "id": "bd-profile",
+   "from": "budget_deps",
+   "to": "profile_repo",
+   "kind": "association",
+   "label": "profiles"
+  },
+  {
+   "id": "bd-ledger",
+   "from": "budget_deps",
+   "to": "ledger_repo",
+   "kind": "association",
+   "label": "ledger"
+  },
+  {
+   "id": "bd-mov",
+   "from": "budget_deps",
+   "to": "movement_repo",
+   "kind": "association",
+   "label": "movements"
+  },
+  {
+   "id": "bd-fixed",
+   "from": "budget_deps",
+   "to": "fixed_repo",
+   "kind": "association",
+   "label": "fixedPayments"
+  },
+  {
+   "id": "pr-profile",
+   "from": "profile_repo",
+   "to": "profile",
+   "kind": "dependency",
+   "label": "get / save"
+  },
+  {
+   "id": "lr-budget",
+   "from": "ledger_repo",
+   "to": "daily_budget",
+   "kind": "dependency",
+   "label": "snapshot"
+  },
+  {
+   "id": "mr-mov",
+   "from": "movement_repo",
+   "to": "movement",
+   "kind": "dependency",
+   "label": "add / findById"
+  },
+  {
+   "id": "fr-occ",
+   "from": "fixed_repo",
+   "to": "occurrence",
+   "kind": "dependency",
+   "label": "occurrences"
+  },
+  {
+   "id": "db-extends",
+   "from": "daily_budget",
+   "to": "budget_inputs",
+   "kind": "inheritance",
+   "label": "extends"
+  },
+  {
+   "id": "p-income",
+   "from": "profile",
+   "to": "fixed_income",
+   "kind": "composition",
+   "label": "fixedIncome"
+  },
+  {
+   "id": "fi-sched",
+   "from": "fixed_income",
+   "to": "pay_schedule",
+   "kind": "composition",
+   "label": "schedule"
+  },
+  {
+   "id": "occ-fp",
+   "from": "occurrence",
+   "to": "fixed_payment",
+   "kind": "association",
+   "label": "fixedPaymentId"
+  },
+  {
+   "id": "err-extends",
+   "from": "domain_error",
+   "to": "js_error",
+   "kind": "inheritance",
+   "label": "extends"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "amber",
+   "title": "Sin clases inventadas",
+   "items": [
+    "El código no usa clases salvo DomainError",
+    "interface = puerto (comportamiento); record = interface o type de datos en TypeScript"
+   ]
+  },
+  {
+   "dot": "cyan",
+   "title": "Implementaciones",
+   "items": [
+    "sqlite*Repository(db) son funciones que devuelven un objeto con la forma del puerto",
+    "make*(deps) son funciones, no clases; reciben los *Deps"
+   ]
+  },
+  {
+   "dot": "slate",
+   "title": "No dibujado",
+   "items": [
+    "MovementsDeps (movimientos) usa los mismos puertos MovementRepository y FixedPaymentRepository",
+    "SavingsRepository, Clock y UnitOfWork aparecen solo como tipo de campo",
+    "Solo se listan los métodos principales de cada puerto"
+   ]
+  }
+ ]
+}

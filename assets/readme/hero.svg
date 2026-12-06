@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
+  <title id="title">DailyWise: know what you can spend today</title>
+  <desc id="desc">The DailyWise mark and wordmark beside the app's home card, which reads "Puedes gastar hoy: S/ 102.85". The amount is worked example A from the architecture document: (1,900 minus 200 minus 210 minus 50) divided by 14 days.</desc>
+
+  <rect width="1200" height="420" rx="24" fill="#0A524C"/>
+
+  <g id="title-block" font-family="Roboto, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif">
+    <g id="mark" transform="translate(56 52)">
+      <rect width="104" height="104" rx="23" fill="#0F766E"/>
+      <g transform="scale(0.203125)">
+        <path d="M119,116 Q119,104 131,104 L252,104 C350,104 426,174 426,258 C426,342 350,412 252,412 L131,412 Q119,412 119,400 Z" fill="#fff"/>
+        <g stroke="#0F766E" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M178,302 C154,258 172,208 216,180 C246,160 254,134 242,108 C292,132 318,182 306,230 C322,220 334,206 340,190 C364,228 356,276 326,302 Z" fill="#fff"/>
+          <path d="M194,302 C182,262 200,224 238,202 C262,188 272,168 270,142 C298,178 304,226 290,262 C284,280 284,292 288,302 Z" fill="#F59E0B" stroke="none"/>
+          <path d="M288,300 C280,272 292,244 306,232" fill="none"/>
+          <path d="M168,300 L168,356 C168,384 204,396 253,396 C302,396 338,384 338,356 L338,300 Z" fill="#fff"/>
+          <ellipse cx="253" cy="300" rx="85" ry="17" fill="#fff"/>
+          <path d="M168,338 C196,356 310,356 338,338" fill="none"/>
+          <path d="M172,316 C158,336 154,372 156,406" fill="none"/>
+        </g>
+      </g>
+    </g>
+
+    <text x="52" y="228" font-size="68" font-weight="800" letter-spacing="-1"><tspan fill="#FFFFFF">Daily</tspan><tspan fill="#F59E0B">Wise</tspan></text>
+    <text x="56" y="274" font-size="28" font-weight="600" fill="#FFFFFF">Know what you can spend today.</text>
+    <text x="56" y="314" font-size="21" fill="#D3E8E4">Personal finance for Peru that works offline:</text>
+    <text x="56" y="342" font-size="21" fill="#D3E8E4">soles, Lima time, and every number on your phone.</text>
+    <text x="56" y="382" font-size="18" fill="#A9D2CC">Android · Expo SDK 58 · SQLite</text>
+  </g>
+
+  <g id="project-proof" font-family="Roboto, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif">
+    <rect x="672" y="40" width="480" height="340" rx="20" fill="#F6F6F3"/>
+
+    <g id="today-card">
+      <rect x="696" y="64" width="432" height="216" rx="16" fill="#FFFFFF" stroke="#E2E2DD" stroke-width="1.5"/>
+      <text x="720" y="104" font-size="20" font-weight="500" fill="#5E6267">Puedes gastar hoy</text>
+      <circle cx="1092" cy="97" r="12" fill="none" stroke="#0F6E66" stroke-width="2.5"/>
+      <text x="1092" y="104" font-size="18" font-weight="700" fill="#0F6E66" text-anchor="middle">?</text>
+      <text x="718" y="168" font-size="58" font-weight="700" letter-spacing="-1" fill="#16181A">S/ 102.85</text>
+      <text x="720" y="202" font-size="20" fill="#5E6267">Gastado S/ 0.00 de S/ 102.85</text>
+      <rect x="720" y="216" width="384" height="8" rx="4" fill="#EEEEEA"/>
+      <rect x="720" y="236" width="122" height="30" rx="15" fill="#E1F2E6"/>
+      <circle cx="740" cy="251" r="8" fill="none" stroke="#17733A" stroke-width="2.5"/>
+      <path d="M736 251 l3 3 l5 -6" fill="none" stroke="#17733A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="756" y="257" font-size="18" font-weight="500" fill="#17733A">Vas bien</text>
+    </g>
+
+    <text x="700" y="322" font-size="22" font-weight="600" fill="#16181A">(1,900 − 200 − 210 − 50) ÷ 14 days</text>
+    <text x="700" y="354" font-size="18" fill="#5E6267">Worked example A, docs/ARCHITECTURE.md</text>
+  </g>
+</svg>
