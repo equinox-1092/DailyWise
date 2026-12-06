@@ -42,8 +42,5 @@ example
 /ios
 /android
 
-.claude/
-skills-lock.json
-
 # Recibos de Archify: contienen rutas absolutas locales
 docs/diagram/sources/verificacion/
