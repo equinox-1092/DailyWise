@@ -1,56 +1,56 @@
-# Welcome to your Expo app 👋
+# DailyWise
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Control de finanzas personales para Perú (S/, dd/mm/aaaa, America/Lima). Funciona 100 % offline: los datos se guardan en SQLite en el celular. Prioridad Android.
 
-## Get started
+Diseño, fórmulas y decisiones: [`docs/arquitectura.md`](docs/arquitectura.md).
 
-1. Install dependencies
+## Requisitos
 
-   ```bash
-   npm install
-   ```
+- Node 22.5 o superior (las pruebas usan `node:sqlite`) y pnpm.
+- Android SDK + JDK 17, y un celular con depuración USB o un emulador.
+- **No funciona en Expo Go.** El hash de contraseñas (Argon2id) usa un módulo nativo, así que hace falta un *development build*.
 
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Ejecutar
 
 ```bash
-npm run reset-project
+pnpm install
+pnpm android            # compila e instala el development build y abre Metro
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Build de producción en el dispositivo (para medir rendimiento):
 
-### Other setup steps
+```bash
+pnpm android:release    # expo run:android --variant release
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Probar
 
-## Learn more
+```bash
+pnpm test               # dominio + flujo completo contra SQLite real
+pnpm typecheck          # TypeScript estricto
+pnpm lint               # ESLint, incluida la regla de dependencias entre capas
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+## Medir los requisitos (usabilidad y rendimiento)
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+1. **Inicio en menos de 2 s** (build release, Android de gama media):
+   - `adb shell am force-stop com.dailywise.app`
+   - `adb shell am start -W -n com.dailywise.app/.MainActivity` → anota `TotalTime`.
+   - `adb logcat -s ReactNativeJS | grep "\[perf\]"` → muestra `inicio usable: N ms` desde el arranque de JS hasta que Inicio tiene datos.
+   - Repite 5 veces y usa la mediana.
+2. **10 000 movimientos:**
+   - Abre Perfil (ícono arriba a la derecha en Inicio) y **mantén presionado** el texto de la versión.
+   - Toca "Generar 10 000 movimientos". Se crean con fechas anteriores a tu saldo inicial, así que no cambian tu saldo.
+   - Repite la medición del paso 1 y recorre Movimientos y Resumen en meses anteriores con el Perf Monitor (menú de desarrollo). Objetivo: más de 55 fps al desplazar.
+3. **Registrar un gasto en 3 toques y menos de 10 s:**
+   - Cuenta los toques: + → monto → (categoría si no es la de siempre) → Guardar.
+   - Cronometra 10 registros. Objetivo: p95 menor a 10 s.
+4. **Respaldo con 10 000 movimientos** (después del paso 2):
+   - Perfil → Respaldo → "Guardar respaldo": cronometra hasta que aparece la hoja de compartir y anota el tamaño del archivo.
+   - Crea otra cuenta, configúrala y en Perfil → "Restaurar un respaldo" elige ese archivo: cronometra la importación.
 
-## Join the community
+## Probar a mano lo que las pruebas no cubren
 
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- **¿Me alcanza?:** Inicio → "¿Me alcanza?". Prueba un monto menor a lo que te queda hoy (verde), uno mayor (ámbar, con el presupuesto de mañana antes y después) y uno enorme (rojo). Verifica en Movimientos que no se registró nada.
+- **Exportar:** Resumen → elige un mes con datos → PDF y CSV. Abre el CSV en Excel o Google Sheets del celular y confirma que las tildes, la ñ y los montos se leen bien.
+- **Respaldo:** guarda un respaldo, cambia algo, restaura el respaldo y confirma que todo volvió. Prueba también con un archivo que no sea un respaldo: debe decir que no es válido y no cambiar nada.

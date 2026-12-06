@@ -1,0 +1,175 @@
+import { budgetWindow } from '@/app/features/budget/domain/budget-window';
+import { canAfford, type Affordability } from '@/app/features/budget/domain/affordability';
+import { computeDailyBudget, type DailyBudget, type DailyBudgetInputs, remainingToday } from '@/app/features/budget/domain/daily-budget';
+import { monthlySavingsTarget, pendingSavings } from '@/app/features/budget/domain/savings';
+import { addDays, addMonths, type LocalDate, limaToday, monthOf, startOfMonth } from '@/app/shared/domain/calendar';
+import { type FinancialProfile, payDatesBetween } from '@/app/features/budget/domain/financial-profile';
+import { assertAmount, type Cents } from '@/app/shared/domain/money';
+import { dayStatus, type DayStatus } from '@/app/features/budget/domain/traffic-light';
+import { ensureOccurrences } from '@/app/features/fixed-payments/application/fixed-occurrences';
+import type { Clock } from '@/app/shared/application/ports';
+import type { FixedPaymentRepository } from '@/app/features/fixed-payments/domain/fixed-payment-repository';
+import type { MovementRepository } from '@/app/features/movements/domain/movement-repository';
+import type { LedgerRepository, ProfileRepository, SavingsRepository } from '@/app/features/budget/domain/repositories';
+
+export interface BudgetDeps {
+  clock: Clock;
+  profiles: ProfileRepository;
+  ledger: LedgerRepository;
+  savings: SavingsRepository;
+  fixedPayments: FixedPaymentRepository;
+  movements: MovementRepository;
+}
+
+export interface SavingsStatus {
+  monthTargetCents: Cents;
+  setAsideThisMonthCents: Cents;
+  /** Lo que corresponde apartar ahora según lo cobrado. */
+  pendingNowCents: Cents;
+  totalSavedCents: Cents;
+}
+
+export interface HomeData {
+  today: LocalDate;
+  budget: DailyBudget;
+  spentTodayCents: Cents;
+  remainingCents: Cents;
+  balanceCents: Cents;
+  status: DayStatus;
+  savings: SavingsStatus;
+  /** Ingreso fijo: cobro vencido sin registrar. */
+  salaryDue: { date: LocalDate; amountCents: Cents } | null;
+  /** Si hoy entró dinero: presupuesto estimado para mañana. */
+  tomorrowBudgetCents: Cents | null;
+}
+
+export const makeBudget = (deps: BudgetDeps) => {
+  const { clock, profiles, ledger, savings, fixedPayments, movements } = deps;
+  const today = () => limaToday(clock.now());
+
+  /** Entradas del presupuesto como a las 00:00 de `date` (solo datos con fecha < date). */
+  const inputsAt = async (userId: number, profile: FinancialProfile, date: LocalDate): Promise<DailyBudgetInputs> => {
+    const month = monthOf(date);
+    const window = budgetWindow(profile, date);
+    await ensureOccurrences(fixedPayments, userId, addMonths(month, -1), monthOf(window.fixedPaymentsUntil));
+    const [net, savedTotal, incomeMonth, savedMonth, pendingFixed] = await Promise.all([
+      ledger.netBetween(userId, profile.openingDate, date),
+      savings.totalBefore(userId, date),
+      ledger.incomeBetween(userId, startOfMonth(month), date),
+      savings.monthlyBefore(userId, month, date),
+      fixedPayments.pendingTotal(userId, window.fixedPaymentsUntil, date),
+    ]);
+    return {
+      date,
+      availableCents: profile.openingBalanceCents + net - savedTotal,
+      pendingSavingsCents: pendingSavings(profile, incomeMonth, savedMonth),
+      pendingFixedCents: pendingFixed,
+      cushionCents: profile.cushionCents,
+      daysToCover: window.days,
+      windowEnd: window.endDate,
+      windowReason: window.reason,
+    };
+  };
+
+  const computeAt = async (userId: number, profile: FinancialProfile, date: LocalDate): Promise<DailyBudget> =>
+    computeDailyBudget(await inputsAt(userId, profile, date));
+
+  /** Presupuesto de un día: se calcula una vez y queda fijo. Para un día pasado sin cálculo, se fija ahora. */
+  const budgetFor = async (userId: number, profile: FinancialProfile, date: LocalDate): Promise<DailyBudget> => {
+    const stored = await ledger.getSnapshot(userId, date);
+    if (stored) return stored;
+    const computed = await computeAt(userId, profile, date);
+    await ledger.saveSnapshot(userId, computed, clock.now());
+    return (await ledger.getSnapshot(userId, date)) ?? computed;
+  };
+
+  const todayBudget = (userId: number, profile: FinancialProfile) => budgetFor(userId, profile, today());
+
+  const savingsStatus = async (userId: number, profile: FinancialProfile, date: LocalDate): Promise<SavingsStatus> => {
+    const month = monthOf(date);
+    const tomorrow = addDays(date, 1);
+    const [income, savedMonth, savedTotal] = await Promise.all([
+      ledger.incomeBetween(userId, startOfMonth(month), tomorrow),
+      savings.monthlyBefore(userId, month, tomorrow),
+      savings.totalBefore(userId, tomorrow),
+    ]);
+    return {
+      monthTargetCents: monthlySavingsTarget(profile, income),
+      setAsideThisMonthCents: savedMonth,
+      pendingNowCents: pendingSavings(profile, income, savedMonth),
+      totalSavedCents: savedTotal,
+    };
+  };
+
+  const salaryDue = async (userId: number, profile: FinancialProfile, date: LocalDate) => {
+    if (!profile.fixedIncome) return null;
+    const lastPay = payDatesBetween(profile.fixedIncome.schedule, addDays(date, -40), date).at(-1);
+    // Si el cobro fue antes de configurar, ya está dentro del saldo inicial.
+    if (!lastPay || lastPay <= profile.openingDate) return null;
+    const received = await ledger.incomeBetween(userId, lastPay, addDays(date, 1));
+    return received > 0 ? null : { date: lastPay, amountCents: profile.fixedIncome.amountCents };
+  };
+
+  return {
+    today,
+    todayBudget,
+    budgetFor,
+    savingsStatus,
+
+    async home(userId: number, profile: FinancialProfile): Promise<HomeData> {
+      const date = today();
+      const tomorrow = addDays(date, 1);
+      const [budget, spent, net, totals, savingsInfo, due, incomeToday] = await Promise.all([
+        todayBudget(userId, profile),
+        ledger.spentOn(userId, date),
+        ledger.netBetween(userId, profile.openingDate, tomorrow),
+        movements.totalsBetween(userId, startOfMonth(monthOf(date)), date),
+        savingsStatus(userId, profile, date),
+        salaryDue(userId, profile, date),
+        ledger.incomeBetween(userId, date, tomorrow),
+      ]);
+      const tomorrowBudget = incomeToday > 0 ? (await computeAt(userId, profile, tomorrow)).budgetCents : null;
+      return {
+        today: date,
+        budget,
+        spentTodayCents: spent,
+        remainingCents: remainingToday(budget, spent),
+        balanceCents: profile.openingBalanceCents + net,
+        status: dayStatus({
+          budgetCents: budget.budgetCents,
+          shortfallCents: budget.shortfallCents,
+          spentTodayCents: spent,
+          monthExpensesCents: totals.expenseCents,
+          monthUnnecessaryCents: totals.unnecessaryCents,
+        }),
+        savings: savingsInfo,
+        salaryDue: due,
+        tomorrowBudgetCents: tomorrowBudget,
+      };
+    },
+
+    /** "¿Me alcanza?": simula una compra hoy. No guarda nada (ni movimiento ni presupuesto de mañana). */
+    async canIAfford(userId: number, profile: FinancialProfile, priceCents: Cents): Promise<Affordability> {
+      assertAmount(priceCents);
+      const date = today();
+      const [budget, spent, tomorrow] = await Promise.all([
+        todayBudget(userId, profile),
+        ledger.spentOn(userId, date),
+        inputsAt(userId, profile, addDays(date, 1)),
+      ]);
+      return canAfford(priceCents, remainingToday(budget, spent), tomorrow);
+    },
+
+    /** Tras cambiar el perfil: el presupuesto de hoy se recalcula con el perfil nuevo. */
+    async recomputeToday(userId: number, profile: FinancialProfile): Promise<DailyBudget> {
+      await ledger.deleteSnapshot(userId, today());
+      return todayBudget(userId, profile);
+    },
+
+    async loadProfile(userId: number): Promise<FinancialProfile | null> {
+      return (await profiles.get(userId)).profile;
+    },
+  };
+};
+
+export type BudgetUseCases = ReturnType<typeof makeBudget>;

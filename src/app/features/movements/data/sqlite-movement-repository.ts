@@ -1,0 +1,158 @@
+import { endOfMonth, startOfMonth } from '@/app/shared/domain/calendar';
+import type { Movement, MovementDraft, MovementType, Necessity, PaymentMethod } from '@/app/features/movements/domain/movement';
+import type { MovementRepository } from '@/app/features/movements/domain/movement-repository';
+import type { Db } from '@/app/shared/data/sqlite/open-database';
+
+interface MovementRow {
+  id: number;
+  user_id: number;
+  type: MovementType;
+  amount_cents: number;
+  local_date: string;
+  category_id: number | null;
+  description: string;
+  payment_method: PaymentMethod;
+  necessity: Necessity | null;
+  notes: string;
+  fixed_occurrence_id: number | null;
+  created_at: number;
+}
+
+const COLUMNS =
+  'id, user_id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, created_at';
+
+const toMovement = (r: MovementRow): Movement => ({
+  id: r.id,
+  userId: r.user_id,
+  type: r.type,
+  amountCents: r.amount_cents,
+  date: r.local_date,
+  categoryId: r.category_id,
+  description: r.description,
+  paymentMethod: r.payment_method,
+  necessity: r.necessity,
+  notes: r.notes,
+  fixedOccurrenceId: r.fixed_occurrence_id,
+  createdAt: r.created_at,
+});
+
+const draftParams = (d: MovementDraft) =>
+  [d.type, d.amountCents, d.date, d.categoryId, d.description, d.paymentMethod, d.necessity, d.notes] as const;
+
+export const sqliteMovementRepository = (db: Db): MovementRepository => ({
+  async add(userId, draft, createdAt) {
+    const result = await db.runAsync(
+      `INSERT INTO movements (user_id, type, amount_cents, local_date, category_id, description, payment_method,
+         necessity, notes, fixed_occurrence_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      userId,
+      ...draftParams(draft),
+      draft.fixedOccurrenceId,
+      createdAt,
+    );
+    return { ...draft, id: result.lastInsertRowId, userId, createdAt };
+  },
+
+  async update(userId, id, draft) {
+    await db.runAsync(
+      `UPDATE movements SET type = ?, amount_cents = ?, local_date = ?, category_id = ?, description = ?,
+         payment_method = ?, necessity = ?, notes = ?
+       WHERE id = ? AND user_id = ?`,
+      ...draftParams(draft),
+      id,
+      userId,
+    );
+  },
+
+  async findById(userId, id) {
+    const row = await db.getFirstAsync<MovementRow>(
+      `SELECT ${COLUMNS} FROM movements WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+      id,
+      userId,
+    );
+    return row ? toMovement(row) : null;
+  },
+
+  async softDelete(userId, id, deletedAt) {
+    await db.runAsync('UPDATE movements SET deleted_at = ? WHERE id = ? AND user_id = ?', deletedAt, id, userId);
+  },
+
+  async restore(userId, id) {
+    await db.runAsync('UPDATE movements SET deleted_at = NULL WHERE id = ? AND user_id = ?', id, userId);
+  },
+
+  async purgeDeletedBefore(timestamp) {
+    await db.runAsync('DELETE FROM movements WHERE deleted_at IS NOT NULL AND deleted_at < ?', timestamp);
+  },
+
+  /** Paginación por keyset (fecha, id): costo constante aunque haya miles de filas. */
+  async page(userId, { month, type, after, limit }) {
+    const params: (string | number)[] = [userId, startOfMonth(month), endOfMonth(month)];
+    let filters = '';
+    if (type) {
+      filters += ' AND type = ?';
+      params.push(type);
+    }
+    if (after) {
+      filters += ' AND (local_date < ? OR (local_date = ? AND id < ?))';
+      params.push(after.date, after.date, after.id);
+    }
+    const rows = await db.getAllAsync<MovementRow>(
+      `SELECT ${COLUMNS} FROM movements
+       WHERE user_id = ? AND deleted_at IS NULL AND local_date BETWEEN ? AND ?${filters}
+       ORDER BY local_date DESC, id DESC LIMIT ?`,
+      ...params,
+      limit + 1,
+    );
+    const items = rows.slice(0, limit).map(toMovement);
+    const last = items.at(-1);
+    return { items, nextCursor: rows.length > limit && last ? { date: last.date, id: last.id } : null };
+  },
+
+  async totalsBetween(userId, from, to) {
+    const range = [userId, from, to] as const;
+    const [byType, byCategory] = await Promise.all([
+      db.getAllAsync<{ type: MovementType; total: number; unnecessary: number; fixed: number }>(
+        `SELECT type, SUM(amount_cents) AS total,
+           SUM(CASE WHEN necessity = 'INNECESARIO' THEN amount_cents ELSE 0 END) AS unnecessary,
+           SUM(CASE WHEN fixed_occurrence_id IS NOT NULL THEN amount_cents ELSE 0 END) AS fixed
+         FROM movements WHERE user_id = ? AND deleted_at IS NULL AND local_date BETWEEN ? AND ?
+         GROUP BY type`,
+        ...range,
+      ),
+      db.getAllAsync<{ category_id: number; total: number; fixed: number }>(
+        `SELECT category_id, SUM(amount_cents) AS total, SUM(CASE WHEN fixed_occurrence_id IS NOT NULL THEN amount_cents ELSE 0 END) AS fixed FROM movements
+         WHERE user_id = ? AND deleted_at IS NULL AND local_date BETWEEN ? AND ? AND type = 'GASTO'
+         GROUP BY category_id`,
+        ...range,
+      ),
+    ]);
+    const income = byType.find((r) => r.type === 'INGRESO');
+    const expense = byType.find((r) => r.type === 'GASTO');
+    return {
+      incomeCents: income?.total ?? 0,
+      expenseCents: expense?.total ?? 0,
+      unnecessaryCents: expense?.unnecessary ?? 0,
+      fixedCents: expense?.fixed ?? 0,
+      byCategory: byCategory.map((r) => ({ categoryId: r.category_id, spentCents: r.total, fixedCents: r.fixed })),
+    };
+  },
+
+  async lastExpenseDefaults(userId) {
+    const row = await db.getFirstAsync<{ category_id: number; payment_method: PaymentMethod }>(
+      `SELECT category_id, payment_method FROM movements
+       WHERE user_id = ? AND type = 'GASTO' AND deleted_at IS NULL AND fixed_occurrence_id IS NULL
+       ORDER BY local_date DESC, id DESC LIMIT 1`,
+      userId,
+    );
+    return row ? { categoryId: row.category_id, paymentMethod: row.payment_method } : null;
+  },
+
+  async hasAny(userId) {
+    const row = await db.getFirstAsync<{ one: number }>(
+      'SELECT 1 AS one FROM movements WHERE user_id = ? AND deleted_at IS NULL LIMIT 1',
+      userId,
+    );
+    return row !== null;
+  },
+});

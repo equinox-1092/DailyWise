@@ -1,0 +1,9 @@
+﻿allowBuilds:
+  '@parcel/watcher': false
+
+# Carpetas planas en node_modules: con la estructura .pnpm/<paquete>@<hash>/ las rutas de la
+# compilación nativa de Android pasan de 260 caracteres y ninja falla en Windows.
+nodeLinker: hoisted
+
+# El proyecto está en D: y pnpm no puede crear hard links desde el almacén por defecto en C:.
+storeDir: 'D:\.pnpm-store'

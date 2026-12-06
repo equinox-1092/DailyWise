@@ -1,0 +1,161 @@
+import type { BackupData, BackupRepository } from '@/app/features/backup/domain/backup-repository';
+import type { Db } from '@/app/shared/data/sqlite/open-database';
+
+const bool = (v: number) => v === 1;
+const int = (v: boolean) => (v ? 1 : 0);
+
+/** Tablas del usuario en orden de borrado (hijas antes que padres). */
+const USER_TABLES = [
+  'day_confirmations',
+  'month_closures',
+  'daily_budget_snapshots',
+  'savings_entries',
+  'goals',
+  'movements',
+  'fixed_occurrences',
+  'fixed_payments',
+  'categories',
+  'help_seen',
+  'setup_progress',
+] as const;
+
+export const sqliteBackupRepository = (db: Db): BackupRepository => ({
+  async read(userId) {
+    const all = <T>(sql: string) => db.getAllAsync<T>(sql, userId);
+    const [settings, help, categories, payments, occurrences, movements, goals, savings, snapshots, confirmations, closures] = await Promise.all([
+      db.getFirstAsync<{ profile_json: string | null; tutorial_seen: number }>('SELECT profile_json, tutorial_seen FROM user_settings WHERE user_id = ?', userId),
+      all<{ key: string }>('SELECT key FROM help_seen WHERE user_id = ? ORDER BY key'),
+      all<{ id: number; name: string; icon: string; monthly_budget_cents: number; sort_order: number; archived: number }>(
+        'SELECT id, name, icon, monthly_budget_cents, sort_order, archived FROM categories WHERE user_id = ? ORDER BY id',
+      ),
+      all<{ id: number; name: string; amount_cents: number; category_id: number; due_day: number; remind_days_before: number; start_month: string; active: number }>(
+        'SELECT id, name, amount_cents, category_id, due_day, remind_days_before, start_month, active FROM fixed_payments WHERE user_id = ? ORDER BY id',
+      ),
+      all<{ id: number; fixed_payment_id: number; due_date: string; amount_cents: number; paid_movement_id: number | null; paid_date: string | null }>(
+        'SELECT id, fixed_payment_id, due_date, amount_cents, paid_movement_id, paid_date FROM fixed_occurrences WHERE user_id = ? ORDER BY id',
+      ),
+      // Los eliminados (pendientes de deshacer) no se respaldan.
+      all<{ id: number; type: 'INGRESO' | 'GASTO'; amount_cents: number; local_date: string; category_id: number | null; description: string; payment_method: BackupData['movements'][number]['paymentMethod']; necessity: BackupData['movements'][number]['necessity']; notes: string; fixed_occurrence_id: number | null; created_at: number }>(
+        `SELECT id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, created_at
+         FROM movements WHERE user_id = ? AND deleted_at IS NULL ORDER BY local_date, id`,
+      ),
+      all<{ id: number; name: string; target_cents: number; created_on: string; archived_at: number | null }>(
+        'SELECT id, name, target_cents, created_on, archived_at FROM goals WHERE user_id = ? ORDER BY id',
+      ),
+      all<{ local_date: string; amount_cents: number; goal_id: number | null; created_at: number }>(
+        'SELECT local_date, amount_cents, goal_id, created_at FROM savings_entries WHERE user_id = ? ORDER BY local_date, id',
+      ),
+      all<{ local_date: string; budget_cents: number; free_cents: number; shortfall_cents: number; available_cents: number; pending_savings_cents: number; pending_fixed_cents: number; cushion_cents: number; days_to_cover: number; window_end: string; window_reason: BackupData['budgetSnapshots'][number]['windowReason']; computed_at: number }>(
+        'SELECT * FROM daily_budget_snapshots WHERE user_id = ? ORDER BY local_date',
+      ),
+      all<{ local_date: string; created_at: number }>('SELECT local_date, created_at FROM day_confirmations WHERE user_id = ? ORDER BY local_date'),
+      all<{ month: string; daily_streak_end: number; daily_best_end: number; savings_outcome: BackupData['monthClosures'][number]['savingsOutcome']; monthly_streak_end: number; monthly_best_end: number; closed_at: number }>(
+        'SELECT * FROM month_closures WHERE user_id = ? ORDER BY month',
+      ),
+    ]);
+    const live = new Set(movements.map((m) => m.id));
+    return {
+      profile: settings?.profile_json ? JSON.parse(settings.profile_json) : null,
+      tutorialSeen: settings?.tutorial_seen === 1,
+      helpSeen: help.map((h) => h.key),
+      categories: categories.map((c) => ({ id: c.id, name: c.name, icon: c.icon, monthlyBudgetCents: c.monthly_budget_cents, sortOrder: c.sort_order, archived: bool(c.archived) })),
+      fixedPayments: payments.map((p) => ({
+        id: p.id, name: p.name, amountCents: p.amount_cents, categoryId: p.category_id, dueDay: p.due_day,
+        remindDaysBefore: p.remind_days_before, startMonth: p.start_month, active: bool(p.active),
+      })),
+      // Un pago hecho con un movimiento eliminado (pendiente de deshacer) se respalda como pendiente.
+      fixedOccurrences: occurrences.map((o) => {
+        const paidByLive = o.paid_movement_id === null || live.has(o.paid_movement_id);
+        return {
+          id: o.id, fixedPaymentId: o.fixed_payment_id, dueDate: o.due_date, amountCents: o.amount_cents,
+          paidMovementId: paidByLive ? o.paid_movement_id : null, paidDate: paidByLive ? o.paid_date : null,
+        };
+      }),
+      movements: movements.map((m) => ({
+        id: m.id, type: m.type, amountCents: m.amount_cents, date: m.local_date, categoryId: m.category_id, description: m.description,
+        paymentMethod: m.payment_method, necessity: m.necessity, notes: m.notes, fixedOccurrenceId: m.fixed_occurrence_id, createdAt: m.created_at,
+      })),
+      goals: goals.map((g) => ({ id: g.id, name: g.name, targetCents: g.target_cents, createdOn: g.created_on, archivedAt: g.archived_at })),
+      savingsEntries: savings.map((s) => ({ date: s.local_date, amountCents: s.amount_cents, goalId: s.goal_id, createdAt: s.created_at })),
+      budgetSnapshots: snapshots.map((s) => ({
+        date: s.local_date, budgetCents: s.budget_cents, freeCents: s.free_cents, shortfallCents: s.shortfall_cents, availableCents: s.available_cents,
+        pendingSavingsCents: s.pending_savings_cents, pendingFixedCents: s.pending_fixed_cents, cushionCents: s.cushion_cents,
+        daysToCover: s.days_to_cover, windowEnd: s.window_end, windowReason: s.window_reason, computedAt: s.computed_at,
+      })),
+      dayConfirmations: confirmations.map((c) => ({ date: c.local_date, createdAt: c.created_at })),
+      monthClosures: closures.map((c) => ({
+        month: c.month, dailyStreakEnd: c.daily_streak_end, dailyBestEnd: c.daily_best_end, savingsOutcome: c.savings_outcome,
+        monthlyStreakEnd: c.monthly_streak_end, monthlyBestEnd: c.monthly_best_end, closedAt: c.closed_at,
+      })),
+    };
+  },
+
+  async replace(userId, d) {
+    for (const table of USER_TABLES) await db.runAsync(`DELETE FROM ${table} WHERE user_id = ?`, userId);
+    const insert = async (sql: string, ...params: (string | number | null)[]) => (await db.runAsync(sql, userId, ...params)).lastInsertRowId;
+    const mapped = (map: Map<number, number>, oldId: number) => {
+      const newId = map.get(oldId);
+      if (newId === undefined) throw new Error(`referencia ${oldId}`); // parseBackup ya lo verificó
+      return newId;
+    };
+
+    const cats = new Map<number, number>();
+    for (const c of d.categories) {
+      cats.set(c.id, await insert('INSERT INTO categories (user_id, name, icon, monthly_budget_cents, sort_order, archived) VALUES (?, ?, ?, ?, ?, ?)',
+        c.name, c.icon, c.monthlyBudgetCents, c.sortOrder, int(c.archived)));
+    }
+    const pays = new Map<number, number>();
+    for (const p of d.fixedPayments) {
+      pays.set(p.id, await insert(
+        'INSERT INTO fixed_payments (user_id, name, amount_cents, category_id, due_day, remind_days_before, start_month, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        p.name, p.amountCents, mapped(cats, p.categoryId), p.dueDay, p.remindDaysBefore, p.startMonth, int(p.active)));
+    }
+    // Vencimientos primero sin pago: el movimiento que los paga aún no existe.
+    const occs = new Map<number, number>();
+    for (const o of d.fixedOccurrences) {
+      occs.set(o.id, await insert('INSERT INTO fixed_occurrences (user_id, fixed_payment_id, due_date, amount_cents) VALUES (?, ?, ?, ?)',
+        mapped(pays, o.fixedPaymentId), o.dueDate, o.amountCents));
+    }
+    const movs = new Map<number, number>();
+    for (const m of d.movements) {
+      movs.set(m.id, await insert(
+        `INSERT INTO movements (user_id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        m.type, m.amountCents, m.date, m.categoryId === null ? null : mapped(cats, m.categoryId), m.description, m.paymentMethod,
+        m.necessity, m.notes, m.fixedOccurrenceId === null ? null : mapped(occs, m.fixedOccurrenceId), m.createdAt));
+    }
+    for (const o of d.fixedOccurrences) {
+      if (o.paidDate === null) continue;
+      await db.runAsync('UPDATE fixed_occurrences SET paid_movement_id = ?, paid_date = ? WHERE id = ?',
+        o.paidMovementId === null ? null : mapped(movs, o.paidMovementId), o.paidDate, mapped(occs, o.id));
+    }
+    const goals = new Map<number, number>();
+    for (const g of d.goals) {
+      goals.set(g.id, await insert('INSERT INTO goals (user_id, name, target_cents, created_on, archived_at) VALUES (?, ?, ?, ?, ?)',
+        g.name, g.targetCents, g.createdOn, g.archivedAt));
+    }
+    for (const s of d.savingsEntries) {
+      await insert('INSERT INTO savings_entries (user_id, local_date, amount_cents, goal_id, created_at) VALUES (?, ?, ?, ?, ?)',
+        s.date, s.amountCents, s.goalId === null ? null : mapped(goals, s.goalId), s.createdAt);
+    }
+    for (const s of d.budgetSnapshots) {
+      await insert(
+        `INSERT INTO daily_budget_snapshots (user_id, local_date, budget_cents, free_cents, shortfall_cents, available_cents, pending_savings_cents,
+           pending_fixed_cents, cushion_cents, days_to_cover, window_end, window_reason, computed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        s.date, s.budgetCents, s.freeCents, s.shortfallCents, s.availableCents, s.pendingSavingsCents, s.pendingFixedCents,
+        s.cushionCents, s.daysToCover, s.windowEnd, s.windowReason, s.computedAt);
+    }
+    for (const c of d.dayConfirmations) await insert('INSERT INTO day_confirmations (user_id, local_date, created_at) VALUES (?, ?, ?)', c.date, c.createdAt);
+    for (const c of d.monthClosures) {
+      await insert(
+        `INSERT INTO month_closures (user_id, month, daily_streak_end, daily_best_end, savings_outcome, monthly_streak_end, monthly_best_end, closed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        c.month, c.dailyStreakEnd, c.dailyBestEnd, c.savingsOutcome, c.monthlyStreakEnd, c.monthlyBestEnd, c.closedAt);
+    }
+    for (const key of d.helpSeen) await insert('INSERT OR IGNORE INTO help_seen (user_id, key) VALUES (?, ?)', key);
+    await db.runAsync(
+      `INSERT INTO user_settings (user_id, profile_json, tutorial_seen) VALUES (?, ?, ?)
+       ON CONFLICT (user_id) DO UPDATE SET profile_json = excluded.profile_json, tutorial_seen = excluded.tutorial_seen`,
+      userId, d.profile ? JSON.stringify(d.profile) : null, int(d.tutorialSeen));
+  },
+});

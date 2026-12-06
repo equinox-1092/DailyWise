@@ -1,0 +1,43 @@
+import type { LocalDate, MonthKey } from '@/app/shared/domain/calendar';
+import type { Cents } from '@/app/shared/domain/money';
+import type { DailyBudget } from './daily-budget';
+import type { FinancialProfile } from './financial-profile';
+
+export interface ProfileState {
+  profile: FinancialProfile | null;
+  tutorialSeen: boolean;
+}
+
+export interface ProfileRepository {
+  get(userId: number): Promise<ProfileState>;
+  save(userId: number, profile: FinancialProfile): Promise<void>;
+  markTutorialSeen(userId: number, seen: boolean): Promise<void>;
+}
+
+/** Consultas agregadas para el presupuesto. Todas calculadas con SQL. */
+export interface LedgerRepository {
+  /** Ingresos − gastos con fecha en [from, before). */
+  netBetween(userId: number, from: LocalDate, before: LocalDate): Promise<Cents>;
+  /** Ingresos con fecha en [from, before). */
+  incomeBetween(userId: number, from: LocalDate, before: LocalDate): Promise<Cents>;
+  /** Gasto que cuenta contra el límite del día (sin pagos fijos reservados, salvo su exceso). */
+  spentOn(userId: number, date: LocalDate): Promise<Cents>;
+  /** Días con algún movimiento en [from, to] y su gasto que cuenta (misma regla que spentOn). */
+  activityBetween(userId: number, from: LocalDate, to: LocalDate): Promise<{ date: LocalDate; spentCents: Cents }[]>;
+  /** Presupuestos ya fijados en [from, to]. */
+  snapshotBudgetsBetween(userId: number, from: LocalDate, to: LocalDate): Promise<{ date: LocalDate; budgetCents: Cents }[]>;
+  getSnapshot(userId: number, date: LocalDate): Promise<DailyBudget | null>;
+  saveSnapshot(userId: number, budget: DailyBudget, computedAt: number): Promise<void>;
+  deleteSnapshot(userId: number, date: LocalDate): Promise<void>;
+}
+
+export interface SavingsRepository {
+  /** Monto positivo aparta; negativo retira. goalId null = ahorro del mes. */
+  add(userId: number, date: LocalDate, amountCents: Cents, goalId: number | null): Promise<void>;
+  /** Todo lo apartado (ahorro + metas) con fecha < before. */
+  totalBefore(userId: number, before: LocalDate): Promise<Cents>;
+  /** Ahorro del mes (sin metas) con fecha < before. */
+  monthlyBefore(userId: number, month: MonthKey, before: LocalDate): Promise<Cents>;
+  /** Aportes y retiros de una meta, en orden de fecha. */
+  goalEntries(userId: number, goalId: number): Promise<{ date: LocalDate; amountCents: Cents }[]>;
+}

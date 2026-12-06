@@ -1,0 +1,175 @@
+import { addDays, dateInMonth, type LocalDate, limaToday, monthOf } from '@/app/shared/domain/calendar';
+import { DEFAULT_CATEGORIES } from '@/app/features/categories/domain/category';
+import { type FinancialProfile, payDatesBetween } from '@/app/features/budget/domain/financial-profile';
+import { DomainError } from '@/app/shared/domain/errors';
+import {
+  profileEditSteps,
+  type SetupDraft,
+  type SetupStep,
+  setupSteps,
+  validateStep,
+} from '@/app/features/onboarding/domain/setup-draft';
+import { draftToProfile, setupSuggestions } from '@/app/features/onboarding/domain/setup-preview';
+import { ensureOccurrences } from '@/app/features/fixed-payments/application/fixed-occurrences';
+import type { Notifier, Reminder } from './ports';
+import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
+import type { LedgerRepository, ProfileRepository } from '@/app/features/budget/domain/repositories';
+import type { CategoryRepository } from '@/app/features/categories/domain/category-repository';
+import type { FixedPaymentRepository } from '@/app/features/fixed-payments/domain/fixed-payment-repository';
+import type { SetupRepository } from '@/app/features/onboarding/domain/setup-repository';
+
+export interface OnboardingDeps {
+  clock: Clock;
+  uow: UnitOfWork;
+  notifier: Notifier;
+  profiles: ProfileRepository;
+  setup: SetupRepository;
+  categories: CategoryRepository;
+  fixedPayments: FixedPaymentRepository;
+  ledger: LedgerRepository;
+}
+
+const REMINDER_DAYS_AHEAD = 45;
+const REMINDER_HOUR = 9;
+
+const assertSteps = (steps: SetupStep[], draft: SetupDraft, today: LocalDate) => {
+  for (const step of steps) {
+    const [field, code] = Object.entries(validateStep(step, draft, today))[0] ?? [];
+    if (field && code) throw new DomainError(code, field);
+  }
+};
+
+/** Perfil actual como respuestas, para editarlo sin volver a escribir todo. */
+export const profileToDraft = (p: FinancialProfile, today: LocalDate): SetupDraft => ({
+  incomeType: p.incomeType,
+  expenseStyle: p.expenseStyle,
+  fixedIncome: p.fixedIncome
+    ? {
+        amountCents: p.fixedIncome.amountCents,
+        frequency: p.fixedIncome.schedule.frequency,
+        payDays: p.fixedIncome.schedule.payDays,
+        nextPayDate: payDatesBetween(p.fixedIncome.schedule, addDays(today, 1), addDays(today, 40))[0],
+      }
+    : undefined,
+  variableIncome: p.variableIncome
+    ? {
+        availableCents: 0,
+        nextEstimatedDate: p.variableIncome.nextEstimatedDate && p.variableIncome.nextEstimatedDate > today
+          ? p.variableIncome.nextEstimatedDate
+          : null,
+        referenceMonthlyCents: p.variableIncome.referenceMonthlyCents,
+        savingsPercent: p.savings.value,
+      }
+    : undefined,
+  cushionCents: p.cushionCents,
+  savings: p.incomeType === 'FIJO' ? p.savings : undefined,
+});
+
+/** Registro inicial: tutorial, configuración guiada, cambio de perfil, ayudas y recordatorios. */
+export const makeOnboarding = (deps: OnboardingDeps) => {
+  const { clock, profiles, setup, categories, fixedPayments, ledger, notifier, uow } = deps;
+  const today = () => limaToday(clock.now());
+
+  const createCategoriesAndPayments = async (userId: number, draft: SetupDraft, date: LocalDate) => {
+    const suggested = setupSuggestions(draft, date).categoryBudgets;
+    if ((await categories.list(userId, true)).length === 0) {
+      for (const c of DEFAULT_CATEGORIES) {
+        const budget = draft.categoryEstimates?.[c.name] ?? suggested[c.name] ?? 0;
+        await categories.create(userId, { name: c.name, icon: c.icon, monthlyBudgetCents: budget });
+      }
+    }
+    const byName = new Map((await categories.list(userId, true)).map((c) => [c.name, c.id]));
+    const fallback = byName.get('Otros') ?? [...byName.values()][0];
+    const month = monthOf(date);
+    for (const p of draft.fixedPayments ?? []) {
+      const created = await fixedPayments.create(userId, {
+        name: p.name.trim(),
+        amountCents: p.amountCents,
+        categoryId: byName.get(p.categoryName) ?? fallback,
+        dueDay: p.dueDay,
+        remindDaysBefore: 1,
+        startMonth: month,
+      });
+      if (!p.paidThisPeriod) continue;
+      const dueDate = dateInMonth(month, p.dueDay);
+      await fixedPayments.ensureOccurrences(userId, [{ fixedPaymentId: created.id, dueDate, amountCents: p.amountCents }]);
+      const [occurrence] = (await fixedPayments.occurrences(userId, dueDate, dueDate)).filter(
+        (o) => o.fixedPaymentId === created.id,
+      );
+      if (occurrence) await fixedPayments.markPaid(userId, occurrence.id, date, null);
+    }
+  };
+
+  /** Reprograma todos los recordatorios del usuario (pagos fijos sin pagar y cobros de sueldo). */
+  const refreshReminders = async (userId: number): Promise<void> => {
+    const profile = (await profiles.get(userId)).profile;
+    const date = today();
+    const until = addDays(date, REMINDER_DAYS_AHEAD);
+    await ensureOccurrences(fixedPayments, userId, monthOf(date), monthOf(until));
+    const payments = new Map((await fixedPayments.list(userId)).map((p) => [p.id, p]));
+    const occurrences = await fixedPayments.occurrences(userId, date, until);
+    const reminders: Reminder[] = occurrences
+      .filter((o) => !o.paidDate && payments.get(o.fixedPaymentId)?.active)
+      .map((o) => ({
+        key: `pago-${o.id}`,
+        date: addDays(o.dueDate, -(payments.get(o.fixedPaymentId)?.remindDaysBefore ?? 0)),
+        hour: REMINDER_HOUR,
+        title: `Pago fijo: ${o.name}`,
+        body: `Vence el ${o.dueDate.split('-').reverse().join('/')}. Regístralo al pagarlo.`,
+      }));
+    if (profile?.fixedIncome) {
+      for (const payDate of payDatesBetween(profile.fixedIncome.schedule, date, until)) {
+        reminders.push({
+          key: `sueldo-${payDate}`,
+          date: payDate,
+          hour: REMINDER_HOUR,
+          title: '¿Ya cobraste?',
+          body: 'Registra tu sueldo para actualizar tu presupuesto diario.',
+        });
+      }
+    }
+    await notifier.replaceAll(reminders.filter((r) => r.date >= date));
+  };
+
+  return {
+    state: (userId: number) => profiles.get(userId),
+    getDraft: (userId: number) => setup.getDraft(userId),
+    saveDraft: (userId: number, step: SetupStep, draft: SetupDraft) => setup.saveDraft(userId, step, draft),
+    setTutorialSeen: (userId: number, seen: boolean) => profiles.markTutorialSeen(userId, seen),
+    helpSeen: (userId: number) => setup.helpSeen(userId),
+    markHelpSeen: (userId: number, key: string) => setup.markHelpSeen(userId, key),
+    refreshReminders,
+
+    /** Cierra la configuración inicial: perfil, categorías, pagos fijos y recordatorios. */
+    async completeSetup(userId: number, draft: SetupDraft): Promise<FinancialProfile> {
+      const date = today();
+      assertSteps(setupSteps(draft), draft, date);
+      const profile = draftToProfile(draft, date);
+      await uow.run(async () => {
+        await profiles.save(userId, profile);
+        await createCategoriesAndPayments(userId, draft, date);
+        await setup.clearDraft(userId);
+        await ledger.deleteSnapshot(userId, date);
+      });
+      await refreshReminders(userId).catch(() => undefined);
+      return profile;
+    },
+
+    /** Cambia el perfil desde hoy. No borra historial ni toca días o meses ya cerrados. */
+    async changeProfile(userId: number, current: FinancialProfile, draft: SetupDraft): Promise<FinancialProfile> {
+      const date = today();
+      assertSteps(profileEditSteps(draft), draft, date);
+      const profile: FinancialProfile = {
+        ...draftToProfile(draft, date),
+        openingBalanceCents: current.openingBalanceCents,
+        openingDate: current.openingDate,
+      };
+      await uow.run(async () => {
+        await profiles.save(userId, profile);
+        await ledger.deleteSnapshot(userId, date);
+      });
+      await refreshReminders(userId).catch(() => undefined);
+      return profile;
+    },
+  };
+};
