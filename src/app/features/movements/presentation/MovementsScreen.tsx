@@ -1,24 +1,28 @@
 import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { addDays, monthOf } from '@/app/shared/domain/calendar';
-import type { Movement, MovementType } from '@/app/features/movements/domain/movement';
+import { categoryLabel } from '@/app/features/categories/presentation/category-label';
+import type { Movement } from '@/app/features/movements/domain/movement';
 import type { MovementCursor } from '@/app/features/movements/domain/movement-repository';
-import { EmptyState } from '@/app/shared/presentation/components/feedback';
-import { FirstTimeHint } from '@/app/main/session/shell-ui';
-import { Choice } from '@/app/shared/presentation/components/inputs';
+import { t } from '@/app/shared/i18n';
+import { AmountText } from '@/app/shared/presentation/components/amount-text';
+import { EmptyState, LoadError, Skeleton } from '@/app/shared/presentation/components/feedback';
+import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
 import { MonthPicker } from '@/app/shared/presentation/components/month-picker';
-import { AppText, Row } from '@/app/shared/presentation/components/primitives';
+import { AppText, Card, Chip, Row } from '@/app/shared/presentation/components/primitives';
+import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { dayLabel, formatMoney } from '@/app/shared/presentation/format/format';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer } from '@/app/main/session/container-context';
-import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { layout, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { MovementRow } from './MovementRow';
 
 const PAGE_SIZE = 50;
-type Filter = 'TODOS' | MovementType;
+/** Todo, solo ingresos o una categoría. */
+type Filter = null | 'INGRESO' | number;
 type ListItem = { kind: 'day'; date: string } | { kind: 'movement'; movement: Movement };
 
 /** Lista virtualizada (FlashList) con paginación por keyset: fluida con 10 000 movimientos. */
@@ -26,12 +30,15 @@ export const MovementsScreen = () => {
   const c = useTheme();
   const userId = useUserId();
   const { movements, categoryCatalog, budget } = useContainer();
+  const invalidate = useAppStore((s) => s.invalidate);
+  const showToast = useAppStore((s) => s.showToast);
   const dataVersion = useAppStore((s) => s.dataVersion);
   const today = budget.today();
   const [month, setMonth] = useState(monthOf(today));
-  const [filter, setFilter] = useState<Filter>('TODOS');
+  const [filter, setFilter] = useState<Filter>(null);
   const [items, setItems] = useState<Movement[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   const cursor = useRef<MovementCursor | null>(null);
   const loadingMore = useRef(false);
 
@@ -45,18 +52,27 @@ export const MovementsScreen = () => {
 
   const query = useCallback(
     (after: MovementCursor | null) =>
-      movements.page(userId, { month, type: filter === 'TODOS' ? undefined : filter, after, limit: PAGE_SIZE }),
+      movements.page(userId, {
+        month,
+        ...(filter === 'INGRESO' ? { type: filter } : filter !== null && { categoryId: filter }),
+        after,
+        limit: PAGE_SIZE,
+      }),
     [filter, month, movements, userId],
   );
 
   useEffect(() => {
     let alive = true;
-    query(null).then((page) => {
-      if (!alive) return;
-      cursor.current = page.nextCursor;
-      setItems(page.items);
-      setLoaded(true);
-    });
+    query(null).then(
+      (page) => {
+        if (!alive) return;
+        cursor.current = page.nextCursor;
+        setItems(page.items);
+        setLoaded(true);
+        setFailed(false);
+      },
+      () => alive && setFailed(true),
+    );
     return () => {
       alive = false;
     };
@@ -83,52 +99,102 @@ export const MovementsScreen = () => {
   }, [items]);
 
   const openMovement = useCallback((id: number) => router.push(`/registrar?id=${id}`), []);
+  const remove = useCallback(
+    async (m: Movement) => {
+      try {
+        const removed = await movements.remove(userId, m.id);
+        invalidate();
+        showToast({
+          message: t('Movimiento eliminado.'),
+          actionLabel: t('Deshacer'),
+          onAction: () => void movements.undoRemove(userId, removed).then(invalidate),
+        });
+      } catch (e) {
+        showToast({ message: describeError(e) });
+      }
+    },
+    [invalidate, movements, showToast, userId],
+  );
   const yesterday = addDays(today, -1);
   const totals = meta?.totals;
+  // Archivadas solo si el mes tiene gastos en ellas.
+  const categories = [...(meta?.categories.values() ?? [])].filter((x) => !x.archived || totals?.byCategory.some((b) => b.categoryId === x.id));
+
+  const header = (
+    <View style={{ gap: space.md, paddingBottom: space.xs }}>
+      <Card>
+        <MonthPicker month={month} current={monthOf(today)} onChange={setMonth} />
+        <View style={{ height: 1, backgroundColor: c.border }} />
+        <Row>
+          {(
+            [
+              [t('Ingresos'), totals?.incomeCents, c.good],
+              [t('Gastos'), totals?.expenseCents, c.bad],
+              [t('Balance'), totals && totals.incomeCents - totals.expenseCents, c.primary],
+            ] as const
+          ).map(([label, cents, color]) => (
+            <View key={label} style={{ flex: 1, alignItems: 'center' }}>
+              <AppText variant="caption" muted>
+                {label}
+              </AppText>
+              <AmountText variant="heading" color={color} text={cents === undefined ? '…' : formatMoney(cents)} />
+            </View>
+          ))}
+        </Row>
+      </Card>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.page }} contentContainerStyle={{ paddingHorizontal: space.page, gap: space.sm }}>
+        <Chip label={t('Todos')} selected={filter === null} onPress={() => setFilter(null)} />
+        <Chip label={t('Ingresos')} icon="arrow-down" selected={filter === 'INGRESO'} onPress={() => setFilter('INGRESO')} />
+        {categories.map((x) => (
+          <Chip key={x.id} label={categoryLabel(x.name)} icon={x.icon} selected={filter === x.id} onPress={() => setFilter(x.id)} />
+        ))}
+      </ScrollView>
+      <FirstTimeHint hintKey="movimientos" text={t('Toca un movimiento para editarlo o deslízalo para eliminarlo.')} />
+    </View>
+  );
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: c.bg }}>
-      <View style={{ paddingHorizontal: space.lg, gap: space.sm, paddingBottom: space.sm }}>
-        <MonthPicker month={month} current={monthOf(today)} onChange={setMonth} />
-        {totals && (
-          <Row style={{ justifyContent: 'space-between' }}>
-            <AppText variant="caption" muted money>Ingresos {formatMoney(totals.incomeCents)}</AppText>
-            <AppText variant="caption" muted money>Gastos {formatMoney(totals.expenseCents)}</AppText>
-            <AppText variant="caption" money>Balance {formatMoney(totals.incomeCents - totals.expenseCents)}</AppText>
-          </Row>
-        )}
-        <Choice
-          options={[{ value: 'TODOS', label: 'Todos' }, { value: 'GASTO', label: 'Gastos' }, { value: 'INGRESO', label: 'Ingresos' }] as const}
-          value={filter}
-          onChange={setFilter}
-        />
-        <FirstTimeHint hintKey="movimientos" text="Toca un movimiento para editarlo." />
-      </View>
+      <TabHeader title={t('Movimientos')} />
       <FlashList
         data={rows}
         keyExtractor={(r) => (r.kind === 'day' ? `d-${r.date}` : `m-${r.movement.id}`)}
         getItemType={(r) => r.kind}
         renderItem={({ item }) =>
           item.kind === 'day' ? (
-            <AppText variant="label" muted style={{ paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.xs, textTransform: 'capitalize' }}>
+            <AppText variant="caption" muted accessibilityRole="header" style={{ paddingTop: space.md, paddingBottom: space.sm }}>
               {dayLabel(item.date, today, yesterday)}
             </AppText>
           ) : (
-            <MovementRow movement={item.movement} category={meta?.categories.get(item.movement.categoryId ?? -1)} onPress={openMovement} />
+            <View style={{ paddingBottom: space.sm }}>
+              <MovementRow movement={item.movement} category={meta?.categories.get(item.movement.categoryId ?? -1)} onPress={openMovement} onDelete={remove} />
+            </View>
           )
         }
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
-        contentContainerStyle={{ paddingBottom: 120 }}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: space.page, paddingBottom: layout.fab + space.xxl + space.md }}
+        ListHeaderComponent={header}
         ListEmptyComponent={
-          loaded ? (
+          failed ? (
+            <LoadError text={t('No pudimos cargar tus movimientos.')} onRetry={invalidate} />
+          ) : !loaded ? (
+            <View style={{ gap: space.sm, paddingTop: space.md }}>
+              <Skeleton height={66} />
+              <Skeleton height={66} />
+              <Skeleton height={66} />
+            </View>
+          ) : filter !== null ? (
+            <EmptyState icon="filter-outline" title={t('Nada con este filtro')} body={t('Prueba otra categoría u otro mes.')} />
+          ) : (
             <EmptyState
-              icon="format-list-bulleted"
-              title="Sin movimientos este mes"
-              body="Registra uno con +."
-              action={{ label: 'Registrar', onPress: () => router.push('/registrar') }}
+              icon="receipt-text-outline"
+              title={t('Sin movimientos este mes')}
+              body={t('Registra el primero con +.')}
+              action={{ label: t('Registrar'), onPress: () => router.push('/registrar') }}
             />
-          ) : null
+          )
         }
       />
     </SafeAreaView>

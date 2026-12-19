@@ -3,13 +3,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { t } from '@/app/shared/i18n';
+import { useReduceMotion } from '@/app/shared/presentation/prefs';
 import { brand, easeOut, intro, motion, space, type, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { FLAME_ORIGIN, MarkFlame, MarkStack, MarkTile } from './brand-mark';
 
@@ -22,7 +23,7 @@ import { FLAME_ORIGIN, MarkFlame, MarkStack, MarkTile } from './brand-mark';
  */
 export const IntroAnimada = ({ ready, onShown, onDone }: { ready: boolean; onShown: () => void; onDone: () => void }) => {
   const c = useTheme();
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useReduceMotion();
   const mark = useSharedValue<number>(intro.startScale); // igual que el splash nativo: sin salto
   const flame = useSharedValue(1);
   const glow = useSharedValue(0);
@@ -102,8 +103,8 @@ export const IntroAnimada = ({ ready, onShown, onDone }: { ready: boolean; onSho
         style={s.fill}
         onPress={skip}
         accessibilityRole="button"
-        accessibilityLabel="DailyWise. Cargando."
-        accessibilityHint="Toca para saltar la introducción."
+        accessibilityLabel={t('DailyWise. Cargando.')}
+        accessibilityHint={t('Toca para saltar la introducción.')}
       >
         {/* Centrado en la pantalla completa, igual que el splash nativo. */}
         <Animated.View style={[{ width: size, height: size }, markStyle]}>
@@ -121,7 +122,7 @@ export const IntroAnimada = ({ ready, onShown, onDone }: { ready: boolean; onSho
 
         <View style={[s.wordmark, { marginTop: size / 2 + space.lg }]} importantForAccessibility="no-hide-descendants">
           <Animated.View style={dailyStyle}>
-            <Text style={[type.wordmark, { color: c.wordmark }]}>Daily</Text>
+            <Text style={[type.wordmark, { color: c.primary }]}>Daily</Text>
           </Animated.View>
           <Animated.View style={wiseStyle}>
             <Text style={[type.wordmark, { color: brand.flame }]}>Wise</Text>

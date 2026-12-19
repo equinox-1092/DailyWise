@@ -1,108 +1,138 @@
-import { type Href, router } from 'expo-router';
+import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable } from 'react-native';
-import { formatDate, formatMoney, formatPercent } from '@/app/shared/presentation/format/format';
-import { AppText, Button, Card, Icon, type IconName, Row, Screen } from '@/app/shared/presentation/components/primitives';
-import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
+import { View } from 'react-native';
+import { useLastBackup } from '@/app/features/backup/presentation/last-backup';
+import { savingsText } from '@/app/features/budget/presentation/savings-text';
+import { useAppStore, useProfile } from '@/app/main/session/app-store';
 import { useContainer } from '@/app/main/session/container-context';
-import { BackupCard } from '@/app/features/backup/presentation/BackupCard';
-import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
-import { space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { TabHeader } from '@/app/main/session/shell-ui';
+import { t } from '@/app/shared/i18n';
+import { Pill, Sheet } from '@/app/shared/presentation/components/feedback';
+import { AppText, Button, Card, Icon, IconTile, PressCard, Row, Screen, type Tone } from '@/app/shared/presentation/components/primitives';
+import { describeError } from '@/app/shared/presentation/format/error-messages';
+import { formatDate } from '@/app/shared/presentation/format/format';
+import { radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { useSignOut } from './use-sign-out';
 
-const LinkRow = ({ icon, label, href }: { icon: IconName; label: string; href: Href }) => {
+const LinkCard = ({
+  icon,
+  tone = 'primary',
+  title,
+  detail,
+  right,
+  spoken,
+  onPress,
+}: {
+  icon: string;
+  tone?: Tone;
+  title: string;
+  detail: string;
+  right?: React.ReactNode;
+  spoken?: string;
+  onPress: () => void;
+}) => {
   const c = useTheme();
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={() => router.push(href)}
-      style={({ pressed }) => ({ minHeight: TOUCH, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.6 : 1 })}
-    >
-      <Icon name={icon} color={c.primary} />
-      <AppText style={{ flex: 1 }}>{label}</AppText>
-      <Icon name="chevron-right" color={c.textMuted} />
-    </Pressable>
+    <PressCard onPress={onPress} accessibilityLabel={[title, detail, spoken].filter(Boolean).join(', ')}>
+      <Row gap={space.md}>
+        <IconTile icon={icon} tone={tone} round />
+        <View style={{ flex: 1 }}>
+          <AppText variant="heading">{title}</AppText>
+          <AppText variant="caption" muted>
+            {detail}
+          </AppText>
+        </View>
+        {right}
+        <Icon name="chevron-right" size={20} color={c.textMuted} />
+      </Row>
+    </PressCard>
   );
 };
 
 export const ProfileScreen = () => {
-  const userId = useUserId();
+  const c = useTheme();
   const profile = useProfile();
-  const user = useAppStore((s) => s.user);
-  const setSession = useAppStore((s) => s.setSession);
+  const username = useAppStore((s) => s.user?.username) ?? '';
   const showToast = useAppStore((s) => s.showToast);
-  const invalidate = useAppStore((s) => s.invalidate);
-  const { auth, dev, notifier, onboarding } = useContainer();
-  const [devOpen, setDevOpen] = useState(false);
-  const [seeding, setSeeding] = useState(false);
+  const { auth } = useContainer();
+  const { end, leave } = useSignOut();
+  const backup = useLastBackup();
+  const [leaving, setLeaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const savings = savingsText(profile);
 
-  const fixed = profile.fixedIncome;
-  const savings =
-    profile.savings.mode === 'PORCENTAJE' ? formatPercent(profile.savings.value) : `${formatMoney(profile.savings.value)} al mes`;
-
-  const enableReminders = async () => {
-    const granted = await notifier.ensurePermission();
-    if (granted) await onboarding.refreshReminders(userId);
-    showToast({ message: granted ? 'Recordatorios activados.' : 'Actívalas en los ajustes del celular.' });
-  };
-
-  const seed = async () => {
-    setSeeding(true);
-    const started = Date.now();
-    const count = await dev.seedMovements(userId, profile.openingDate);
-    invalidate();
-    setSeeding(false);
-    showToast({ message: `${count} movimientos de prueba en ${Date.now() - started} ms.` });
+  const logout = async () => {
+    setBusy(true);
+    try {
+      await end(auth.logout);
+      leave();
+    } catch (e) {
+      setBusy(false);
+      showToast({ message: describeError(e) });
+    }
   };
 
   return (
-    <Screen edges={['top', 'bottom']}>
-      <BackHeader title="Perfil" />
-      <AppText variant="heading">{user?.username}</AppText>
+    <Screen header={<TabHeader title={t('Perfil')} />} fab>
       <Card>
-        <AppText variant="heading">Tu perfil</AppText>
-        <AppText muted>
-          Ingreso {profile.incomeType === 'FIJO' ? 'fijo' : 'variable'} · Gastos{' '}
-          {profile.expenseStyle === 'FIJOS' ? 'mayormente fijos' : 'fluctuantes'}
-        </AppText>
-        {fixed && <AppText muted money>Cobras {formatMoney(fixed.amountCents)} ({fixed.schedule.frequency.toLowerCase()})</AppText>}
-        <AppText muted money>Ahorro: {savings} · Colchón: {formatMoney(profile.cushionCents)}</AppText>
-        <AppText variant="caption" muted>Desde el {formatDate(profile.openingDate)}</AppText>
-        <Button label="Cambiar perfil" kind="secondary" icon="account-edit-outline" onPress={() => router.push('/configuracion?modo=editar')} />
+        <Row gap={space.md}>
+          <View style={{ width: 56, height: 56, borderRadius: radius.pill, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+            <AppText variant="heading" color={c.onPrimarySoft} maxFontSizeMultiplier={1.2} accessibilityElementsHidden importantForAccessibility="no">
+              {username.slice(0, 2).toUpperCase()}
+            </AppText>
+          </View>
+          <View style={{ flex: 1 }}>
+            <AppText variant="title" numberOfLines={1}>
+              {username}
+            </AppText>
+            <AppText variant="caption" muted>
+              {t('Desde el {date}', { date: formatDate(profile.openingDate) })}
+            </AppText>
+          </View>
+        </Row>
       </Card>
-      <Card>
-        <LinkRow icon="shape-outline" label="Categorías" href="/categorias" />
-        <LinkRow icon="calendar-sync-outline" label="Pagos fijos" href="/pagos-fijos" />
-        <LinkRow icon="school-outline" label="Ver tutorial" href="/tutorial" />
-      </Card>
-      <BackupCard />
-      <Button label="Activar recordatorios" kind="secondary" icon="bell-outline" onPress={enableReminders} />
-      <Button
-        label="Cerrar sesión"
-        kind="danger"
-        icon="logout"
-        onPress={async () => {
-          await auth.logout();
-          setSession({ user: null, profile: null, tutorialSeen: false });
-        }}
+      <LinkCard
+        icon="tune-variant"
+        title={t('Perfil financiero')}
+        detail={`${profile.incomeType === 'FIJO' ? t('Ingreso fijo') : t('Ingreso variable')} · ${profile.expenseStyle === 'FIJOS' ? t('Gastos fijos') : t('Gastos fluctuantes')}`}
+        onPress={() => router.push('/mi-perfil')}
       />
-      {/* Mantener presionado: herramientas para medir rendimiento (también en builds de producción). */}
-      <Pressable onLongPress={() => setDevOpen(true)} accessibilityLabel="Versión de la app">
-        <AppText variant="caption" muted style={{ textAlign: 'center', paddingVertical: space.md }}>
-          DailyWise 1.0 · Datos solo en este celular
-        </AppText>
-      </Pressable>
-      {devOpen && (
-        <Card>
-          <Row>
-            <Icon name="speedometer" />
-            <AppText variant="heading">Pruebas de rendimiento</AppText>
-          </Row>
-          <AppText variant="caption" muted>
-            Inserta 10 000 movimientos con fechas anteriores a tu saldo inicial: aparecen en el historial pero no cambian tu saldo ni tu presupuesto.
+      <LinkCard
+        icon="piggy-bank-outline"
+        title={t('Meta de ahorro')}
+        detail={savings.detail}
+        spoken={savings.value}
+        right={
+          <AppText variant="heading" money color={c.primary}>
+            {savings.value}
           </AppText>
-          <Button label="Generar 10 000 movimientos" kind="secondary" onPress={seed} loading={seeding} />
-        </Card>
-      )}
+        }
+        onPress={() => router.push('/meta-ahorro')}
+      />
+      <LinkCard
+        icon={backup.stale ? 'cloud-alert-outline' : 'cloud-check-outline'}
+        tone={backup.stale ? 'warn' : 'good'}
+        title={t('Último respaldo')}
+        detail={backup.text}
+        right={backup.stale ? <Pill tone="warn" text={t('Pendiente')} /> : <Pill tone="good" icon="check-circle-outline" text={t('Al día')} />}
+        onPress={() => router.push('/respaldo')}
+      />
+      <PressCard tone="primary" onPress={() => router.push('/ajustes')} accessibilityLabel={t('Ajustes')}>
+        <Row gap={space.md}>
+          <IconTile icon="cog-outline" solid round />
+          <AppText variant="heading" color={c.onPrimarySoft} style={{ flex: 1 }}>
+            {t('Ajustes')}
+          </AppText>
+          <Icon name="chevron-right" size={20} color={c.onPrimarySoft} />
+        </Row>
+      </PressCard>
+      <Button label={t('Cerrar sesión')} icon="logout" kind="dangerSoft" onPress={() => setLeaving(true)} />
+
+      <Sheet visible={leaving} onClose={() => setLeaving(false)} title={t('¿Cerrar sesión?')}>
+        <AppText muted>{t('Tus datos siguen en este teléfono. Necesitarás tu contraseña para volver a entrar.')}</AppText>
+        <Button label={t('Cerrar sesión')} icon="logout" kind="danger" loading={busy} onPress={() => void logout()} />
+        <Button label={t('Cancelar')} kind="ghost" onPress={() => setLeaving(false)} />
+      </Sheet>
     </Screen>
   );
 };

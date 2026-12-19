@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { t } from '@/app/shared/i18n';
 import { radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { AppText, Icon } from './primitives';
 
@@ -25,12 +26,12 @@ export const AmountKeypad = memo(({ onKey }: { onKey: (key: string) => void }) =
         <Pressable
           key={key}
           accessibilityRole="button"
-          accessibilityLabel={key === '⌫' ? 'Borrar' : key === '.' ? 'Punto decimal' : key}
+          accessibilityLabel={key === '⌫' ? t('Borrar') : key === '.' ? t('Punto decimal') : key}
           onPress={() => onKey(key)}
           onLongPress={key === '⌫' ? () => onKey('CLEAR') : undefined}
-          style={({ pressed }) => [s.key, { backgroundColor: pressed ? c.surfaceAlt : c.surface }]}
+          style={({ pressed }) => [s.key, { backgroundColor: pressed ? c.border : c.surfaceAlt }]}
         >
-          {key === '⌫' ? <Icon name="backspace-outline" /> : <AppText variant="title">{key}</AppText>}
+          {key === '⌫' ? <Icon name="backspace-outline" /> : <AppText variant="heading">{key}</AppText>}
         </Pressable>
       ))}
     </View>
@@ -40,5 +41,5 @@ AmountKeypad.displayName = 'AmountKeypad';
 
 const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  key: { width: '31.5%', height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  key: { width: '31.5%', height: 46, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
 });

@@ -19,7 +19,9 @@ export type DomainErrorCode =
   | 'GASTO_REGISTRADO'
   | 'RESPALDO_INVALIDO'
   | 'ARCHIVO_MUY_GRANDE'
-  | 'RESPALDO_NO_EXPORTABLE';
+  | 'RESPALDO_NO_EXPORTABLE'
+  | 'RESPALDO_CLAVE'
+  | 'CONTRASENA_ACTUAL';
 
 export class DomainError extends Error {
   constructor(

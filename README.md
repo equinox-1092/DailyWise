@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/readme/hero.svg" width="100%" alt="DailyWise: know what you can spend today. Offline personal finance for Peru. The home card reads 'Puedes gastar hoy: S/ 102.85'.">
+  <img src="./assets/readme/hero.svg" width="100%" alt="DailyWise: know what you can spend today. Offline personal finance for Peru. The home card reads 'Disponible hoy: S/ 102.85'.">
 </p>
 
 <p align="center">
@@ -8,7 +8,7 @@
   <a href="docs/diagram/">Diagrams (Spanish)</a>
 </p>
 
-DailyWise turns your balance, your fixed payments and your savings target into **one number a day**: how much you can spend today without falling short before your next payday. It is built for Peru (soles, dd/mm/yyyy, America/Lima), runs 100 % offline and keeps everything in SQLite on the phone. Android first. The app's interface is in Spanish.
+DailyWise turns your balance, your fixed payments and your savings target into **one number a day**: how much you can spend today without falling short before your next payday. It is built for Peru (soles, dd/mm/yyyy, America/Lima), runs 100 % offline and keeps everything in SQLite on the phone. Android first. The app's interface is in Spanish or English, with a light and a dark theme.
 
 ## How today's number is made
 
@@ -28,7 +28,8 @@ The four income and expense profiles, the negative case and every invariant are 
 - **Streaks:** a daily streak with 2 automatic protectors a month, and a monthly savings streak.
 - **"¿Me alcanza?"** (Can I afford it?): tests a purchase against today and tomorrow without saving anything.
 - **Weekly summary and tips** that quote your own figures.
-- **PDF and CSV export, and a JSON backup** validated before anything is replaced.
+- **PDF and CSV export, and a JSON backup**, encrypted with a password if you want, validated before anything is replaced.
+- **Settings:** theme, text size, reduced motion, language, reminders, password change and deleting all your data.
 
 ## How it's built
 
@@ -46,14 +47,14 @@ Details: [folder structure and dependency rule](docs/ARCHITECTURE.md#1-folder-st
 | Lists and motion | @shopify/flash-list, react-native-reanimated 4 | 10,000-row lists with keyset pagination, press and sheet motion |
 | State and validation | zustand, zod | Session state; form validation and backup import |
 | Storage | expo-sqlite (WAL, `PRAGMA user_version` migrations) | All data, local and offline |
-| Security | react-native-quick-crypto (Argon2id), expo-secure-store | Password hashing; session id in the Android Keystore |
+| Security | react-native-quick-crypto (Argon2id), expo-secure-store | Password hashing and encrypted backups; session id in the Android Keystore |
 | Device features | expo-notifications, expo-print, expo-sharing, expo-file-system, expo-document-picker | Payment reminders, PDF reports, CSV and backup sharing, restoring a backup |
 | Icons | @expo/vector-icons (Material Community Icons) | Outline icons, filled for the active tab |
 | Quality | jest-expo, `node:sqlite`, ESLint 9 | Domain and SQLite flow tests; the dependency rule between layers |
 
 ## Diagrams
 
-Generated from the source code at commit `b7785de`. The labels are in Spanish, like the app. Click an image to open it at full size.
+Generated from the source code at commit `b7785de`, before the redesign: they do not show the settings screens, the encrypted backup, the fixed payments → categories dependency, or the welcome screen that now sits between the tutorial and the setup of a new account. The labels are in Spanish, like the app. Click an image to open it at full size.
 
 **Architecture.** The JS process, its composition root, the use cases and the native services around them.
 
@@ -108,15 +109,15 @@ These are the targets and how to measure them on a device. They are not recorded
    - `adb logcat -s ReactNativeJS | grep "\[perf\]"` → shows `inicio usable: N ms`, from JS start until Home has data.
    - Repeat 5 times and use the median.
 2. **10,000 movements:**
-   - Open Profile (icon at the top right of Home) and **long-press** the version text.
+   - Open Perfil → Ajustes → Preguntas frecuentes and **long-press** the version text.
    - Tap "Generar 10 000 movimientos" (Generate 10,000 movements). They are dated before your opening balance, so they do not change your balance.
    - Repeat step 1, then scroll Movements and Summary in earlier months with the Perf Monitor (developer menu). Target: above 55 fps while scrolling.
 3. **Register an expense in 3 taps and under 10 s:**
    - Count the taps: + → amount → (category, if it is not the usual one) → Guardar.
    - Time 10 registrations. Target: p95 under 10 s.
 4. **Backup with 10,000 movements** (after step 2):
-   - Profile → Respaldo → "Guardar respaldo": time it until the share sheet appears, and note the file size.
-   - Create another account, set it up, and in Profile → "Restaurar un respaldo" pick that file: time the import.
+   - Perfil → Ajustes → Respaldo y restauración → "Crear respaldo": time it until the share sheet appears, and note the file size.
+   - Create another account and on the welcome screen choose "Elegir archivo de respaldo": time the import.
 
 </details>
 

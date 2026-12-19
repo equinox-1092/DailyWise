@@ -1,4 +1,4 @@
-import { addDays, dateInMonth, type LocalDate, limaToday, monthOf } from '@/app/shared/domain/calendar';
+import { addDays, dateInMonth, type LocalDate, limaToday, monthOf, startOfWeek } from '@/app/shared/domain/calendar';
 import { DEFAULT_CATEGORIES } from '@/app/features/categories/domain/category';
 import { type FinancialProfile, payDatesBetween } from '@/app/features/budget/domain/financial-profile';
 import { DomainError } from '@/app/shared/domain/errors';
@@ -11,7 +11,8 @@ import {
 } from '@/app/features/onboarding/domain/setup-draft';
 import { draftToProfile, setupSuggestions } from '@/app/features/onboarding/domain/setup-preview';
 import { ensureOccurrences } from '@/app/features/fixed-payments/application/fixed-occurrences';
-import type { Notifier, Reminder } from './ports';
+import { t } from '@/app/shared/i18n';
+import type { Notifier, Reminder, ReminderChoices } from './ports';
 import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
 import type { LedgerRepository, ProfileRepository } from '@/app/features/budget/domain/repositories';
 import type { CategoryRepository } from '@/app/features/categories/domain/category-repository';
@@ -22,6 +23,7 @@ export interface OnboardingDeps {
   clock: Clock;
   uow: UnitOfWork;
   notifier: Notifier;
+  reminderChoices: () => ReminderChoices;
   profiles: ProfileRepository;
   setup: SetupRepository;
   categories: CategoryRepository;
@@ -31,6 +33,10 @@ export interface OnboardingDeps {
 
 const REMINDER_DAYS_AHEAD = 45;
 const REMINDER_HOUR = 9;
+/** El aviso diario se programa por dos semanas y se renueva al abrir la app: no insiste si el usuario la dejó. */
+const DAILY_DAYS = 14;
+const DAILY_HOUR = 21;
+const WEEKLY_HOUR = 19;
 
 const assertSteps = (steps: SetupStep[], draft: SetupDraft, today: LocalDate) => {
   for (const step of steps) {
@@ -67,7 +73,7 @@ export const profileToDraft = (p: FinancialProfile, today: LocalDate): SetupDraf
 
 /** Registro inicial: tutorial, configuración guiada, cambio de perfil, ayudas y recordatorios. */
 export const makeOnboarding = (deps: OnboardingDeps) => {
-  const { clock, profiles, setup, categories, fixedPayments, ledger, notifier, uow } = deps;
+  const { clock, profiles, setup, categories, fixedPayments, ledger, notifier, reminderChoices, uow } = deps;
   const today = () => limaToday(clock.now());
 
   const createCategoriesAndPayments = async (userId: number, draft: SetupDraft, date: LocalDate) => {
@@ -105,27 +111,39 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
     const profile = (await profiles.get(userId)).profile;
     const date = today();
     const until = addDays(date, REMINDER_DAYS_AHEAD);
+    const choices = reminderChoices();
     await ensureOccurrences(fixedPayments, userId, monthOf(date), monthOf(until));
     const payments = new Map((await fixedPayments.list(userId)).map((p) => [p.id, p]));
     const occurrences = await fixedPayments.occurrences(userId, date, until);
     const reminders: Reminder[] = occurrences
-      .filter((o) => !o.paidDate && payments.get(o.fixedPaymentId)?.active)
+      .filter((o) => choices.pagos && !o.paidDate && payments.get(o.fixedPaymentId)?.active)
       .map((o) => ({
         key: `pago-${o.id}`,
         date: addDays(o.dueDate, -(payments.get(o.fixedPaymentId)?.remindDaysBefore ?? 0)),
         hour: REMINDER_HOUR,
-        title: `Pago fijo: ${o.name}`,
-        body: `Vence el ${o.dueDate.split('-').reverse().join('/')}. Regístralo al pagarlo.`,
+        title: t('Pago fijo: {name}', { name: o.name }),
+        body: t('Vence el {date}. Regístralo al pagarlo.', { date: o.dueDate.split('-').reverse().join('/') }),
       }));
-    if (profile?.fixedIncome) {
+    if (choices.sueldo && profile?.fixedIncome) {
       for (const payDate of payDatesBetween(profile.fixedIncome.schedule, date, until)) {
         reminders.push({
           key: `sueldo-${payDate}`,
           date: payDate,
           hour: REMINDER_HOUR,
-          title: '¿Ya cobraste?',
-          body: 'Registra tu sueldo para actualizar tu presupuesto diario.',
+          title: t('¿Ya cobraste?'),
+          body: t('Registra tu sueldo para actualizar tu presupuesto diario.'),
         });
+      }
+    }
+    if (choices.gastos && profile) {
+      for (let i = 0; i < DAILY_DAYS; i++) {
+        const day = addDays(date, i);
+        reminders.push({ key: `gastos-${day}`, date: day, hour: DAILY_HOUR, title: t('¿Gastaste algo hoy?'), body: t('Anótalo antes de dormir para cuidar tu racha.') });
+      }
+    }
+    if (choices.resumen && profile) {
+      for (let sunday = addDays(startOfWeek(date), 6); sunday <= until; sunday = addDays(sunday, 7)) {
+        reminders.push({ key: `resumen-${sunday}`, date: sunday, hour: WEEKLY_HOUR, title: t('Tu semana está lista'), body: t('Mira en qué gastaste y qué puedes recortar.') });
       }
     }
     await notifier.replaceAll(reminders.filter((r) => r.date >= date));

@@ -5,7 +5,7 @@ Status: **approved. Phases 1, 2 and 3 implemented** (see sections 9, 10 and 11).
 Personal finance mobile app for Peru: soles (S/), dates as dd/mm/yyyy, time zone America/Lima.
 It works 100 % offline, stores everything in local SQLite, uses no AI and targets Android first.
 
-> The app's interface is in Spanish. Labels the user sees are quoted in Spanish with an English gloss, for example "Hoy no gasté" (I didn't spend today). Identifiers (tables, columns, enum values such as `INGRESO`, `FIJO`, `PORCENTAJE`) are kept exactly as they appear in the code.
+> The app's interface is in Spanish, with English as an option (section 12). Labels the user sees are quoted in Spanish with an English gloss, for example "Hoy no gasté" (I didn't spend today). Identifiers (tables, columns, enum values such as `INGRESO`, `FIJO`, `PORCENTAJE`) are kept exactly as they appear in the code.
 
 ---
 
@@ -31,7 +31,7 @@ src/app/
 │  │  ├─ application/           # use cases (make<Context>(deps)) and their ports (*Deps)
 │  │  ├─ data/                  # SQLite and native adapters that implement the ports
 │  │  └─ presentation/          # the context's screens and components
-│  ├─ auth/                     # user, Argon2id, session in secure-store, sign in / sign up
+│  ├─ auth/                     # user, Argon2id, session in secure-store, sign in / sign up, change password, delete account
 │  ├─ categories/               # categories and monthly budget
 │  ├─ fixed-payments/           # fixed payments and their due dates
 │  ├─ movements/                # income and expenses, register, paginated list, pay a due date
@@ -40,13 +40,14 @@ src/app/
 │  ├─ streaks/                  # (Phase 2) daily streak, protectors, monthly streak
 │  ├─ goals/                    # (Phase 2) goals with contributions and an estimated date
 │  ├─ insights/                 # (Phase 3) weekly summary and rule-based tips
-│  ├─ backup/                   # (Phase 3) JSON backup, PDF/CSV export, sharing
-│  └─ dashboard/                # presentation only: Home, Summary, Profile, tab bar
+│  ├─ backup/                   # (Phase 3) JSON backup (optionally encrypted), PDF/CSV export, sharing
+│  └─ dashboard/                # presentation only: Home, Summary, Streaks, Profile, Settings screens, tab bar
 ├─ shared/                      # used by everyone and owned by no context
 │  ├─ domain/                   # money, calendar (Lima), errors, traffic-light type
 │  ├─ application/ports.ts      # Clock, UnitOfWork
 │  ├─ data/sqlite/              # opening, WAL, migrations
-│  └─ presentation/             # theme, base components, S/ and dd/mm/yyyy formatting
+│  ├─ i18n/                     # t(), msg() and the English texts
+│  └─ presentation/             # theme, phone preferences, base components, S/ and dd/mm/yyyy formatting
 ├─ main/                        # composition root (the outermost layer)
 │  ├─ services.ts               # AppDeps + createServices: builds every context's use cases
 │  ├─ container.ts              # concrete implementations (SQLite, Argon2id, notifications)
@@ -65,7 +66,8 @@ src/app/
 
 | Context | May import |
 |---|---|
-| auth, categories, fixed-payments | (none) |
+| auth, categories | (none) |
+| fixed-payments | categories |
 | movements | categories, fixed-payments |
 | budget | movements, fixed-payments |
 | onboarding | budget, categories, fixed-payments |
@@ -251,7 +253,7 @@ Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 
 | A fixed "+" button on every tab, which opens Registrar (Register) with the app's own number pad already active | Tap 1 and the amount right away | Count taps in the manual test or in a Maestro flow |
 | Defaults: GASTO, today, the category and payment method used last time, necessity "Necesario" | Can be saved in 2 taps (+ and Guardar). If the category changes, it is 3 | Time 10 registrations: p95 < 10 s |
 | Categories are large chips with an icon (all visible, no dropdowns) | Choosing a category takes 1 tap | Same |
-| Design tokens: touch area ≥ 48 dp, AA contrast, light/dark following the system | Accessibility | Android accessibility inspector; review the tokens |
+| Design tokens: touch area ≥ 48 dp, AA contrast, light/dark chosen by the user | Accessibility | Android accessibility inspector; review the tokens |
 | States with color + icon + text. Domain errors with a code and their Spanish message | Understood without relying on color | Visual review |
 | Soft delete with a 5 s "Deshacer" (Undo) notice | Undo on delete | Use case test |
 
@@ -259,13 +261,13 @@ Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 
 
 | Decision | Effect on the driver | How to measure |
 |---|---|---|
-| Home = 3 indexed queries (snapshot, today's spending, balance with `SUM`) in parallel; no external fonts; the splash hides once data is ready | Startup < 2 s | Release build: `adb shell am start -W -n <pkg>/.MainActivity` (TotalTime) and a custom "start→data ready" mark in logcat |
+| Home = 3 indexed queries (snapshot, today's spending, balance with `SUM`) in parallel; Poppins bundled (nothing is downloaded); the splash hides once data is ready | Startup < 2 s | Release build: `adb shell am start -W -n <pkg>/.MainActivity` (TotalTime) and a custom "start→data ready" mark in logcat |
 | Tabs load lazily and the other screens are imported when opened | Less JS at startup | Same |
 | `@shopify/flash-list` with *keyset* pagination `(local_date, id) < (?, ?)` of 50 rows (no OFFSET) | Smooth with 10,000 movements | Android performance monitor / RN Perf Monitor: no drops below 55 fps while scrolling |
 | Totals and groupings with `SUM`/`GROUP BY` in SQL, never in JS | Same | `EXPLAIN QUERY PLAN`: must use the index (no `SCAN movements`); a test that times queries over 10,000 rows |
 | Async expo-sqlite API, transactions for batch writes | Does not block the UI | Same |
 | React Compiler on + zustand with selectors + static Context DI | No unnecessary renders | React DevTools Profiler: registering an expense re-renders only Home and the list |
-| `seed` script (development only, from Profile → Developer) that inserts 10,000 movements in one transaction | Makes the scenario reproducible | Measure the values above with that data |
+| `seed` script (Ajustes → Preguntas frecuentes, long-press the version) that inserts 10,000 movements in one transaction | Makes the scenario reproducible | Measure the values above with that data |
 
 ---
 
@@ -369,14 +371,14 @@ Domain tests (jest):
 ### Reminders
 - When reminders are scheduled, the occurrences for the next 45 days are created first, so they exist as soon as setup ends.
 - They are rescheduled when the profile is finished or changed, when the app opens and 1 s after any data change (paying or settling an occurrence, creating or deleting a fixed payment, deleting or restoring an expense…). The root route does this by listening to `dataVersion`, so screens do not have to remember.
-- Notification permission (Android 13+) is requested when setup closes only if there is fixed income or fixed payments, and also when a fixed payment is created. The Android channel is also created on Android < 13.
+- Notification permission (Android 13+) is requested when setup closes only if there is fixed income or fixed payments, when a fixed payment is created, and when saving Recordatorios with any reminder on. The Android channel is also created on Android < 13.
 
 ## 10. Phase 2: implementation status
 
 - **New tables (migration 002):** `goals`, `day_confirmations`, `month_closures`, and the `ix_sav_goal` index.
 - **Screens:**
   - Home: streak card with the month's days (color + icon + text), protectors left, "Hoy no gasté" with undo, monthly streak and a "?" with the rules.
-  - Goals: a new tab. Profile moves to the icon in the corner of Home.
+  - Goals: a new tab. (Since section 12, streaks have their own screen and Profile is a tab.)
 - **Tests:**
   - `features/streaks/domain/__tests__`: daily streak, protector cap and monthly reset, month change, month without income, recompute after editing a past day.
   - `features/goals/domain/__tests__`: validation, progress and estimated date.
@@ -410,7 +412,7 @@ Domain tests (jest):
 - Both are written to the cache with a clear name (`dailywise-2026-12.pdf`) and the share sheet opens. Closing the sheet is not an error.
 - Movements are read in pages of 500 with the same keyset as the list.
 
-### JSON backup and import (Profile → Respaldo)
+### JSON backup and import (Ajustes → Respaldo y restauración)
 - **Contents:** profile, categories (archived too), fixed payments (inactive too), occurrences, movements, goals (deleted ones too, because their contributions reference them), savings, budgets fixed per day, "Hoy no gasté" confirmations, closed months and help already seen.
 - **Never included:** password, salt, session, or a half-finished setup. Deleted movements pending undo are not included either; a fixed payment paid with one of them is backed up as pending.
 - **Validation before touching anything** (`backup/domain/backup-format.ts`, strict zod):
@@ -419,7 +421,7 @@ Domain tests (jest):
   - integer amounts in cents within the cap, real dates, text with the same limits as the app, enums and unknown fields;
   - the complete profile (consistent income type, paydays matching the frequency, savings ≤ 100 %);
   - references between tables: category, occurrence, fixed payment, goal, and the movement that paid an occurrence. No repeated ids, dates or category names.
-- **Import replaces** all of the user's data in a single transaction. It is confirmed first in plain words, and the app offers to save a backup of the current data first.
+- **Import replaces** all of the user's data in a single transaction. It is confirmed first in plain words, on the same screen that saves a backup.
 - The file's ids are internal: importing creates new ids (ids are global across users on the same phone).
 - If any validation fails: the message "Ese archivo no es un respaldo válido…" (That file is not a valid backup…) with the detail, and nothing changes.
 - **When saving** the same schema validates too: a backup that could not be restored is not handed over (a different message, because nothing was imported).
@@ -430,3 +432,32 @@ Domain tests (jest):
 - `backup/presentation/__tests__/reports.test.ts`: CSV (BOM, format, quotes, formulas) and HTML escaping for the PDF.
 - `main/__tests__/backup-flow.test.ts`: a round trip to another user (same data, budget, streaks and goals), the 4 profile types (biweekly, weekly, switched to variable, variable with an average), importing twice does not duplicate, and 14 damaged files rejected without changing anything.
 - `main/__tests__/budget-flow.test.ts`: "¿Me alcanza?" does not write to the database, and the range totals query uses indexes.
+
+## 12. Redesign: settings, language and account
+
+The visual direction is in [DESIGN.md](DESIGN.md).
+
+### Phone preferences (`shared/presentation/prefs.ts`)
+- Theme, language, text size, reduced motion, which reminders to send and the date of the last backup. They live in `expo-sqlite/kv-store`, belong to the phone and not to the account, and are not part of the backup.
+- They are read synchronously, so the first screen already has the right theme and language.
+- `t()` is not reactive. When the language changes, the root remounts the screens and reschedules the reminders.
+- What the user typed is never translated. Default categories are stored in Spanish and translated when shown (`categoryLabel`).
+
+### Account
+- **Change password:** checks the current one, then stores a new Argon2id hash.
+- **Delete my data** (Ajustes → Borrar mis datos): the user types BORRAR (DELETE in English). Every table of that user and the account are deleted in one transaction, then the session and the scheduled reminders are cleared.
+
+### Encrypted backup
+- Optional password of at least 8 characters. The whole JSON is encrypted with AES-256-GCM; the key comes from Argon2id (19 MiB, 2 passes) with a random salt per file.
+- A wrong password and an altered file give the same message, and nothing is restored.
+- The password is not stored anywhere: without it the file cannot be opened.
+
+### Setup and profile
+- A new account starts at `bienvenida`: set up from scratch or restore a backup.
+- The financial profile is edited on one screen (`mi-perfil`) and the savings target on another (`meta-ahorro`). Both save through `onboarding.changeProfile`.
+
+### Tests
+- `main/__tests__/account-flow.test.ts`: changing the password and deleting an account.
+- `backup/data/__tests__/aes-backup-cipher.test.ts`: the encrypted backup.
+- `shared/i18n/__tests__/i18n.test.ts`: every text has an English version.
+- `theme/__tests__/contrast.test.ts`: AA contrast in both themes.

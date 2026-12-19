@@ -1,41 +1,57 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import type { FixedOccurrence } from '@/app/features/fixed-payments/domain/fixed-payment';
-import type { PaymentMethod } from '@/app/features/movements/domain/movement';
+import { View } from 'react-native';
 import { BudgetBreakdown } from '@/app/features/budget/presentation/budget-breakdown';
-import { EmptyState, Sheet } from '@/app/shared/presentation/components/feedback';
-import { FirstTimeHint } from '@/app/main/session/shell-ui';
-import { AppText, Button, IconButton, Row, Screen } from '@/app/shared/presentation/components/primitives';
-import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { formatMoney, fullDate } from '@/app/shared/presentation/format/format';
-import { reportHomeReady } from '@/app/shared/presentation/perf';
+import type { FixedOccurrence } from '@/app/features/fixed-payments/domain/fixed-payment';
+import { MovementRow } from '@/app/features/movements/presentation/MovementRow';
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer } from '@/app/main/session/container-context';
-import { StreakCard, StreakRules } from '@/app/features/streaks/presentation/StreakCard';
-import { MoneyCard, PaySheet, SalaryDueCard, TodayCard, UpcomingPayments } from './home-cards';
+import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
+import { monthOf } from '@/app/shared/domain/calendar';
+import { t } from '@/app/shared/i18n';
+import { EmptyState, LoadError, Sheet, Skeleton } from '@/app/shared/presentation/components/feedback';
+import { AppText, Button, Card, Screen, SectionTitle, TextLink } from '@/app/shared/presentation/components/primitives';
+import { describeError } from '@/app/shared/presentation/format/error-messages';
+import { formatMoney, monthLabel } from '@/app/shared/presentation/format/format';
+import { reportHomeReady } from '@/app/shared/presentation/perf';
+import { space } from '@/app/shared/presentation/theme/tokens';
+import { MoneyCard, PaySheet, SalaryDueCard, StreakTiles, TodayCard, UpcomingPayments } from './home-cards';
+import { useNoSpend } from './use-no-spend';
+
+/** Cuántos gastos de hoy se ven aquí; el resto, en Movimientos. */
+const TODAY_ROWS = 4;
 
 export const HomeScreen = () => {
   const userId = useUserId();
   const profile = useProfile();
-  const { budget, fixedPayments, movements, savings, streaks } = useContainer();
+  const { budget, categoryCatalog, fixedPayments, movements, savings } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
   const showToast = useAppStore((s) => s.showToast);
+  const streak = useAppStore((s) => s.streak);
+  const streakFailed = useAppStore((s) => s.streakFailed);
+  const confirmNoSpend = useNoSpend();
   const [explaining, setExplaining] = useState(false);
-  const [streakHelp, setStreakHelp] = useState(false);
   const [paying, setPaying] = useState<FixedOccurrence | null>(null);
 
-  const { data, error } = useAsync(async () => {
-    const [home, occurrences, payments, hasMovements] = await Promise.all([
+  const { data, error, reload } = useAsync(async () => {
+    const today = budget.today();
+    const [home, occurrences, payments, hasMovements, page, categories] = await Promise.all([
       budget.home(userId, profile),
       fixedPayments.upcomingOccurrences(userId),
       fixedPayments.listFixedPayments(userId),
       movements.hasAny(userId),
+      movements.page(userId, { month: monthOf(today), type: 'GASTO', limit: TODAY_ROWS }),
+      categoryCatalog.listCategories(userId, true),
     ]);
-    const pending = occurrences.filter((o) => !o.paidDate && o.dueDate <= home.budget.windowEnd);
-    return { home, pending, payments, hasMovements };
+    return {
+      home,
+      pending: occurrences.filter((o) => !o.paidDate && o.dueDate <= home.budget.windowEnd),
+      payments,
+      hasMovements,
+      todayExpenses: page.items.filter((m) => m.date === today),
+      categories: new Map(categories.map((x) => [x.id, x])),
+    };
   }, [userId, profile]);
-  // Aparte: cerrar meses pendientes de las rachas no debe retrasar el presupuesto de hoy.
-  const { data: streak, error: streakError, reload: reloadStreak } = useAsync(() => streaks.summary(userId, profile), [userId, profile]);
 
   useEffect(() => {
     if (data) reportHomeReady();
@@ -45,25 +61,27 @@ export const HomeScreen = () => {
     try {
       await action();
       invalidate();
-      showToast({
-        message,
-        ...(undo && {
-          actionLabel: 'Deshacer',
-          onAction: () => void undo().then(invalidate),
-        }),
-      });
+      showToast({ message, ...(undo && { actionLabel: t('Deshacer'), onAction: () => void undo().then(invalidate) }) });
     } catch (e) {
       showToast({ message: describeError(e) });
     }
   };
 
-  if (error)
+  const header = <TabHeader title="DailyWise" />;
+  if (!data)
     return (
-      <Screen>
-        <AppText>{describeError(error)}</AppText>
+      <Screen header={header} fab>
+        {error ? (
+          <LoadError text={t('No pudimos cargar tu día.')} onRetry={reload} />
+        ) : (
+          <>
+            <Skeleton height={300} />
+            <Skeleton height={130} />
+            <Skeleton height={66} />
+          </>
+        )}
       </Screen>
     );
-  if (!data) return <Screen>{null}</Screen>;
   const { home } = data;
 
   const registerSalary = () => {
@@ -77,7 +95,7 @@ export const HomeScreen = () => {
             amountCents: home.salaryDue!.amountCents,
             date: home.today,
             categoryId: null,
-            description: 'Sueldo',
+            description: t('Sueldo'),
             paymentMethod: 'DEBITO',
             necessity: null,
             notes: '',
@@ -85,90 +103,88 @@ export const HomeScreen = () => {
           })
         ).id;
       },
-      'Sueldo registrado. Cuenta desde mañana.',
+      t('Sueldo registrado. Cuenta desde mañana.'),
       async () => movements.remove(userId, createdId),
     );
   };
 
-  const pay = (amountCents: number, method: PaymentMethod) => {
-    const occurrence = paying;
-    const payment = data.payments.find((p) => p.id === occurrence?.fixedPaymentId);
-    setPaying(null);
-    if (!occurrence || !payment) return;
-    void run(() => movements.payOccurrence(userId, occurrence, payment, amountCents, method), `${occurrence.name} pagado.`);
-  };
-
   return (
-    <Screen>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <AppText variant="title" style={{ flex: 1 }}>
-          Hoy, {fullDate(home.today)}
-        </AppText>
-        <IconButton icon="account-circle-outline" label="Perfil y ajustes" onPress={() => router.push('/perfil')} />
-      </Row>
-      <FirstTimeHint hintKey="inicio" text="Esto puedes gastar hoy. Registra cada gasto con +." />
+    <Screen header={header} fab>
+      <FirstTimeHint hintKey="inicio" text={t('Esto puedes gastar hoy. Registra cada gasto con +.')} />
       {home.salaryDue && <SalaryDueCard due={home.salaryDue} onRegister={registerSalary} />}
       <TodayCard data={home} onExplain={() => setExplaining(true)} />
-      <Button label="¿Me alcanza?" icon="scale-balance" kind="secondary" onPress={() => router.push('/me-alcanza')} />
-      {streakError ? (
-        <Row>
-          <AppText style={{ flex: 1 }}>No pudimos calcular tu racha.</AppText>
-          <Button label="Reintentar" kind="ghost" onPress={reloadStreak} />
-        </Row>
-      ) : !streak ? (
-        <AppText muted>Calculando tu racha…</AppText>
+
+      <View style={{ gap: space.md }}>
+        <SectionTitle title={t('Racha activa')} right={<TextLink label={monthLabel(monthOf(home.today)).split(' ')[0]} onPress={() => router.push('/rachas')} />} />
+        {streak ? (
+          <StreakTiles streak={streak} />
+        ) : streakFailed ? (
+          <LoadError text={t('No pudimos calcular tu racha.')} onRetry={invalidate} />
+        ) : (
+          <Skeleton height={130} />
+        )}
+      </View>
+
+      {data.hasMovements ? (
+        <View style={{ gap: space.md }}>
+          <SectionTitle title={t('Gastos de hoy')} right={<TextLink label={t('Ver todo')} onPress={() => router.navigate('/movimientos')} />} />
+          {data.todayExpenses.length === 0 ? (
+            <Card>
+              <AppText muted>{streak?.todayConfirmed ? t('Hoy quedó marcado sin gastos.') : t('Aún no registras gastos hoy.')}</AppText>
+              {streak?.canConfirmToday && <Button label={t('Hoy no gasté')} icon="check-circle-outline" kind="secondary" onPress={() => void confirmNoSpend()} />}
+            </Card>
+          ) : (
+            <View style={{ gap: space.sm }}>
+              {data.todayExpenses.map((m) => (
+                <MovementRow key={m.id} movement={m} category={data.categories.get(m.categoryId ?? -1)} onPress={(id) => router.push(`/registrar?id=${id}`)} />
+              ))}
+            </View>
+          )}
+        </View>
       ) : (
-        <StreakCard
-          summary={streak}
-          onExplain={() => setStreakHelp(true)}
-          onConfirmNoSpend={() =>
+        <EmptyState
+          icon="gesture-tap-button"
+          title={t('Registra tu primer gasto')}
+          body={t('Toca + y escribe el monto.')}
+          action={{ label: t('Registrar ahora'), onPress: () => router.push('/registrar') }}
+        />
+      )}
+
+      {data.pending.length > 0 && (
+        <View style={{ gap: space.md }}>
+          <SectionTitle title={t('Por pagar')} right={<TextLink label={t('Ver todo')} onPress={() => router.push('/pagos-fijos')} />} />
+          <UpcomingPayments items={data.pending} today={home.today} onPay={setPaying} />
+        </View>
+      )}
+
+      <View style={{ gap: space.md }}>
+        <SectionTitle title={t('Tu dinero')} />
+        <MoneyCard
+          data={home}
+          onSetAside={(cents) =>
             void run(
-              () => streaks.confirmNoSpendToday(userId),
-              'Hoy marcado sin gastos.',
-              () => streaks.undoConfirmToday(userId),
+              () => savings.setAside(userId, profile, cents),
+              t('Apartaste {amount}.', { amount: formatMoney(cents) }),
+              () => savings.withdraw(userId, cents),
             )
           }
         />
-      )}
-      <UpcomingPayments items={data.pending} today={home.today} onPay={setPaying} />
-      <MoneyCard
-        data={home}
-        onSetAside={(cents) =>
-          void run(
-            () => savings.setAside(userId, profile, cents),
-            `Apartaste ${formatMoney(cents)}.`,
-            () => savings.withdraw(userId, cents),
-          )
-        }
-      />
-      {!data.hasMovements && (
-        <EmptyState
-          icon="gesture-tap-button"
-          title="Registra tu primer gasto"
-          body="Toca + y escribe el monto."
-          action={{
-            label: 'Registrar ahora',
-            onPress: () => router.push('/registrar'),
-          }}
-        />
-      )}
-      <Sheet visible={explaining} onClose={() => setExplaining(false)} title="Cómo se calcula">
+      </View>
+
+      <Sheet visible={explaining} onClose={() => setExplaining(false)} title={t('Cómo se calcula')}>
         <BudgetBreakdown budget={home.budget} />
       </Sheet>
-      <Sheet visible={streakHelp} onClose={() => setStreakHelp(false)} title="Cómo funcionan las rachas">
-        <StreakRules />
-      </Sheet>
       <PaySheet
-        key={paying?.id ?? 0}
         occurrence={paying}
         payment={data.payments.find((p) => p.id === paying?.fixedPaymentId)}
         onClose={() => setPaying(null)}
-        onPay={pay}
-        onSettle={() => {
-          const o = paying;
+        onPay={async (o, p, cents, method) => {
+          await movements.payOccurrence(userId, o, p, cents, method);
+          invalidate();
+        }}
+        onSettle={(o) => {
           setPaying(null);
-          if (!o) return;
-          void run(() => fixedPayments.markOccurrenceSettled(userId, o.id), `${o.name} marcado como pagado.`);
+          void run(() => fixedPayments.markOccurrenceSettled(userId, o.id), t('{name}: marcado como pagado.', { name: o.name }));
         }}
       />
     </Screen>

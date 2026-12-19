@@ -13,7 +13,9 @@ import { sqliteSetupRepository } from '@/app/features/onboarding/data/sqlite-set
 import { sqliteGoalRepository } from '@/app/features/goals/data/sqlite-goal-repository';
 import { sqliteStreakRepository } from '@/app/features/streaks/data/sqlite-streak-repository';
 import { sqliteBackupRepository } from '@/app/features/backup/data/sqlite-backup-repository';
+import { aesBackupCipher } from '@/app/features/backup/data/aes-backup-cipher';
 import { expoFileSharer } from '@/app/features/backup/data/expo-file-sharer';
+import { usePrefs } from '@/app/shared/presentation/prefs';
 import { createServices } from './services';
 
 /** Raíz de composición: el único lugar que conoce las implementaciones concretas. */
@@ -25,6 +27,7 @@ export const createContainer = async () => {
     hasher: argon2PasswordHasher,
     session: secureSessionStore,
     notifier: expoNotifier,
+    reminderChoices: () => usePrefs.getState().reminders,
     users: sqliteUserRepository(db),
     profiles: sqliteProfileRepository(db),
     setup: sqliteSetupRepository(db),
@@ -37,6 +40,7 @@ export const createContainer = async () => {
     goals: sqliteGoalRepository(db),
     backups: sqliteBackupRepository(db),
     files: expoFileSharer(),
+    cipher: aesBackupCipher,
   });
   return {
     ...services,

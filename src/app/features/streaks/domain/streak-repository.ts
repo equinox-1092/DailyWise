@@ -17,5 +17,6 @@ export interface StreakRepository {
   confirmNoSpend(userId: number, date: LocalDate, at: number): Promise<void>;
   removeConfirmation(userId: number, date: LocalDate): Promise<void>;
   lastClosure(userId: number): Promise<MonthClosure | null>;
+  closureOf(userId: number, month: MonthKey): Promise<MonthClosure | null>;
   saveClosure(userId: number, closure: MonthClosure, at: number): Promise<void>;
 }

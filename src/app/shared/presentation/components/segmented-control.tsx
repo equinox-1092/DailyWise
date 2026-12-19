@@ -5,17 +5,19 @@ import { easeOut, motion, radius, space, TOUCH, useTheme } from '@/app/shared/pr
 import { AppText } from './primitives';
 
 /**
- * Interruptor de opciones excluyentes. El activo se distingue por el fondo de acento y el peso
- * del texto, no solo por el texto. El indicador se desliza con transform (hilo de UI).
+ * Interruptor de opciones excluyentes. El activo se distingue por la pastilla y el color del texto.
+ * El indicador se desliza con transform (hilo de UI). `solid`: pastilla con el acento, para ajustes.
  */
 export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
+  solid,
 }: {
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
+  solid?: boolean;
 }) {
   const c = useTheme();
   const [segment, setSegment] = useState(0);
@@ -43,7 +45,7 @@ export function SegmentedControl<T extends string>({
       style={[s.track, { backgroundColor: c.surfaceAlt }]}
       onLayout={(e) => setSegment((e.nativeEvent.layout.width - PAD * 2) / options.length)}
     >
-      {segment > 0 && <Animated.View style={[s.pill, { width: segment, backgroundColor: c.primary }, pill]} />}
+      {segment > 0 && <Animated.View style={[s.pill, { width: segment, backgroundColor: solid ? c.primary : c.surface, boxShadow: solid ? 'none' : c.cardShadow }, pill]} />}
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -54,7 +56,7 @@ export function SegmentedControl<T extends string>({
             onPress={() => onChange(o.value)}
             style={s.segment}
           >
-            <AppText variant="label" color={active ? c.onPrimary : c.text} style={active && s.bold}>
+            <AppText variant="label" color={!active ? c.textMuted : solid ? c.onPrimary : c.text}>
               {o.label}
             </AppText>
           </Pressable>
@@ -66,8 +68,7 @@ export function SegmentedControl<T extends string>({
 
 const PAD = 4;
 const s = StyleSheet.create({
-  track: { flexDirection: 'row', padding: PAD, borderRadius: radius.md + PAD },
-  pill: { position: 'absolute', top: PAD, bottom: PAD, left: PAD, borderRadius: radius.md },
-  segment: { flex: 1, minHeight: TOUCH, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.sm },
-  bold: { fontWeight: '700' },
+  track: { flexDirection: 'row', padding: PAD, borderRadius: radius.pill },
+  pill: { position: 'absolute', top: PAD, bottom: PAD, left: PAD, borderRadius: radius.pill },
+  segment: { flex: 1, minHeight: TOUCH - PAD, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.sm },
 });

@@ -12,13 +12,13 @@ import type { FixedPaymentRepository } from '@/app/features/fixed-payments/domai
 import { makeMovements } from '@/app/features/movements/application/movements';
 import type { MovementRepository } from '@/app/features/movements/domain/movement-repository';
 import { makeOnboarding } from '@/app/features/onboarding/application/onboarding';
-import type { Notifier } from '@/app/features/onboarding/application/ports';
+import type { Notifier, ReminderChoices } from '@/app/features/onboarding/application/ports';
 import type { SetupRepository } from '@/app/features/onboarding/domain/setup-repository';
 import { makeGoals } from '@/app/features/goals/application/goals';
 import type { GoalRepository } from '@/app/features/goals/domain/goal-repository';
 import { makeInsights } from '@/app/features/insights/application/insights';
 import { makeBackup } from '@/app/features/backup/application/backup';
-import type { FileSharer } from '@/app/features/backup/application/ports';
+import type { BackupCipher, FileSharer } from '@/app/features/backup/application/ports';
 import type { BackupRepository } from '@/app/features/backup/domain/backup-repository';
 import { MIGRATIONS } from '@/app/shared/data/sqlite/migrations';
 import { makeStreaks } from '@/app/features/streaks/application/streaks';
@@ -31,6 +31,7 @@ export interface AppDeps {
   hasher: PasswordHasher;
   session: SessionStore;
   notifier: Notifier;
+  reminderChoices: () => ReminderChoices;
   users: UserRepository;
   profiles: ProfileRepository;
   setup: SetupRepository;
@@ -43,13 +44,14 @@ export interface AppDeps {
   goals: GoalRepository;
   backups: BackupRepository;
   files: FileSharer;
+  cipher: BackupCipher;
 }
 
 export const createServices = (deps: AppDeps) => {
   const budget = makeBudget(deps);
   const savings = makeSavings(deps);
   return {
-    auth: makeAuth(deps),
+    auth: makeAuth({ ...deps, clearUserData: deps.backups.clear }),
     onboarding: makeOnboarding(deps),
     budget,
     movements: makeMovements(deps),

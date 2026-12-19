@@ -1,3 +1,11 @@
+import type { Sealed } from '../domain/encrypted-backup';
+
+/** Cifrado autenticado con una contraseña del usuario. `decrypt` lanza si la contraseña o el archivo no son correctos. */
+export interface BackupCipher {
+  encrypt(text: string, password: string): Promise<Sealed>;
+  decrypt(sealed: Sealed, password: string): Promise<string>;
+}
+
 /** Archivos y compartir del sistema. Cancelar la hoja de compartir no es un error. */
 export interface FileSharer {
   /** Escribe un archivo temporal y abre la hoja de compartir (WhatsApp, Drive, correo…). */

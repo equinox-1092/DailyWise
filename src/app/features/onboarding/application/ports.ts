@@ -8,6 +8,14 @@ export interface Reminder {
   body: string;
 }
 
+/** Qué avisos quiere el usuario. Preferencia de este teléfono. */
+export interface ReminderChoices {
+  gastos: boolean;
+  pagos: boolean;
+  sueldo: boolean;
+  resumen: boolean;
+}
+
 export interface Notifier {
   ensurePermission(): Promise<boolean>;
   /** Reemplaza todos los recordatorios programados por estos. */

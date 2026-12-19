@@ -11,7 +11,7 @@ const expoConfig = require('eslint-config-expo/flat');
 const FEATURE_DEPS = {
   auth: [],
   categories: [],
-  'fixed-payments': [],
+  'fixed-payments': ['categories'],
   movements: ['categories', 'fixed-payments'],
   budget: ['movements', 'fixed-payments'],
   onboarding: ['budget', 'categories', 'fixed-payments'],

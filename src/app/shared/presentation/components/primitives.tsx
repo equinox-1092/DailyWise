@@ -1,9 +1,31 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import type { ComponentProps, ReactNode } from 'react';
-import { ActivityIndicator, Pressable, type PressableProps, ScrollView, StyleSheet, Text, type TextProps, View, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { type ComponentProps, type ReactNode, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  type PressableProps,
+  ScrollView,
+  type StyleProp,
+  StyleSheet,
+  Text,
+  type TextProps,
+  View,
+  type ViewStyle,
+} from 'react-native';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LayoutAnimationConfig,
+  SlideInLeft,
+  SlideInRight,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { brand, easeOut, motion, radius, space, TOUCH, type, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { t } from '@/app/shared/i18n';
+import { useReduceMotion, useTextScale } from '@/app/shared/presentation/prefs';
+import { easeOut, layout, motion, type Palette, radius, space, TOUCH, type, useTheme } from '@/app/shared/presentation/theme/tokens';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -16,6 +38,13 @@ export const Icon = ({ name, size = 22, color }: { name: IconName | string; size
 
 type Variant = keyof typeof type;
 
+/** Estilo de texto con el tamaño elegido en Apariencia. */
+export const useTextStyle = (variant: Variant) => {
+  const scale = useTextScale();
+  const base = type[variant];
+  return scale === 1 ? base : { ...base, fontSize: base.fontSize * scale, lineHeight: base.lineHeight * scale };
+};
+
 export const AppText = ({
   variant = 'body',
   muted,
@@ -25,57 +54,162 @@ export const AppText = ({
   ...rest
 }: TextProps & { variant?: Variant; muted?: boolean; color?: string; money?: boolean }) => {
   const c = useTheme();
+  const text = useTextStyle(variant);
+  return <Text {...rest} style={[text, { color: color ?? (muted ? c.textMuted : c.text) }, money && styles.tabular, style]} />;
+};
+
+/** Superficie que se achica al tocar. Escala en el hilo de UI: responde al tocar y se puede interrumpir. */
+export const Press = ({
+  children,
+  style,
+  onPressIn,
+  onPressOut,
+  ...rest
+}: Omit<PressableProps, 'style' | 'children'> & { children: ReactNode; style?: StyleProp<ViewStyle> }) => {
+  const scale = useSharedValue(1);
+  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  const to = (v: number, duration: number) => scale.set(withTiming(v, { duration, easing: easeOut }));
   return (
-    <Text
+    <AnimatedPressable
+      accessibilityRole="button"
       {...rest}
-      style={[
-        type[variant],
-        { color: color ?? (muted ? c.textMuted : c.text) },
-        money && styles.tabular,
-        style,
-      ]}
-    />
+      onPressIn={(e) => {
+        to(motion.pressScale, motion.press);
+        onPressIn?.(e);
+      }}
+      onPressOut={(e) => {
+        to(1, motion.release);
+        onPressOut?.(e);
+      }}
+      style={[style, pressStyle]}
+    >
+      {children}
+    </AnimatedPressable>
+  );
+};
+
+/**
+ * Cambio de paso dentro de una misma pantalla. El paso nuevo, opaco, se desliza y cubre al anterior, que
+ * sigue visible debajo: nunca queda la pantalla vacía ni dos textos encimados. Cada paso tiene su propio
+ * desplazamiento y empieza arriba.
+ */
+const Pager = ({ id, forward, children }: { id: string | number; forward: boolean; children: ReactNode }) => {
+  const c = useTheme();
+  const reduce = useReduceMotion();
+  const entering = reduce ? FadeIn.duration(motion.fast) : (forward ? SlideInRight : SlideInLeft).duration(motion.enter).easing(easeOut);
+  return (
+    // El primer paso no se anima: ya lo trae la navegación.
+    <LayoutAnimationConfig skipEntering>
+      <View style={{ flex: 1, overflow: 'hidden' }}>
+        <Animated.View key={id} entering={entering} exiting={FadeOut.duration(motion.enter)} style={{ flex: 1, backgroundColor: c.bg }}>
+          {children}
+        </Animated.View>
+      </View>
+    </LayoutAnimationConfig>
   );
 };
 
 export const Screen = ({
   children,
+  header,
+  footer,
   scroll = true,
-  padded = true,
+  fab,
+  page,
   edges = ['top'],
 }: {
   children: ReactNode;
+  /** Queda fijo arriba mientras el contenido se desplaza. */
+  header?: ReactNode;
+  /** Acción principal fija abajo. */
+  footer?: ReactNode;
   scroll?: boolean;
-  padded?: boolean;
+  /** Deja sitio para el botón "+" flotante. */
+  fab?: boolean;
+  /** Pantalla por pasos: al cambiar `id` solo cambia el contenido; la cabecera y el pie se quedan. */
+  page?: { id: string | number; forward: boolean };
   edges?: ('top' | 'bottom')[];
 }) => {
   const c = useTheme();
-  const inner: ViewStyle = padded ? { padding: space.lg, gap: space.lg } : {};
+  const body = scroll ? (
+    <ScrollView
+      style={{ flex: 1 }}
+      contentContainerStyle={[styles.page, { flexGrow: 1, paddingBottom: fab ? layout.fab + space.xxl + space.md : space.xxl }]}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      {children}
+    </ScrollView>
+  ) : (
+    <View style={[styles.page, { flex: 1 }]}>{children}</View>
+  );
   return (
     <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: c.bg }}>
-      {scroll ? (
-        <ScrollView contentContainerStyle={[inner, { paddingBottom: space.xxl * 3 }]} keyboardShouldPersistTaps="handled">
-          {children}
-        </ScrollView>
-      ) : (
-        <View style={[{ flex: 1 }, inner]}>{children}</View>
-      )}
+      {header}
+      {page ? <Pager {...page}>{body}</Pager> : body}
+      {footer && <View style={styles.footer}>{footer}</View>}
     </SafeAreaView>
   );
 };
 
-export const Card = ({ children, style }: { children: ReactNode; style?: ViewStyle }) => {
+export type Tone = 'surface' | 'primary' | 'accent' | 'good' | 'warn' | 'bad' | 'neutral';
+
+/** Fondo suave, texto legible encima y color del icono, por tono. */
+export const toneOf = (c: Palette, tone: Tone) =>
+  ({
+    surface: { bg: c.surface, fg: c.text, icon: c.primary },
+    primary: { bg: c.primarySoft, fg: c.onPrimarySoft, icon: c.onPrimarySoft },
+    accent: { bg: c.accentSoft, fg: c.onAccentSoft, icon: c.onAccentSoft },
+    good: { bg: c.goodSoft, fg: c.onGoodSoft, icon: c.onGoodSoft },
+    warn: { bg: c.warnSoft, fg: c.onWarnSoft, icon: c.onWarnSoft },
+    bad: { bg: c.badSoft, fg: c.onBadSoft, icon: c.onBadSoft },
+    neutral: { bg: c.surfaceAlt, fg: c.text, icon: c.textMuted },
+  })[tone];
+
+/** Estilo de tarjeta según el tono: solo la blanca se eleva (sombra en claro, borde en oscuro). */
+export const useCardStyle = (tone: Tone = 'surface'): ViewStyle => {
   const c = useTheme();
-  return <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }, style]}>{children}</View>;
+  return {
+    backgroundColor: toneOf(c, tone).bg,
+    borderColor: tone === 'surface' ? c.cardBorder : 'transparent',
+    ...(tone === 'surface' && { boxShadow: c.cardShadow }),
+  };
 };
 
-type ButtonKind = 'primary' | 'brand' | 'secondary' | 'ghost' | 'danger';
+export const Card = ({ children, tone = 'surface', style }: { children: ReactNode; tone?: Tone; style?: StyleProp<ViewStyle> }) => (
+  <View style={[styles.card, useCardStyle(tone), style]}>{children}</View>
+);
+
+/** Tarjeta que se toca. */
+export const PressCard = ({
+  children,
+  tone = 'surface',
+  style,
+  ...rest
+}: Omit<ComponentProps<typeof Press>, 'style'> & { tone?: Tone; style?: StyleProp<ViewStyle> }) => (
+  <Press {...rest} style={[styles.card, useCardStyle(tone), style]}>
+    {children}
+  </Press>
+);
+
+export type ButtonKind = 'primary' | 'secondary' | 'neutral' | 'ghost' | 'danger' | 'dangerSoft';
+
+export const buttonColors = (c: Palette, kind: ButtonKind) =>
+  ({
+    primary: { bg: c.primary, fg: c.onPrimary },
+    secondary: { bg: c.primarySoft, fg: c.onPrimarySoft },
+    neutral: { bg: c.surfaceAlt, fg: c.text },
+    ghost: { bg: 'transparent', fg: c.primary },
+    danger: { bg: c.bad, fg: c.onBad },
+    dangerSoft: { bg: c.badSoft, fg: c.onBadSoft },
+  })[kind];
 
 export const Button = ({
   label,
   onPress,
   kind = 'primary',
   icon,
+  trailing,
   disabled,
   loading,
   style,
@@ -84,43 +218,52 @@ export const Button = ({
   onPress: () => void;
   kind?: ButtonKind;
   icon?: IconName;
+  /** Icono a la derecha (avanzar, terminar). */
+  trailing?: IconName;
   disabled?: boolean;
   loading?: boolean;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 }) => {
   const c = useTheme();
-  // Secundario: relleno del acento; ghost: contorno del acento. Ambos se leen como botón sobre una tarjeta blanca.
-  const bg = { primary: c.primary, brand: brand.teal, secondary: c.primarySoft, ghost: 'transparent', danger: c.badSoft }[kind];
-  const fg = { primary: c.onPrimary, brand: brand.paper, secondary: c.primary, ghost: c.primary, danger: c.bad }[kind];
-  const edge = { primary: c.primary, brand: 'transparent', secondary: `${c.primary}59`, ghost: c.primary, danger: c.bad }[kind];
+  // Deshabilitado: gris legible, no el color de marca a media opacidad.
+  const { bg, fg } = disabled ? { bg: kind === 'ghost' ? 'transparent' : c.surfaceAlt, fg: c.textMuted } : buttonColors(c, kind);
   const off = disabled || loading;
-  // Escala en el hilo de UI: responde al tocar (no al soltar) y se puede interrumpir.
-  const scale = useSharedValue(1);
-  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
-  const to = (v: number, duration: number) => scale.set(withTiming(v, { duration, easing: easeOut }));
   return (
-    <AnimatedPressable
-      accessibilityRole="button"
+    <Press
       accessibilityLabel={label}
       accessibilityState={{ disabled: off, busy: loading }}
       onPress={onPress}
-      onPressIn={() => to(motion.pressScale, motion.press)}
-      onPressOut={() => to(1, motion.release)}
       disabled={off}
-      style={[
-        styles.button,
-        { backgroundColor: bg, borderColor: edge, opacity: disabled ? 0.5 : 1 },
-        // 'brand': el degradado de marca, solo en la acción principal de acceso.
-        kind === 'brand' && { backgroundImage: brand.gradient },
-        pressStyle,
-        style,
-      ]}
+      style={[styles.button, { backgroundColor: bg }, style]}
     >
       {loading ? <ActivityIndicator color={fg} /> : icon && <Icon name={icon} size={20} color={fg} />}
-      <AppText variant="heading" color={fg}>
-        {loading ? 'Un momento…' : label}
+      <AppText variant="label" color={fg} style={styles.buttonLabel}>
+        {loading ? t('Un momento…') : label}
       </AppText>
-    </AnimatedPressable>
+      {trailing && !loading && <Icon name={trailing} size={18} color={fg} />}
+    </Press>
+  );
+};
+
+/** Botón compacto dentro de una fila (Aportar, Pagar). Se ve de 40 dp y responde en 48. */
+export const SmallButton = ({
+  label,
+  onPress,
+  kind = 'secondary',
+  accessibilityLabel,
+}: {
+  label: string;
+  onPress: () => void;
+  kind?: ButtonKind;
+  accessibilityLabel?: string;
+}) => {
+  const { bg, fg } = buttonColors(useTheme(), kind);
+  return (
+    <Press accessibilityLabel={accessibilityLabel ?? label} onPress={onPress} hitSlop={4} style={[styles.small, { backgroundColor: bg }]}>
+      <AppText variant="label" color={fg}>
+        {label}
+      </AppText>
+    </Press>
   );
 };
 
@@ -129,55 +272,204 @@ export const IconButton = ({
   label,
   onPress,
   color,
+  filled,
+  disabled,
 }: {
   icon: IconName;
   label: string;
   onPress: () => void;
   color?: string;
-}) => (
-  <Pressable
-    accessibilityRole="button"
-    accessibilityLabel={label}
-    onPress={onPress}
-    hitSlop={4}
-    style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-  >
-    <Icon name={icon} color={color} />
-  </Pressable>
-);
+  /** Con fondo gris redondo, para cambiar de mes o cerrar. */
+  filled?: boolean;
+  disabled?: boolean;
+}) => {
+  const c = useTheme();
+  return (
+    <Press accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={styles.iconButton}>
+      <View style={[styles.iconDisc, filled && { backgroundColor: c.surfaceAlt }, disabled && { opacity: 0.35 }]}>
+        <Icon name={icon} color={color} />
+      </View>
+    </Press>
+  );
+};
 
 export const Chip = ({
   label,
   selected,
   onPress,
   icon,
+  tone,
   ...rest
-}: { label: string; selected: boolean; onPress: () => void; icon?: string } & Omit<PressableProps, 'style'>) => {
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  icon?: string;
+  /** Siempre teñido con su tono (necesidad). */
+  tone?: Tone;
+} & Omit<PressableProps, 'style' | 'children'>) => {
   const c = useTheme();
+  const look = tone ? toneOf(c, tone) : null;
+  const fg = look ? look.fg : selected ? c.onPrimary : c.text;
+  const iconColor = look ? look.icon : selected ? c.onPrimary : c.textMuted;
   return (
-    <Pressable
-      {...rest}
+    <Press
       accessibilityRole="radio"
-      accessibilityState={{ selected }}
+      accessibilityLabel={label}
+      {...rest}
+      accessibilityState={{ checked: selected }}
       onPress={onPress}
-      style={({ pressed }) => [
+      hitSlop={{ top: 4, bottom: 4 }}
+      style={[
         styles.chip,
         {
-          backgroundColor: selected ? c.primarySoft : c.surface,
-          borderColor: selected ? c.primary : c.borderStrong,
+          backgroundColor: look ? look.bg : selected ? c.primary : c.surfaceAlt,
+          borderColor: look && selected ? look.icon : 'transparent',
         },
-        pressed && styles.pressed,
       ]}
     >
-      {icon && <Icon name={icon} size={18} color={selected ? c.primary : c.textMuted} />}
-      <AppText variant="label" color={selected ? c.primary : c.text}>
-        {label}
-      </AppText>
+      {icon && <Icon name={icon} size={18} color={iconColor} />}
+      {label !== '' && (
+        <AppText variant="caption" color={fg}>
+          {label}
+        </AppText>
+      )}
+    </Press>
+  );
+};
+
+/** Icono dentro de un cuadro o círculo teñido: marca de cada fila. */
+export const IconTile = ({
+  icon,
+  tone = 'primary',
+  size = 40,
+  round,
+  solid,
+}: {
+  icon: string;
+  tone?: Tone;
+  size?: number;
+  round?: boolean;
+  /** Relleno con el acento, para lo elegido o destacado. */
+  solid?: boolean;
+}) => {
+  const c = useTheme();
+  const look = solid ? { bg: c.primary, icon: c.onPrimary } : toneOf(c, tone);
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: round ? radius.pill : radius.md,
+        backgroundColor: look.bg,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Icon name={icon} size={Math.round(size * 0.5)} color={look.icon} />
+    </View>
+  );
+};
+
+/** Fila de lista: icono, título, detalle y algo a la derecha. Con onPress lleva flecha. */
+export const ListRow = ({
+  icon,
+  tone,
+  title,
+  detail,
+  value,
+  right,
+  onPress,
+}: {
+  icon?: string;
+  tone?: Tone;
+  title: string;
+  detail?: string;
+  value?: string;
+  right?: ReactNode;
+  onPress?: () => void;
+}) => {
+  const c = useTheme();
+  const [pressed, setPressed] = useState(false);
+  const body = (
+    <>
+      {icon && (tone ? <IconTile icon={icon} tone={tone} round /> : <Icon name={icon} size={20} color={c.primary} />)}
+      <View style={{ flex: 1 }}>
+        <AppText variant={tone ? 'heading' : 'body'}>{title}</AppText>
+        {detail && (
+          <AppText variant="caption" muted>
+            {detail}
+          </AppText>
+        )}
+      </View>
+      {value && (
+        <AppText variant="caption" muted money style={{ flexShrink: 1, textAlign: 'right' }}>
+          {value}
+        </AppText>
+      )}
+      {right}
+      {onPress && <Icon name="chevron-right" size={20} color={c.textMuted} />}
+    </>
+  );
+  if (!onPress) return <View style={styles.listRow}>{body}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[title, detail, value].filter(Boolean).join(', ')}
+      onPress={onPress}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      style={[styles.listRow, pressed && { backgroundColor: c.surfaceAlt }]}
+    >
+      {body}
     </Pressable>
   );
 };
 
-export const Row = ({ children, gap = space.sm, style }: { children: ReactNode; gap?: number; style?: ViewStyle }) => (
+/** Grupo de filas en una sola tarjeta, con líneas entre ellas. */
+export const ListGroup = ({ title, children }: { title?: string; children: ReactNode }) => {
+  const c = useTheme();
+  const rows = (Array.isArray(children) ? (children as ReactNode[]).flat() : [children]).filter(Boolean);
+  return (
+    <View style={{ gap: space.sm }}>
+      {title && (
+        <AppText variant="caption" muted accessibilityRole="header" style={{ paddingLeft: space.xs }}>
+          {title}
+        </AppText>
+      )}
+      <Card style={styles.group}>
+        {rows.map((row, i) => (
+          <View key={i} style={i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }}>
+            {row}
+          </View>
+        ))}
+      </Card>
+    </View>
+  );
+};
+
+export const SectionTitle = ({ title, right }: { title: string; right?: ReactNode }) => (
+  <Row style={{ justifyContent: 'space-between', marginTop: space.xs }}>
+    <AppText variant="heading" accessibilityRole="header" style={{ flex: 1 }}>
+      {title}
+    </AppText>
+    {right}
+  </Row>
+);
+
+/** Enlace corto a la derecha de un título ("Ver todo"). */
+export const TextLink = ({ label, onPress }: { label: string; onPress: () => void }) => {
+  const c = useTheme();
+  return (
+    <Press accessibilityRole="link" accessibilityLabel={label} onPress={onPress} hitSlop={{ top: 14, bottom: 14, left: 12, right: 8 }}>
+      <AppText variant="label" color={c.primary}>
+        {label}
+      </AppText>
+    </Press>
+  );
+};
+
+export const Row = ({ children, gap = space.sm, style }: { children: ReactNode; gap?: number; style?: StyleProp<ViewStyle> }) => (
   <View style={[{ flexDirection: 'row', alignItems: 'center', gap }, style]}>{children}</View>
 );
 
@@ -187,27 +479,41 @@ export const Wrap = ({ children }: { children: ReactNode }) => (
 
 export const styles = StyleSheet.create({
   tabular: { fontVariant: ['tabular-nums'] },
-  card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: space.lg, gap: space.md },
+  page: { paddingHorizontal: space.page, paddingTop: space.xs, gap: space.lg },
+  footer: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.lg, gap: space.sm },
+  card: { borderRadius: radius.lg, borderWidth: 1, padding: space.lg, gap: space.md },
+  group: { padding: 0, gap: 0, overflow: 'hidden' },
   button: {
-    minHeight: TOUCH + 4,
+    minHeight: TOUCH,
     borderRadius: radius.md,
-    borderWidth: 1.5,
     paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.sm,
   },
-  // Respuesta inmediata al presionar (no al soltar): escala 0.96.
-  pressed: { transform: [{ scale: 0.96 }], opacity: 0.85 },
-  iconButton: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
+  buttonLabel: { flexShrink: 1, textAlign: 'center' },
+  small: { minHeight: 40, borderRadius: radius.md, paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center' },
+  iconButton: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
+  iconDisc: { width: 36, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   chip: {
-    minHeight: TOUCH,
+    minHeight: 40,
+    minWidth: TOUCH,
     paddingHorizontal: space.md,
     borderRadius: radius.pill,
-    borderWidth: 1,
+    borderWidth: 1.5,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: space.xs + 2,
+  },
+  listRow: {
+    minHeight: TOUCH + 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
   },
 });
