@@ -169,10 +169,12 @@ describe('respaldo JSON', () => {
   it('importar desde un archivo: cancelar no hace nada; compartir usa un nombre con la fecha', async () => {
     const { app, ana } = await richUser();
     app.pick(null);
-    await expect(app.backup.importFromFile(ana.id)).resolves.toBeNull();
+    await expect(app.backup.pickBackup()).resolves.toBeNull();
     await app.backup.shareBackup(ana.id);
     expect(app.shared.at(-1)?.name).toBe('dailywise-respaldo-2027-01-03.json');
     app.pick(app.shared.at(-1)!.content);
-    await expect(app.backup.importFromFile(ana.id)).resolves.toMatchObject({ incomeType: 'FIJO' });
+    const picked = await app.backup.pickBackup();
+    expect(picked).toMatchObject({ encrypted: false });
+    await expect(app.backup.restore(ana.id, picked!.text)).resolves.toMatchObject({ incomeType: 'FIJO' });
   });
 });

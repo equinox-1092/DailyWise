@@ -1,15 +1,20 @@
 import { useState } from 'react';
+import { View } from 'react-native';
+import { categoryLabel } from '@/app/features/categories/presentation/category-label';
 import type { FixedPayment } from '@/app/features/fixed-payments/domain/fixed-payment';
-import { CentsInput, Choice, TextField } from '@/app/shared/presentation/components/inputs';
-import { EmptyState, Sheet } from '@/app/shared/presentation/components/feedback';
-import { FirstTimeHint } from '@/app/main/session/shell-ui';
-import { AppText, Button, Card, Chip, Row, Screen } from '@/app/shared/presentation/components/primitives';
-import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { formatDate, formatMoney } from '@/app/shared/presentation/format/format';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer } from '@/app/main/session/container-context';
-import { useTheme } from '@/app/shared/presentation/theme/tokens';
+import { FirstTimeHint } from '@/app/main/session/shell-ui';
+import { type LocalDate, monthOf } from '@/app/shared/domain/calendar';
+import { t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
+import { EmptyState, ErrorText, LoadError, Pill, Sheet, Skeleton } from '@/app/shared/presentation/components/feedback';
+import { CentsInput, Checkbox, Choice, TextField } from '@/app/shared/presentation/components/inputs';
+import { AppText, Button, Card, IconTile, PressCard, Row, Screen } from '@/app/shared/presentation/components/primitives';
+import { SaveButton } from '@/app/shared/presentation/components/save-button';
+import { describeError } from '@/app/shared/presentation/format/error-messages';
+import { formatDate, formatMoney, plural } from '@/app/shared/presentation/format/format';
+import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
 interface Form {
   id: number | null;
@@ -21,21 +26,33 @@ interface Form {
   paidThisMonth: boolean;
 }
 
-const emptyForm = (categoryId: number | null): Form => ({
-  id: null, name: '', amount: null, dueDay: '', categoryId, remindDaysBefore: '1', paidThisMonth: false,
-});
+type State = { date: LocalDate | null; status: 'PAGADO' | 'PROXIMO' | 'VENCIDO' };
+
+const StateBadge = ({ status }: { status: State['status'] }) =>
+  status === 'PAGADO' ? (
+    <Pill tone="good" icon="check-circle-outline" text={t('Pagado')} />
+  ) : status === 'VENCIDO' ? (
+    <Pill tone="bad" icon="alert-circle-outline" text={t('Vencido')} />
+  ) : (
+    <Pill tone="neutral" icon="clock-outline" text={t('Próximo')} />
+  );
 
 /** Pagos fijos con vencimiento y recordatorio local. */
 export const FixedPaymentsScreen = () => {
   const c = useTheme();
   const userId = useUserId();
-  const { categoryCatalog, fixedPayments, notifier } = useContainer();
+  const { budget, categoryCatalog, fixedPayments, notifier } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
   const showToast = useAppStore((s) => s.showToast);
   const [form, setForm] = useState<Form | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const today = budget.today();
 
-  const { data } = useAsync(async () => {
+  const {
+    data,
+    error: loadError,
+    reload,
+  } = useAsync(async () => {
     const [payments, occurrences, categories] = await Promise.all([
       fixedPayments.listFixedPayments(userId),
       fixedPayments.upcomingOccurrences(userId),
@@ -44,96 +61,169 @@ export const FixedPaymentsScreen = () => {
     return { payments: payments.filter((p) => p.active), occurrences, categories };
   }, [userId]);
 
-  const nextFor = (p: FixedPayment) => data?.occurrences.find((o) => o.fixedPaymentId === p.id && !o.paidDate);
+  /** Un vencido sin pagar manda; después, el de este mes si ya se pagó; si no, el próximo. */
+  const stateOf = (p: FixedPayment): State => {
+    const own = data?.occurrences.filter((o) => o.fixedPaymentId === p.id) ?? [];
+    const overdue = own.find((o) => !o.paidDate && o.dueDate < today);
+    if (overdue) return { date: overdue.dueDate, status: 'VENCIDO' };
+    const month = own.find((o) => monthOf(o.dueDate) === monthOf(today));
+    if (month?.paidDate) return { date: month.dueDate, status: 'PAGADO' };
+    return { date: own.find((o) => !o.paidDate)?.dueDate ?? null, status: 'PROXIMO' };
+  };
 
   const open = (p?: FixedPayment) => {
     setError(null);
     const fallback = data?.categories.find((x) => x.name === 'Servicios')?.id ?? data?.categories[0]?.id ?? null;
-    setForm(
-      p
-        ? { id: p.id, name: p.name, amount: p.amountCents, dueDay: String(p.dueDay), categoryId: p.categoryId, remindDaysBefore: String(p.remindDaysBefore), paidThisMonth: false }
-        : emptyForm(fallback),
-    );
+    setForm({
+      id: p?.id ?? null,
+      name: p?.name ?? '',
+      amount: p?.amountCents ?? null,
+      dueDay: p ? String(p.dueDay) : '',
+      categoryId: p?.categoryId ?? fallback,
+      remindDaysBefore: String(p?.remindDaysBefore ?? 1),
+      paidThisMonth: false,
+    });
   };
 
-  const save = async () => {
-    if (!form || form.categoryId === null) return;
+  const remove = async (id: number, name: string) => {
+    setForm(null);
     try {
-      await fixedPayments.saveFixedPayment(
-        userId,
-        form.id,
-        {
-          name: form.name,
-          amountCents: form.amount ?? -1,
-          categoryId: form.categoryId,
-          dueDay: Number(form.dueDay),
-          remindDaysBefore: Number(form.remindDaysBefore),
-        },
-        form.paidThisMonth,
-      );
-      setForm(null);
-      // El permiso se pide al crear el primer pago fijo, no al abrir la app. invalidate() reprograma los avisos.
-      await notifier.ensurePermission().catch(() => false);
+      await fixedPayments.deactivateFixedPayment(userId, id);
       invalidate();
+      showToast({ message: t('{name} eliminado.', { name }) });
     } catch (e) {
-      setError(describeError(e));
+      showToast({ message: describeError(e) });
     }
   };
 
-  const remove = async (p: FixedPayment) => {
-    await fixedPayments.deactivateFixedPayment(userId, p.id);
-    invalidate();
-    showToast({ message: `${p.name} eliminado.` });
-  };
+  const total = data?.payments.reduce((sum, p) => sum + p.amountCents, 0) ?? 0;
 
   return (
-    <Screen>
-      <BackHeader title="Pagos fijos" />
-      <FirstTimeHint hintKey="pagos-fijos" text="Guardamos su dinero hasta el vencimiento. Págalos desde Inicio." />
-      {data && data.payments.length === 0 && (
-        <EmptyState icon="calendar-sync-outline" title="Sin pagos fijos" body="Alquiler, luz, internet, cuotas." />
+    <Screen header={<BackHeader title={t('Pagos fijos')} />} edges={['top', 'bottom']}>
+      {loadError ? (
+        <LoadError text={t('No pudimos cargar tus pagos fijos.')} onRetry={reload} />
+      ) : !data ? (
+        <>
+          <Skeleton height={110} />
+          <Skeleton height={80} />
+          <Skeleton height={80} />
+        </>
+      ) : (
+        <>
+          <FirstTimeHint hintKey="pagos-fijos" text={t('Guardamos su dinero hasta el vencimiento. Págalos desde Inicio.')} />
+          {data.payments.length === 0 ? (
+            <EmptyState
+              icon="calendar-sync-outline"
+              title={t('Sin pagos fijos')}
+              body={t('Alquiler, luz, internet, cuotas.')}
+              action={{ label: t('Agregar pago fijo'), onPress: () => open() }}
+            />
+          ) : (
+            <>
+              <Card tone="primary">
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <View style={{ flex: 1 }}>
+                    <AppText color={c.onPrimarySoft}>{t('Total al mes')}</AppText>
+                    <AppText variant="headline" money color={c.onPrimarySoft}>
+                      {formatMoney(total)}
+                    </AppText>
+                  </View>
+                  <AppText variant="caption" color={c.onPrimarySoft}>
+                    {plural(data.payments.length, t('pago'), t('pagos'))}
+                  </AppText>
+                </Row>
+              </Card>
+              <Button label={t('Agregar pago fijo')} icon="plus" onPress={() => open()} />
+              {data.payments.map((p) => {
+                const state = stateOf(p);
+                const category = data.categories.find((x) => x.id === p.categoryId);
+                const when = state.date ? formatDate(state.date) : t('Día {n}', { n: p.dueDay });
+                return (
+                  <PressCard key={p.id} onPress={() => open(p)}>
+                    <Row gap={space.md}>
+                      <IconTile icon={category?.icon ?? 'calendar-sync-outline'} tone={state.status === 'VENCIDO' ? 'bad' : 'primary'} round />
+                      <View style={{ flex: 1 }}>
+                        <AppText variant="heading" numberOfLines={2}>
+                          {p.name}
+                        </AppText>
+                        <AppText variant="caption" muted>
+                          {state.status === 'VENCIDO' ? t('Venció el {date}', { date: when }) : t('Vence el {date}', { date: when })}
+                        </AppText>
+                      </View>
+                      <View style={{ alignItems: 'flex-end', gap: space.xs }}>
+                        <AppText variant="heading" money>
+                          {formatMoney(p.amountCents)}
+                        </AppText>
+                        <StateBadge status={state.status} />
+                      </View>
+                    </Row>
+                  </PressCard>
+                );
+              })}
+            </>
+          )}
+        </>
       )}
-      {data?.payments.map((p) => {
-        const next = nextFor(p);
-        return (
-          <Card key={p.id}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <AppText variant="heading" style={{ flex: 1 }}>{p.name}</AppText>
-              <AppText variant="heading" money>{formatMoney(p.amountCents)}</AppText>
-            </Row>
-            <AppText muted>
-              {next ? `Próximo: ${formatDate(next.dueDate)}` : p.dueDay === 31 ? 'Fin de mes' : `Día ${p.dueDay}`}
-            </AppText>
-            <Row>
-              <Button label="Editar" kind="secondary" onPress={() => open(p)} style={{ flex: 1 }} />
-              <Button label="Eliminar" kind="ghost" onPress={() => remove(p)} style={{ flex: 1 }} />
-            </Row>
-          </Card>
-        );
-      })}
-      <Button label="Agregar pago fijo" icon="plus" onPress={() => open()} />
-      <Sheet visible={form !== null} onClose={() => setForm(null)} title={form?.id ? 'Editar pago fijo' : 'Nuevo pago fijo'}>
+      <Sheet visible={form !== null} onClose={() => setForm(null)} title={form?.id ? t('Editar pago fijo') : t('Nuevo pago fijo')}>
         {form && (
           <>
-            <TextField label="Nombre" value={form.name} onChangeText={(name) => setForm({ ...form, name })} maxLength={40} />
-            <CentsInput key={form.id ?? 'nuevo'} label="Monto" cents={form.amount} onCents={(amount) => setForm({ ...form, amount })} />
-            <TextField label="Día de vencimiento" hint="1 a 31. 31 = fin de mes." keyboardType="number-pad" value={form.dueDay} onChangeText={(dueDay) => setForm({ ...form, dueDay })} />
-            <TextField label="Avisarme días antes" hint="0 a 15." keyboardType="number-pad" value={form.remindDaysBefore} onChangeText={(remindDaysBefore) => setForm({ ...form, remindDaysBefore })} />
+            <TextField label={t('Nombre')} value={form.name} onChangeText={(name) => setForm({ ...form, name })} maxLength={40} />
+            <CentsInput key={form.id ?? 'nuevo'} label={t('Monto')} cents={form.amount} onCents={(amount) => setForm({ ...form, amount })} />
+            <TextField
+              label={t('Día de vencimiento')}
+              hint={t('1 a 31. 31 = fin de mes.')}
+              keyboardType="number-pad"
+              value={form.dueDay}
+              onChangeText={(dueDay) => setForm({ ...form, dueDay })}
+            />
+            <TextField
+              label={t('Avisarme días antes')}
+              hint={t('0 a 15.')}
+              keyboardType="number-pad"
+              value={form.remindDaysBefore}
+              onChangeText={(remindDaysBefore) => setForm({ ...form, remindDaysBefore })}
+            />
+            <AppText variant="label">{t('Categoría')}</AppText>
             <Choice
-              options={(data?.categories ?? []).map((x) => ({ value: String(x.id), label: x.name, icon: x.icon }))}
+              options={(data?.categories ?? []).map((x) => ({ value: String(x.id), label: categoryLabel(x.name), icon: x.icon }))}
               value={form.categoryId === null ? null : String(form.categoryId)}
               onChange={(v) => setForm({ ...form, categoryId: Number(v) })}
             />
             {form.id === null && (
-              <Chip
-                label="Ya lo pagué este mes"
-                icon={form.paidThisMonth ? 'checkbox-marked' : 'checkbox-blank-outline'}
-                selected={form.paidThisMonth}
-                onPress={() => setForm({ ...form, paidThisMonth: !form.paidThisMonth })}
-              />
+              <Checkbox label={t('Ya lo pagué este mes')} checked={form.paidThisMonth} onChange={(paidThisMonth) => setForm({ ...form, paidThisMonth })} />
             )}
-            {error && <AppText color={c.bad}>{error}</AppText>}
-            <Button label="Guardar" onPress={save} />
+            <ErrorText text={error} />
+            <SaveButton
+              label={t('Guardar')}
+              icon="check"
+              disabled={form.categoryId === null}
+              save={async () => {
+                setError(null);
+                await fixedPayments.saveFixedPayment(
+                  userId,
+                  form.id,
+                  {
+                    name: form.name,
+                    amountCents: form.amount ?? -1,
+                    categoryId: form.categoryId!,
+                    dueDay: Number(form.dueDay),
+                    remindDaysBefore: Number(form.remindDaysBefore),
+                  },
+                  form.paidThisMonth,
+                );
+                invalidate();
+              }}
+              onSaved={async () => {
+                setForm(null);
+                // El permiso se pide al crear el primer pago fijo, no al abrir la app. invalidate() reprograma los avisos.
+                await notifier.ensurePermission().catch(() => false);
+                invalidate();
+              }}
+              onError={(e) => setError(describeError(e))}
+            />
+            {form.id !== null && (
+              <Button label={t('Eliminar pago fijo')} icon="trash-can-outline" kind="dangerSoft" onPress={() => void remove(form.id!, form.name)} />
+            )}
           </>
         )}
       </Sheet>

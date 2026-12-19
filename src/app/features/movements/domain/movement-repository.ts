@@ -15,6 +15,7 @@ export interface MovementPage {
 export interface MovementQuery {
   month: MonthKey;
   type?: MovementType;
+  categoryId?: number;
   after?: MovementCursor | null;
   limit: number;
 }
@@ -46,6 +47,8 @@ export interface MovementRepository {
   page(userId: number, query: MovementQuery): Promise<MovementPage>;
   /** Totales entre dos fechas, inclusive. */
   totalsBetween(userId: number, from: LocalDate, to: LocalDate): Promise<MonthTotals>;
+  /** Gasto del día a día (sin pagos fijos) por fecha, solo días con gasto. */
+  dailySpendBetween(userId: number, from: LocalDate, to: LocalDate): Promise<{ date: LocalDate; cents: Cents }[]>;
   lastExpenseDefaults(userId: number): Promise<{ categoryId: number; paymentMethod: PaymentMethod } | null>;
   hasAny(userId: number): Promise<boolean>;
 }

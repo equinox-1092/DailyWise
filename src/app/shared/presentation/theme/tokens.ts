@@ -1,56 +1,11 @@
 import { useColorScheme } from 'react-native';
 import { Easing } from 'react-native-reanimated';
+import { dark, light, type Palette } from './palette';
 
-/** Paleta sobria: un acento (verde azulado) y colores de estado con contraste AA en ambos modos. */
-const light = {
-  bg: '#F6F6F3',
-  surface: '#FFFFFF',
-  surfaceAlt: '#EEEEEA',
-  text: '#16181A',
-  textMuted: '#5E6267',
-  border: '#E2E2DD',
-  // Contorno de controles (chips, opciones): 3:1 sobre la superficie para que se vean tocables.
-  borderStrong: '#8F938D',
-  primary: '#0F6E66',
-  onPrimary: '#FFFFFF',
-  primarySoft: '#DDEFEC',
-  good: '#17733A',
-  goodSoft: '#E1F2E6',
-  warn: '#9A5B00',
-  warnSoft: '#FBEFD9',
-  bad: '#B42318',
-  badSoft: '#FBE4E1',
-  income: '#17733A',
-  expense: '#16181A',
-  scrim: 'rgba(0,0,0,0.4)',
-  // "Daily" del logotipo: el verde de marca en claro; en oscuro, el acento claro para que se lea.
-  wordmark: '#0F766E',
-};
-
-const dark: typeof light = {
-  bg: '#0E0F10',
-  surface: '#18191B',
-  surfaceAlt: '#232528',
-  text: '#F1F1EE',
-  textMuted: '#A3A7AC',
-  border: '#2C2E31',
-  borderStrong: '#6B7075',
-  primary: '#3CC4B5',
-  onPrimary: '#06201D',
-  primarySoft: '#123430',
-  good: '#5BD38A',
-  goodSoft: '#12301E',
-  warn: '#F2B84B',
-  warnSoft: '#36280E',
-  bad: '#FF8A7E',
-  badSoft: '#3A1714',
-  income: '#5BD38A',
-  expense: '#F1F1EE',
-  scrim: 'rgba(0,0,0,0.6)',
-  wordmark: '#3CC4B5',
-};
-
-export type Palette = typeof light;
+export type { Palette };
+export const palettes = { light, dark };
+/** Sigue `Appearance`: la preferencia Claro/Oscuro/Sistema se aplica ahí (ver prefs.ts). */
+export const useTheme = (): Palette => (useColorScheme() === 'dark' ? dark : light);
 
 /** Colores fijos del logo: no cambian con el tema (el símbolo es una pieza de marca). */
 export const brand = {
@@ -59,14 +14,10 @@ export const brand = {
   flame: '#F59E0B',
   glow: '#FCD34D',
   paper: '#FFFFFF',
-  // Degradado de marca: cabecera y botón principal de acceso. Texto blanco encima: 5.5:1 o más.
-  gradient: 'linear-gradient(135deg, #0F766E 0%, #0A524C 100%)',
 } as const;
 
-export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
-
-/** Radios concéntricos: tarjeta (16) = contenido (8) + padding (8)… ajustado por superficie. */
-export const radius = { sm: 8, md: 12, lg: 16, sheet: 28, pill: 999 } as const;
+export const space = { xs: 4, sm: 8, md: 12, lg: 16, page: 20, xl: 24, xxl: 32 } as const;
+export const radius = { sm: 8, md: 12, lg: 16, sheet: 24, pill: 999 } as const;
 
 /** Área táctil mínima (Material: 48 dp). */
 export const TOUCH = 48;
@@ -74,28 +25,30 @@ export const TOUCH = 48;
 /** Anchos y alturas de pantalla que no son espaciado. */
 export const layout = {
   formMax: 440,
-  mark: TOUCH + 8,
-  // Cabecera de acceso: ~30-35 % del alto, acotada para pantallas pequeñas y en horizontal.
-  headerRatio: 0.32,
+  // Cabecera de acceso: ~26 % del alto, acotada para pantallas pequeñas y en horizontal.
+  headerRatio: 0.26,
   headerMin: 168,
-  headerMax: 300,
-  sheetOverlap: 28,
-  field: 56,
+  headerMax: 240,
+  tabBar: 60,
+  fab: 56,
 } as const;
 
-/** Movimiento compartido (ms). Curva ease-out fuerte: arranca rápido, frena suave. */
-export const easeOut = Easing.bezier(0.23, 1, 0.32, 1);
+/** Movimiento compartido (ms). Una sola curva de salida: arranca rápido, frena suave. */
+export const easeOutPoints = [0.23, 1, 0.32, 1] as const;
+export const easeOut = Easing.bezier(...easeOutPoints);
 export const motion = {
   press: 100, // al presionar
   release: 160, // al soltar
-  fast: 160, // foco, errores
-  base: 220, // cambio de modo
-  enter: 320, // entrada de pantalla
-  stagger: 60, // desfase entre piezas de la entrada
+  fast: 160, // foco, errores, salidas
+  base: 220, // cambio de estado
+  enter: 240, // entrada de superficies
+  stagger: 45, // desfase entre piezas de la entrada
+  fill: 500, // barras, anillos y gráficos: dibujan un dato, no bloquean nada
   shift: 12, // desplazamiento de entrada (dp)
   shake: 8, // amplitud de la sacudida (dp)
   shakeStep: 50,
   pressScale: 0.97,
+  savedHold: 600, // lo que se ve "Guardado" antes de salir de la pantalla
 } as const;
 
 /**
@@ -118,15 +71,21 @@ export const intro = {
   reducedHold: 900,
 } as const;
 
-export const type = {
-  wordmark: { fontSize: 36, lineHeight: 42, fontWeight: '800' as const, letterSpacing: -0.5 },
-  display: { fontSize: 40, lineHeight: 46, fontWeight: '700' as const, letterSpacing: -0.5 },
-  title: { fontSize: 22, lineHeight: 28, fontWeight: '600' as const },
-  heading: { fontSize: 17, lineHeight: 22, fontWeight: '600' as const },
-  body: { fontSize: 16, lineHeight: 22, fontWeight: '400' as const },
-  label: { fontSize: 14, lineHeight: 18, fontWeight: '500' as const },
-  caption: { fontSize: 13, lineHeight: 18, fontWeight: '400' as const },
-};
+/** En Android cada peso de una fuente propia es una familia: nunca se usa `fontWeight`. */
+export const font = {
+  regular: 'Poppins_400Regular',
+  medium: 'Poppins_500Medium',
+  semibold: 'Poppins_600SemiBold',
+  bold: 'Poppins_700Bold',
+} as const;
 
-export const useTheme = (): Palette => (useColorScheme() === 'dark' ? dark : light);
-export const palettes = { light, dark };
+export const type = {
+  wordmark: { fontSize: 36, lineHeight: 46, fontFamily: font.bold, letterSpacing: -0.5 },
+  display: { fontSize: 36, lineHeight: 46, fontFamily: font.bold, letterSpacing: -0.5 },
+  headline: { fontSize: 24, lineHeight: 32, fontFamily: font.semibold },
+  title: { fontSize: 20, lineHeight: 28, fontFamily: font.semibold },
+  heading: { fontSize: 16, lineHeight: 22, fontFamily: font.semibold },
+  body: { fontSize: 14, lineHeight: 21, fontFamily: font.regular },
+  label: { fontSize: 14, lineHeight: 20, fontFamily: font.semibold },
+  caption: { fontSize: 12, lineHeight: 17, fontFamily: font.medium },
+};

@@ -1,56 +1,84 @@
 import { memo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { Category } from '@/app/features/categories/domain/category';
-import type { Movement } from '@/app/features/movements/domain/movement';
-import { AppText, Icon } from '@/app/shared/presentation/components/primitives';
-import { formatMoney } from '@/app/shared/presentation/format/format';
-import { METHOD_LABEL, NECESSITY_LABEL } from './labels';
-import { radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { categoryLabel } from '@/app/features/categories/presentation/category-label';
+import type { Movement, Necessity } from '@/app/features/movements/domain/movement';
+import { t } from '@/app/shared/i18n';
+import { AppText, Icon, IconTile, Press, PressCard, Row } from '@/app/shared/presentation/components/primitives';
+import { formatMoney, timeLabel } from '@/app/shared/presentation/format/format';
+import { type Palette, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { NECESSITY_LABEL } from './labels';
 
+const necessityColor = (c: Palette, n: Necessity) => ({ NECESARIO: c.good, OPCIONAL: c.warn, INNECESARIO: c.bad })[n];
+
+interface RowProps {
+  movement: Movement;
+  category: Category | undefined;
+  onPress: (id: number) => void;
+  /** Con él, la fila se desliza a la izquierda para eliminar. Al editar también se puede. */
+  onDelete?: (movement: Movement) => void;
+}
 
 /** Fila memorizada: al paginar solo se renderizan las filas nuevas. */
-export const MovementRow = memo(
-  ({ movement, category, onPress }: { movement: Movement; category: Category | undefined; onPress: (id: number) => void }) => {
-    const c = useTheme();
-    const isIncome = movement.type === 'INGRESO';
-    const title = movement.description || category?.name || (isIncome ? 'Ingreso' : 'Gasto');
-    const meta = [isIncome ? 'Ingreso' : category?.name, METHOD_LABEL[movement.paymentMethod], movement.necessity && NECESSITY_LABEL[movement.necessity]]
-      .filter(Boolean)
-      .join(' · ');
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${title}, ${isIncome ? 'ingreso' : 'gasto'} de ${formatMoney(movement.amountCents)}. Toca para editar.`}
-        onPress={() => onPress(movement.id)}
-        style={({ pressed }) => [s.row, { backgroundColor: pressed ? c.surfaceAlt : c.surface }]}
-      >
-        <View style={[s.icon, { backgroundColor: isIncome ? c.goodSoft : c.surfaceAlt }]}>
-          <Icon name={isIncome ? 'arrow-down' : (category?.icon ?? 'shape-outline')} size={20} color={isIncome ? c.income : c.text} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <AppText numberOfLines={1}>{title}</AppText>
-          <AppText variant="caption" muted numberOfLines={1}>
-            {meta}
+export const MovementRow = memo(({ movement, category, onPress, onDelete }: RowProps) => {
+  const c = useTheme();
+  const isIncome = movement.type === 'INGRESO';
+  const name = isIncome ? t('Ingreso') : category ? categoryLabel(category.name) : t('Gasto');
+  const title = movement.description || name;
+  const amount = `${isIncome ? '+' : '−'}${formatMoney(movement.amountCents)}`;
+  const necessity = movement.necessity && t(NECESSITY_LABEL[movement.necessity]);
+  const row = (
+    <PressCard
+      accessibilityLabel={[title, name !== title && name, amount, necessity, t('Toca para editar')].filter(Boolean).join(', ')}
+      accessibilityActions={onDelete && [{ name: 'delete', label: t('Eliminar') }]}
+      onAccessibilityAction={() => onDelete?.(movement)}
+      onPress={() => onPress(movement.id)}
+      style={s.row}
+    >
+      <IconTile icon={isIncome ? 'arrow-down' : (category?.icon ?? 'shape-outline')} tone={isIncome ? 'good' : 'neutral'} />
+      <View style={{ flex: 1 }}>
+        <Row gap={space.xs + 2}>
+          <AppText variant="heading" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {title}
           </AppText>
-        </View>
-        <AppText variant="heading" money color={isIncome ? c.income : c.expense}>
-          {isIncome ? '+' : '−'}
-          {formatMoney(movement.amountCents)}
+          {movement.necessity && <View style={[s.dot, { backgroundColor: necessityColor(c, movement.necessity) }]} />}
+        </Row>
+        <AppText variant="caption" muted numberOfLines={1}>
+          {name !== title && `${name} · `}
+          {timeLabel(movement.createdAt)}
         </AppText>
-      </Pressable>
-    );
-  },
-);
+      </View>
+      <AppText variant="heading" money color={isIncome ? c.good : c.text}>
+        {amount}
+      </AppText>
+    </PressCard>
+  );
+  if (!onDelete) return row;
+  return (
+    <ReanimatedSwipeable
+      friction={1.6}
+      rightThreshold={40}
+      overshootFriction={8}
+      containerStyle={s.swipe}
+      renderRightActions={() => (
+        <Press accessibilityLabel={t('Eliminar')} onPress={() => onDelete(movement)} style={[s.remove, { backgroundColor: c.bad }]}>
+          <Icon name="trash-can-outline" size={20} color={c.onBad} />
+          <AppText variant="caption" color={c.onBad}>
+            {t('Eliminar')}
+          </AppText>
+        </Press>
+      )}
+    >
+      {row}
+    </ReanimatedSwipeable>
+  );
+});
 MovementRow.displayName = 'MovementRow';
 
 const s = StyleSheet.create({
-  row: {
-    minHeight: TOUCH + 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.sm,
-  },
-  icon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', padding: space.md },
+  dot: { width: 8, height: 8, borderRadius: radius.pill },
+  swipe: { overflow: 'visible' },
+  remove: { width: 88, marginLeft: space.sm, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', gap: 2 },
 });

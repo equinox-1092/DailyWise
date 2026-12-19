@@ -4,18 +4,20 @@ import { DomainError } from '@/app/shared/domain/errors';
 import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
 import { type Backup, BACKUP_FORMAT, BACKUP_VERSION, MAX_BACKUP_BYTES, parseBackup } from '@/app/features/backup/domain/backup-format';
 import type { BackupRepository } from '@/app/features/backup/domain/backup-repository';
-import type { FileSharer } from '@/app/features/backup/application/ports';
+import { BACKUP_PASSWORD_MIN, isEncrypted, parseSealed, wrapSealed } from '@/app/features/backup/domain/encrypted-backup';
+import type { BackupCipher, FileSharer } from '@/app/features/backup/application/ports';
 
 export interface BackupDeps {
   clock: Clock;
   uow: UnitOfWork;
   backups: BackupRepository;
   files: FileSharer;
+  cipher: BackupCipher;
   /** PRAGMA user_version de esta versión de la app. */
   schemaVersion: number;
 }
 
-export const makeBackup = ({ clock, uow, backups, files, schemaVersion }: BackupDeps) => {
+export const makeBackup = ({ clock, uow, backups, files, cipher, schemaVersion }: BackupDeps) => {
   const build = async (userId: number): Promise<Backup> => ({
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
@@ -24,13 +26,23 @@ export const makeBackup = ({ clock, uow, backups, files, schemaVersion }: Backup
     ...(await backups.read(userId)),
   });
 
-  /** Valida todo antes de tocar la base; luego reemplaza en una sola transacción. */
-  const restore = async (userId: number, text: string): Promise<FinancialProfile> => {
-    let raw: unknown;
+  const parseJson = (text: string): unknown => {
     try {
-      raw = JSON.parse(text);
+      return JSON.parse(text);
     } catch {
       throw new DomainError('RESPALDO_INVALIDO', 'no es JSON');
+    }
+  };
+
+  /** Valida todo antes de tocar la base; luego reemplaza en una sola transacción. */
+  const restore = async (userId: number, text: string, password = ''): Promise<FinancialProfile> => {
+    let raw = parseJson(text);
+    if (isEncrypted(raw)) {
+      const sealed = parseSealed(raw);
+      const plain = await cipher.decrypt(sealed, password).catch(() => {
+        throw new DomainError('RESPALDO_CLAVE', 'clave');
+      });
+      raw = parseJson(plain);
     }
     const { format: _f, version: _v, schemaVersion: _s, exportedAt: _e, ...data } = parseBackup(raw, schemaVersion);
     await uow.run(() => backups.replace(userId, data));
@@ -41,7 +53,9 @@ export const makeBackup = ({ clock, uow, backups, files, schemaVersion }: Backup
     build,
     restore,
 
-    async shareBackup(userId: number): Promise<void> {
+    /** Con contraseña, el archivo va cifrado: sin ella nadie lo lee, tampoco la app. */
+    async shareBackup(userId: number, password?: string): Promise<void> {
+      if (password !== undefined && password.length < BACKUP_PASSWORD_MIN) throw new DomainError('CONTRASENA_DEBIL', 'clave');
       const backup = await build(userId);
       // Se valida igual que al importar: un respaldo que no se podría restaurar no se entrega.
       try {
@@ -49,13 +63,15 @@ export const makeBackup = ({ clock, uow, backups, files, schemaVersion }: Backup
       } catch (e) {
         throw new DomainError('RESPALDO_NO_EXPORTABLE', e instanceof DomainError ? e.field : undefined);
       }
-      await files.shareText(`dailywise-respaldo-${limaToday(clock.now())}.json`, 'application/json', JSON.stringify(backup));
+      const json = JSON.stringify(backup);
+      const content = password === undefined ? json : wrapSealed(await cipher.encrypt(json, password));
+      await files.shareText(`dailywise-respaldo-${limaToday(clock.now())}.json`, 'application/json', content);
     },
 
-    /** null si el usuario cerró el selector sin elegir. */
-    async importFromFile(userId: number): Promise<FinancialProfile | null> {
+    /** Elige un archivo sin restaurarlo: antes hay que confirmar y, si está cifrado, pedir la contraseña. null si cancela. */
+    async pickBackup(): Promise<{ text: string; encrypted: boolean } | null> {
       const text = await files.pickText(MAX_BACKUP_BYTES);
-      return text === null ? null : restore(userId, text);
+      return text === null ? null : { text, encrypted: isEncrypted(parseJson(text)) };
     },
 
     shareText: files.shareText,

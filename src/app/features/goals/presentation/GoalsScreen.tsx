@@ -1,119 +1,124 @@
 import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import type { GoalView } from '@/app/features/goals/application/goals';
 import type { GoalEstimate } from '@/app/features/goals/domain/goal';
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer } from '@/app/main/session/container-context';
-import { FirstTimeHint } from '@/app/main/session/shell-ui';
-import { EmptyState, ProgressBar, Sheet, StatusPill } from '@/app/shared/presentation/components/feedback';
+import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
+import { t } from '@/app/shared/i18n';
+import { AmountText } from '@/app/shared/presentation/components/amount-text';
+import { ProgressRing } from '@/app/shared/presentation/components/charts';
+import { EmptyState, ErrorText, LoadError, Sheet, Skeleton } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
-import { AppText, Button, Card, IconButton, Row, Screen } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button, Card, Icon, Press, Row, Screen, SmallButton } from '@/app/shared/presentation/components/primitives';
+import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { formatDate, formatMoney } from '@/app/shared/presentation/format/format';
-import { useTheme } from '@/app/shared/presentation/theme/tokens';
+import { formatDate, formatMoney, plural } from '@/app/shared/presentation/format/format';
+import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
 type Form = { id: number | null; name: string; targetCents: number | null };
 type Move = { goal: GoalView; kind: 'APORTAR' | 'RETIRAR'; amountCents: number | null };
 
 const estimateText = (e: GoalEstimate): string => {
-  if (e.kind === 'FECHA') return `A este ritmo: ${formatDate(e.date)}`;
-  if (e.kind === 'SIN_RITMO') return 'Aporta para ver tu fecha';
-  return 'Meta lograda.';
+  if (e.kind === 'FECHA') return t('A este ritmo: {date}', { date: formatDate(e.date) });
+  if (e.kind === 'SIN_RITMO') return t('Aporta para ver tu fecha');
+  return t('Meta lograda');
 };
 
-const GoalCard = ({ goal, onMove, onEdit, onRemove }: {
-  goal: GoalView;
-  onMove: (kind: Move['kind']) => void;
-  onEdit: () => void;
-  onRemove: () => void;
-}) => {
+const GoalCard = ({ goal, onContribute, onOpen }: { goal: GoalView; onContribute: () => void; onOpen: () => void }) => {
   const c = useTheme();
   const done = goal.estimate.kind === 'LOGRADA';
+  const percent = Math.floor(goal.progress * 100);
+  const amounts = `${formatMoney(goal.savedCents)} / ${formatMoney(goal.targetCents)}`;
+  const color = done ? c.good : c.primary;
   return (
     <Card>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <AppText variant="heading" style={{ flex: 1 }} numberOfLines={2}>
-          {goal.name}
-        </AppText>
-        <IconButton icon="pencil-outline" label={`Editar ${goal.name}`} onPress={onEdit} />
-        <IconButton icon="trash-can-outline" label={`Eliminar ${goal.name}`} color={c.bad} onPress={onRemove} />
-      </Row>
-      <AppText money>
-        {formatMoney(goal.savedCents)} de {formatMoney(goal.targetCents)}
-      </AppText>
-      <ProgressBar ratio={goal.progress} light="VERDE" />
-      {done ? <StatusPill light="VERDE" text="Meta lograda" /> : <AppText variant="caption" muted>{estimateText(goal.estimate)}</AppText>}
-      <Row>
-        <Button label="Aportar" icon="plus" kind="secondary" onPress={() => onMove('APORTAR')} style={{ flex: 1 }} />
-        <Button label="Retirar" icon="minus" kind="ghost" onPress={() => onMove('RETIRAR')} disabled={goal.savedCents <= 0} style={{ flex: 1 }} />
+      <Row gap={space.md}>
+        <Press accessibilityLabel={`${goal.name}, ${percent} %, ${amounts}. ${t('Ver opciones')}`} onPress={onOpen} style={s.info}>
+          <ProgressRing ratio={goal.progress} color={color}>
+            <Icon name={done ? 'flag-checkered' : 'flag-outline'} size={22} color={color} />
+          </ProgressRing>
+          <View style={{ flex: 1 }}>
+            <AppText variant="heading" numberOfLines={2}>
+              {goal.name}{' '}
+              <AppText variant="caption" color={color}>
+                {percent} %
+              </AppText>
+            </AppText>
+            <AppText variant="caption" money>
+              {amounts}
+            </AppText>
+            <AppText variant="caption" muted>
+              {estimateText(goal.estimate)}
+            </AppText>
+          </View>
+        </Press>
+        {!done && <SmallButton label={t('Aportar')} accessibilityLabel={t('Aportar a {name}', { name: goal.name })} onPress={onContribute} />}
       </Row>
     </Card>
   );
 };
 
 export const GoalsScreen = () => {
-  const c = useTheme();
   const userId = useUserId();
   const profile = useProfile();
   const { goals, savings } = useContainer();
-  const invalidate = useAppStore((s) => s.invalidate);
-  const showToast = useAppStore((s) => s.showToast);
+  const invalidate = useAppStore((st) => st.invalidate);
+  const showToast = useAppStore((st) => st.showToast);
   const [form, setForm] = useState<Form | null>(null);
   const [move, setMove] = useState<Move | null>(null);
+  const [options, setOptions] = useState<GoalView | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const { data, error: loadError } = useAsync(async () => {
+  const {
+    data,
+    error: loadError,
+    reload,
+  } = useAsync(async () => {
     const [items, spendable] = await Promise.all([goals.list(userId), savings.spendable(userId, profile)]);
     return { items, spendable };
   }, [userId, profile]);
 
-  const closeSheets = () => {
+  const close = () => {
     setForm(null);
     setMove(null);
+    setOptions(null);
     setError(null);
   };
-
-  const saveForm = async () => {
-    if (!form) return;
-    try {
-      await goals.save(userId, form.id, { name: form.name, targetCents: form.targetCents ?? -1 });
-      closeSheets();
-      invalidate();
-    } catch (e) {
-      setError(describeError(e));
-    }
+  const fail = (e: unknown) => setError(describeError(e));
+  const startMove = (goal: GoalView, kind: Move['kind']) => {
+    close();
+    setMove({ goal, kind, amountCents: null });
   };
 
-  const saveMove = async () => {
-    if (!move) return;
-    const amount = move.amountCents ?? -1;
-    try {
-      if (move.kind === 'APORTAR') await goals.contribute(userId, profile, move.goal.id, amount);
-      else await goals.withdraw(userId, move.goal.id, amount);
-      const { goal, kind } = move;
-      closeSheets();
-      invalidate();
-      showToast({
-        message:
-          kind === 'APORTAR'
-            ? `Apartaste ${formatMoney(amount)} para ${goal.name}. Cuenta desde mañana.`
-            : `Retiraste ${formatMoney(amount)} de ${goal.name}.`,
-        actionLabel: 'Deshacer',
-        onAction: () =>
-          void (kind === 'APORTAR' ? goals.withdraw(userId, goal.id, amount) : goals.contribute(userId, profile, goal.id, amount))
-            .then(invalidate, (e: unknown) => showToast({ message: describeError(e) })),
-      });
-    } catch (e) {
-      setError(describeError(e));
-    }
+  const apply = async ({ goal, kind, amountCents }: Move) => {
+    const amount = amountCents ?? -1;
+    if (kind === 'APORTAR') await goals.contribute(userId, profile, goal.id, amount);
+    else await goals.withdraw(userId, goal.id, amount);
+    invalidate();
+    const vars = { amount: formatMoney(amount), name: goal.name };
+    showToast({
+      message: kind === 'APORTAR' ? t('Apartaste {amount} para {name}. Cuenta desde mañana.', vars) : t('Retiraste {amount} de {name}.', vars),
+      actionLabel: t('Deshacer'),
+      onAction: () =>
+        void (kind === 'APORTAR' ? goals.withdraw(userId, goal.id, amount) : goals.contribute(userId, profile, goal.id, amount)).then(
+          invalidate,
+          (e: unknown) => showToast({ message: describeError(e) }),
+        ),
+    });
   };
 
   const remove = async (goal: GoalView) => {
+    close();
     try {
       const removed = await goals.remove(userId, goal.id);
       invalidate();
       showToast({
-        message: removed.savedCents > 0 ? `${goal.name} eliminada. ${formatMoney(removed.savedCents)} vuelven a tu disponible.` : `${goal.name} eliminada.`,
-        actionLabel: 'Deshacer',
+        message:
+          removed.savedCents > 0
+            ? t('{name} eliminada. {amount} vuelven a tu disponible.', { name: goal.name, amount: formatMoney(removed.savedCents) })
+            : t('{name} eliminada.', { name: goal.name }),
+        actionLabel: t('Deshacer'),
         onAction: () => void goals.undoRemove(userId, removed).then(invalidate),
       });
     } catch (e) {
@@ -122,77 +127,133 @@ export const GoalsScreen = () => {
   };
 
   const newGoal = () => setForm({ id: null, name: '', targetCents: null });
+  const items = data?.items ?? [];
+  const active = items.filter((g) => g.estimate.kind !== 'LOGRADA').length;
 
   return (
-    <Screen>
-      <AppText variant="title">Metas</AppText>
+    <Screen header={<TabHeader title={t('Metas')} />} fab>
       {loadError ? (
-        <AppText>{describeError(loadError)}</AppText>
-      ) : data === undefined ? (
-        <AppText muted>Cargando tus metas…</AppText>
+        <LoadError text={t('No pudimos cargar tus metas.')} onRetry={reload} />
+      ) : !data ? (
+        <>
+          <Skeleton height={180} />
+          <Skeleton height={96} />
+          <Skeleton height={96} />
+        </>
       ) : (
         <>
-          <FirstTimeHint
-            hintKey="metas"
-            text="Lo que aportas se aparta. Puedes retirarlo cuando quieras."
-          />
-          {data.items.length === 0 ? (
+          <FirstTimeHint hintKey="metas" text={t('Lo que aportas se aparta. Puedes retirarlo cuando quieras.')} />
+          {items.length === 0 ? (
             <EmptyState
               icon="flag-outline"
-              title="Crea tu primera meta"
-              body="Ej.: laptop, S/ 2,500."
-              action={{ label: 'Crear meta', onPress: newGoal }}
+              title={t('Crea tu primera meta')}
+              body={t('Ponle nombre y cuánto quieres juntar.')}
+              action={{ label: t('Crear meta'), onPress: newGoal }}
             />
           ) : (
             <>
-              {data.items.map((g) => (
-                <GoalCard
-                  key={g.id}
-                  goal={g}
-                  onMove={(kind) => setMove({ goal: g, kind, amountCents: null })}
-                  onEdit={() => setForm({ id: g.id, name: g.name, targetCents: g.targetCents })}
-                  onRemove={() => void remove(g)}
-                />
+              <Card>
+                <View>
+                  <Row style={{ justifyContent: 'space-between' }}>
+                    <AppText variant="heading">{t('Total apartado')}</AppText>
+                    <AppText variant="caption" muted>
+                      {plural(active, t('activa'), t('activas'))}
+                    </AppText>
+                  </Row>
+                  <AmountText variant="display" text={formatMoney(items.reduce((sum, g) => sum + g.savedCents, 0))} />
+                </View>
+                <Button label={t('Nueva meta')} icon="plus-circle-outline" onPress={newGoal} />
+              </Card>
+              {items.map((g) => (
+                <GoalCard key={g.id} goal={g} onContribute={() => startMove(g, 'APORTAR')} onOpen={() => setOptions(g)} />
               ))}
-              <Button label="Nueva meta" icon="plus" kind="secondary" onPress={newGoal} />
             </>
           )}
         </>
       )}
 
-      <Sheet visible={form !== null} onClose={closeSheets} title={form?.id ? 'Editar meta' : 'Nueva meta'}>
+      <Sheet visible={options !== null} onClose={close} title={options?.name ?? ''}>
+        {options && (
+          <>
+            {options.estimate.kind !== 'LOGRADA' && <Button label={t('Aportar')} icon="plus" onPress={() => startMove(options, 'APORTAR')} />}
+            <Button label={t('Retirar')} icon="minus" kind="secondary" disabled={options.savedCents <= 0} onPress={() => startMove(options, 'RETIRAR')} />
+            <Button
+              label={t('Editar')}
+              icon="pencil-outline"
+              kind="neutral"
+              onPress={() => {
+                close();
+                setForm({ id: options.id, name: options.name, targetCents: options.targetCents });
+              }}
+            />
+            <Button label={t('Eliminar meta')} icon="trash-can-outline" kind="dangerSoft" onPress={() => void remove(options)} />
+          </>
+        )}
+      </Sheet>
+
+      <Sheet visible={form !== null} onClose={close} title={form?.id ? t('Editar meta') : t('Nueva meta')}>
         {form && (
           <>
-            <TextField label="Nombre" value={form.name} onChangeText={(name) => setForm({ ...form, name })} placeholder="Ej.: Laptop" maxLength={40} />
-            <CentsInput label="Monto a juntar" cents={form.targetCents} onCents={(targetCents) => setForm({ ...form, targetCents })} />
-            {error && <AppText accessibilityLiveRegion="polite" color={c.bad}>{error}</AppText>}
-            <Button label="Guardar meta" icon="check" onPress={saveForm} />
+            <TextField label={t('Nombre')} value={form.name} onChangeText={(name) => setForm({ ...form, name })} placeholder={t('Ej.: Laptop')} maxLength={40} />
+            <CentsInput label={t('Monto a juntar')} cents={form.targetCents} onCents={(targetCents) => setForm({ ...form, targetCents })} />
+            <ErrorText text={error} />
+            <SaveButton
+              label={t('Guardar meta')}
+              icon="check"
+              save={async () => {
+                setError(null);
+                await goals.save(userId, form.id, { name: form.name, targetCents: form.targetCents ?? -1 });
+                invalidate();
+              }}
+              onSaved={close}
+              onError={fail}
+            />
           </>
         )}
       </Sheet>
 
       <Sheet
         visible={move !== null}
-        onClose={closeSheets}
-        title={move?.kind === 'RETIRAR' ? `Retirar de ${move.goal.name}` : `Aportar a ${move?.goal.name ?? ''}`}
+        onClose={close}
+        title={move ? (move.kind === 'RETIRAR' ? t('Retirar de {name}', { name: move.goal.name }) : t('Aportar a {name}', { name: move.goal.name })) : ''}
       >
         {move && data && (
           <>
+            {move.kind === 'APORTAR' && (
+              <AppText variant="caption" muted money>
+                {t('Faltan {amount}', { amount: formatMoney(Math.max(0, move.goal.targetCents - move.goal.savedCents)) })}
+              </AppText>
+            )}
             <CentsInput
-              label="Monto"
+              label={t('Monto')}
               cents={move.amountCents}
               onCents={(amountCents) => setMove({ ...move, amountCents })}
               hint={
                 move.kind === 'APORTAR'
-                  ? `Puedes apartar hasta ${formatMoney(Math.max(0, data.spendable))}.`
-                  : `Tienes ${formatMoney(move.goal.savedCents)} aquí.`
+                  ? t('Puedes apartar hasta {amount}.', { amount: formatMoney(Math.max(0, data.spendable)) })
+                  : t('Tienes {amount} aquí.', { amount: formatMoney(move.goal.savedCents) })
               }
             />
-            {error && <AppText accessibilityLiveRegion="polite" color={c.bad}>{error}</AppText>}
-            <Button label={move.kind === 'APORTAR' ? 'Aportar' : 'Retirar'} icon="check" onPress={saveMove} />
+            <ErrorText text={error} />
+            <SaveButton
+              key={move.kind}
+              label={move.kind === 'APORTAR' ? t('Aportar') : t('Retirar')}
+              savedLabel={move.kind === 'APORTAR' ? t('Apartado') : t('Retirado')}
+              icon="check"
+              save={async () => {
+                setError(null);
+                await apply(move);
+              }}
+              onSaved={close}
+              onError={fail}
+            />
           </>
         )}
       </Sheet>
     </Screen>
   );
 };
+
+const s = StyleSheet.create({
+  info: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md },
+});

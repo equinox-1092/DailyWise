@@ -1,63 +1,45 @@
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, type TextInputInstance, useWindowDimensions, View } from 'react-native';
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeOut,
-  LinearTransition,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
-import { PASSWORD_MIN, USERNAME_RE } from '@/app/features/auth/domain/user';
+import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
+import { USERNAME_RE } from '@/app/features/auth/domain/user';
+import { msg, t } from '@/app/shared/i18n';
 import { isDomainError } from '@/app/shared/domain/errors';
 import { BrandHeader } from '@/app/shared/presentation/components/brand-header';
+import { ErrorText, Notice } from '@/app/shared/presentation/components/feedback';
 import { Checkbox, TextField } from '@/app/shared/presentation/components/inputs';
 import { PasswordStrength } from '@/app/shared/presentation/components/password-strength';
-import { AppText, Button, Icon } from '@/app/shared/presentation/components/primitives';
+import { Button } from '@/app/shared/presentation/components/primitives';
+import { useShake } from '@/app/shared/presentation/components/save-button';
 import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
 import { useAppStore } from '@/app/main/session/app-store';
 import { useContainer } from '@/app/main/session/container-context';
-import { easeOut, layout, motion, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { passwordChecks } from './password-checks';
+import { easeOut, layout, motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
 type Mode = 'login' | 'register';
 type Field = 'username' | 'password' | 'confirm' | 'form';
 type Errors = Partial<Record<Field, string>>;
 
-const MODES = [
-  { value: 'login', label: 'Ingresar' },
-  { value: 'register', label: 'Crear cuenta' },
-] as const;
-
 /** Errores cortos (8 palabras o menos), junto al campo que los causa. */
 const SHORT: Record<string, { field: Field; text: string }> = {
   USUARIO_INVALIDO: {
     field: 'username',
-    text: 'De 3 a 30, sin espacios, tildes ni ñ',
+    text: msg('De 3 a 30, sin espacios, tildes ni ñ'),
   },
-  USUARIO_EXISTE: { field: 'username', text: 'Ese usuario ya existe aquí' },
+  USUARIO_EXISTE: { field: 'username', text: msg('Ese usuario ya existe aquí') },
   CONTRASENA_DEBIL: {
     field: 'password',
-    text: 'Cumple las tres reglas de abajo',
+    text: msg('Cumple las tres reglas de abajo'),
   },
   CREDENCIALES_INVALIDAS: {
     field: 'form',
-    text: 'Usuario o contraseña incorrectos',
+    text: msg('Usuario o contraseña incorrectos'),
   },
 };
 const toError = (e: unknown): Errors => {
   const hit = isDomainError(e) ? SHORT[e.code] : undefined;
-  return hit ? { [hit.field]: hit.text } : { form: 'Algo falló. Inténtalo de nuevo' };
+  return hit ? { [hit.field]: t(hit.text) } : { form: t('Algo falló. Inténtalo de nuevo') };
 };
-
-/** Las mismas reglas que exige el dominio, para marcarlas mientras se escribe. */
-const passwordChecks = (p: string) => [
-  { label: `${PASSWORD_MIN}+ caracteres`, ok: p.length >= PASSWORD_MIN },
-  { label: 'Una letra', ok: /[a-zA-ZñÑ]/.test(p) },
-  { label: 'Un número', ok: /\d/.test(p) },
-];
 
 /** Entrada en cascada (una sola vez); al cambiar de modo, un fundido corto. */
 const enter = (step: number) =>
@@ -68,10 +50,6 @@ const enter = (step: number) =>
       opacity: 0,
       transform: [{ translateY: motion.shift }],
     });
-const sheetIn = FadeInDown.springify(550)
-  .dampingRatio(0.85)
-  .delay(motion.stagger)
-  .withInitialValues({ opacity: 0, transform: [{ translateY: 48 }] });
 const swap = FadeIn.duration(motion.base);
 const morph = LinearTransition.duration(motion.base).easing(easeOut);
 
@@ -99,37 +77,30 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
   // Tras la cascada inicial, los cambios de modo usan un fundido corto en vez de repetirla.
   useEffect(() => {
     if (!introDone) return;
-    const t = setTimeout(() => setEntered(true), motion.enter + motion.stagger * 10);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setEntered(true), motion.enter + motion.stagger * 10);
+    return () => clearTimeout(timer);
   }, [introDone]);
   const appear = (step: number) => (entered ? swap : enter(step));
 
-  const reduceMotion = useReducedMotion();
-  const shakeX = useSharedValue(0);
-  const shakeStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: shakeX.get() }],
-  }));
+  const { style: shakeStyle, shake } = useShake();
   const fail = (next: Errors) => {
     setErrors(next);
-    if (reduceMotion) return; // el mensaje con icono ya basta
-    const step = (x: number) => withTiming(x, { duration: motion.shakeStep });
-    const a = motion.shake;
-    shakeX.set(withSequence(step(-a), step(a), step(-a / 2), step(a / 2), step(0)));
+    shake();
   };
 
-  const edit = (set: (t: string) => void, field: Field) => (t: string) => {
-    set(t);
+  const edit = (set: (text: string) => void, field: Field) => (text: string) => {
+    set(text);
     setErrors((e) => ({ ...e, [field]: undefined, form: undefined }));
   };
 
   // Validación al salir del campo (no en cada tecla), solo en Crear cuenta.
   const blurCheck = (field: Field) => () => {
     if (!isRegister) return;
-    let msg: string | undefined;
-    if (field === 'username' && username && !USERNAME_RE.test(username.trim())) msg = SHORT.USUARIO_INVALIDO.text;
-    if (field === 'password' && password && passwordChecks(password).some((k) => !k.ok)) msg = SHORT.CONTRASENA_DEBIL.text;
-    if (field === 'confirm' && confirm && confirm !== password) msg = 'No coincide con la contraseña';
-    if (msg) setErrors((e) => ({ ...e, [field]: msg }));
+    let found: string | undefined;
+    if (field === 'username' && username && !USERNAME_RE.test(username.trim())) found = t(SHORT.USUARIO_INVALIDO.text);
+    if (field === 'password' && password && passwordChecks(password).some((k) => !k.ok)) found = t(SHORT.CONTRASENA_DEBIL.text);
+    if (field === 'confirm' && confirm && confirm !== password) found = t('No coincide con la contraseña');
+    if (found) setErrors((e) => ({ ...e, [field]: found }));
   };
 
   const switchMode = (next: Mode) => {
@@ -142,10 +113,10 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
   const submit = async () => {
     // El botón nunca está deshabilitado: si falta algo, se dice dónde.
     const missing: Errors = {};
-    if (!username.trim()) missing.username = 'Escribe tu usuario';
-    if (!password) missing.password = 'Escribe tu contraseña';
-    if (isRegister && !confirm) missing.confirm = 'Repite tu contraseña';
-    else if (isRegister && confirm !== password) missing.confirm = 'No coincide con la contraseña';
+    if (!username.trim()) missing.username = t('Escribe tu usuario');
+    if (!password) missing.password = t('Escribe tu contraseña');
+    if (isRegister && !confirm) missing.confirm = t('Repite tu contraseña');
+    else if (isRegister && confirm !== password) missing.confirm = t('No coincide con la contraseña');
     if (Object.keys(missing).length) return fail(missing);
 
     setBusy(true);
@@ -168,30 +139,29 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
   };
 
   return (
-    // Fondo = color de la hoja: bajo la onda de la cabecera no queda una franja de otro tono.
-    <View style={[s.root, { backgroundColor: c.surface }]}>
+    <View style={[s.root, { backgroundColor: c.bg }]}>
       {introDone && (
         <KeyboardAvoidingView behavior="padding" style={s.root}>
           <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" bounces={false}>
-            <BrandHeader height={headerHeight} phrase="Gasta sabio, cada día" />
+            <BrandHeader height={headerHeight} phrase={t('Domina tus gastos cada día')} />
 
-            <Animated.View entering={sheetIn} style={[s.sheet, { backgroundColor: c.surface }]}>
+            <View style={s.sheet}>
               <Animated.View style={[s.form, shakeStyle]}>
                 <Animated.View entering={enter(0)}>
-                  <SegmentedControl options={MODES} value={mode} onChange={switchMode} />
-                </Animated.View>
-
-                <Animated.View key={`title-${mode}`} entering={appear(1)}>
-                  <AppText variant="title" accessibilityRole="header">
-                    {isRegister ? 'Crea tu cuenta' : 'Bienvenido'}
-                  </AppText>
+                  <SegmentedControl
+                    options={[
+                      { value: 'login', label: t('Ingresar') },
+                      { value: 'register', label: t('Crear cuenta') },
+                    ]}
+                    value={mode}
+                    onChange={switchMode}
+                  />
                 </Animated.View>
 
                 <Animated.View entering={enter(2)} layout={morph}>
                   <TextField
-                    floating
-                    label="Usuario"
-                    placeholder="ej. ana.rojas"
+                    label={t('Usuario')}
+                    placeholder={t('ej. ana.rojas')}
                     icon="account-outline"
                     value={username}
                     onChangeText={edit(setUsername, 'username')}
@@ -210,9 +180,7 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
                 <Animated.View entering={enter(3)} layout={morph}>
                   <TextField
                     ref={passwordRef}
-                    floating
-                    label="Contraseña"
-                    placeholder="Mínimo 8, letras y números"
+                    label={t('Contraseña')}
                     icon="lock-outline"
                     value={password}
                     onChangeText={edit(setPassword, 'password')}
@@ -235,9 +203,7 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
                     <PasswordStrength checks={passwordChecks(password)} empty={password.length === 0} />
                     <TextField
                       ref={confirmRef}
-                      floating
-                      label="Repite la contraseña"
-                      placeholder="Escríbela otra vez"
+                      label={t('Repite la contraseña')}
                       icon="lock-check-outline"
                       value={confirm}
                       onChangeText={edit(setConfirm, 'confirm')}
@@ -254,38 +220,26 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
                       onSubmitEditing={() => void submit()}
                     />
                     {/* Aviso único y breve: no hay servidor, así que no hay recuperación. */}
-                    <View style={[s.notice, { backgroundColor: c.warnSoft }]}>
-                      <Icon name="cellphone-lock" size={18} color={c.warn} />
-                      <AppText variant="caption" color={c.warn} style={s.flex}>
-                        Solo en este teléfono, sin recuperación
-                      </AppText>
-                    </View>
+                    <Notice tone="warn" icon="cellphone-lock" text={t('Solo en este teléfono, sin recuperación')} />
                   </Animated.View>
                 ) : (
                   <Animated.View key="login-extra" entering={appear(4)} exiting={FadeOut.duration(motion.fast)}>
-                    <Checkbox label="Mantener sesión" checked={keep} onChange={setKeep} />
+                    <Checkbox label={t('Mantener sesión')} checked={keep} onChange={setKeep} />
                   </Animated.View>
                 )}
 
-                {errors.form && (
-                  <Animated.View
-                    entering={FadeIn.duration(motion.fast)}
-                    accessibilityRole="alert"
-                    accessibilityLiveRegion="polite"
-                    style={[s.notice, { backgroundColor: c.badSoft }]}
-                  >
-                    <Icon name="close-circle-outline" size={18} color={c.bad} />
-                    <AppText color={c.bad} style={s.flex}>
-                      {errors.form}
-                    </AppText>
-                  </Animated.View>
-                )}
+                <ErrorText text={errors.form} />
 
                 <Animated.View entering={enter(5)} layout={morph} style={s.actions}>
-                  <Button kind="brand" label={isRegister ? 'Crear cuenta' : 'Ingresar'} onPress={() => void submit()} loading={busy} />
+                  <Button
+                    label={isRegister ? t('Crear cuenta') : t('Ingresar')}
+                    icon={isRegister ? 'account-plus-outline' : 'login'}
+                    onPress={() => void submit()}
+                    loading={busy}
+                  />
                 </Animated.View>
               </Animated.View>
-            </Animated.View>
+            </View>
           </ScrollView>
         </KeyboardAvoidingView>
       )}
@@ -295,15 +249,11 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
 
 const s = StyleSheet.create({
   root: { flex: 1 },
-  flex: { flex: 1 },
   scroll: { flexGrow: 1 },
   sheet: {
     flexGrow: 1,
-    marginTop: -layout.sheetOverlap,
-    borderTopLeftRadius: radius.sheet,
-    borderTopRightRadius: radius.sheet,
     paddingHorizontal: space.xl,
-    paddingTop: space.xl,
+    paddingTop: space.sm,
     paddingBottom: space.xxl,
   },
   form: {
@@ -313,12 +263,5 @@ const s = StyleSheet.create({
     gap: space.lg,
   },
   group: { gap: space.lg },
-  notice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    padding: space.md,
-    borderRadius: radius.md,
-  },
   actions: { gap: space.xs, marginTop: space.xs },
 });

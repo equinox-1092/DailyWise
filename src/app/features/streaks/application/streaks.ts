@@ -104,6 +104,14 @@ export const makeStreaks = ({ clock, streaks, ledger, savings, budgetFor }: Stre
   };
 
   return {
+    /** Días evaluados de un mes pasado, para el calendario. Usa los datos actuales: la racha ya cerrada no cambia. */
+    async monthDays(userId: number, profile: FinancialProfile, month: MonthKey): Promise<DayResult[]> {
+      const from = maxDate(startOfMonth(month), profile.openingDate);
+      if (from > endOfMonth(month)) return [];
+      const previous = await streaks.closureOf(userId, addMonths(month, -1));
+      return evaluateDays(await factsBetween(userId, profile, from, endOfMonth(month)), previous?.dailyStreakEnd ?? 0).days;
+    },
+
     /**
      * Cierra los meses pendientes (quedan fijos) y recalcula el mes en curso hasta ayer.
      * Por eso editar un día de este mes sí cambia la racha, y editar un mes cerrado no.

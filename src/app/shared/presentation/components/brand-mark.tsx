@@ -69,3 +69,14 @@ export const BrandMark = ({ size }: LayerProps) => (
     </View>
   </View>
 );
+
+/** D con la llama dentro, sin placa: para cabeceras. `hole` es el color del fondo donde va. */
+export const BrandLogo = ({ size, color, hole }: LayerProps & { color: string; hole: string }) => (
+  <Svg width={size} height={size} viewBox="96 82 352 352" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Path d={D} fill={color} />
+    <Path d="M194,180 L248,180 C304,180 344,212 344,258 C344,304 304,336 248,336 L194,336 Z" fill={hole} />
+    <G transform="translate(260 262) scale(0.82) translate(-243 -222)">
+      <Path d={FLAME_INNER} fill={brand.flame} />
+    </G>
+  </Svg>
+);

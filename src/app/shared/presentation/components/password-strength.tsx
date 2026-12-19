@@ -1,15 +1,16 @@
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { msg, t } from '@/app/shared/i18n';
 import { easeOut, motion, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { AppText, Icon, type IconName } from './primitives';
 
 export type PasswordCheck = { label: string; ok: boolean };
 
 const LEVELS: { label: string; icon: IconName }[] = [
-  { label: 'Débil', icon: 'alert-circle-outline' },
-  { label: 'Media', icon: 'alert-outline' },
-  { label: 'Fuerte', icon: 'check-circle-outline' },
+  { label: msg('Débil'), icon: 'alert-circle-outline' },
+  { label: msg('Media'), icon: 'alert-outline' },
+  { label: msg('Fuerte'), icon: 'check-circle-outline' },
 ];
 
 /**
@@ -30,10 +31,10 @@ export const PasswordStrength = ({ checks, empty }: { checks: readonly PasswordC
           ))}
         </View>
         {!empty && (
-          <View style={s.level} accessibilityLiveRegion="polite" accessibilityLabel={`Seguridad: ${LEVELS[level].label}`}>
+          <View style={s.level} accessibilityLiveRegion="polite" accessibilityLabel={t('Seguridad: {level}', { level: t(LEVELS[level].label) })}>
             <Icon name={LEVELS[level].icon} size={16} color={tone} />
             <AppText variant="caption" color={tone}>
-              {LEVELS[level].label}
+              {t(LEVELS[level].label)}
             </AppText>
           </View>
         )}
@@ -42,11 +43,11 @@ export const PasswordStrength = ({ checks, empty }: { checks: readonly PasswordC
         {checks.map((k) => (
           <View
             key={k.label}
-            accessibilityLabel={`${k.label}: ${k.ok ? 'cumplido' : 'pendiente'}`}
+            accessibilityLabel={`${k.label}: ${k.ok ? t('cumplido') : t('pendiente')}`}
             style={[s.chip, { backgroundColor: k.ok ? c.goodSoft : c.surfaceAlt }]}
           >
-            <Icon name={k.ok ? 'check-circle' : 'circle-outline'} size={16} color={k.ok ? c.good : c.textMuted} />
-            <AppText variant="caption" color={k.ok ? c.good : c.text}>
+            <Icon name={k.ok ? 'check-circle' : 'circle-outline'} size={16} color={k.ok ? c.onGoodSoft : c.textMuted} />
+            <AppText variant="caption" color={k.ok ? c.onGoodSoft : c.text}>
               {k.label}
             </AppText>
           </View>

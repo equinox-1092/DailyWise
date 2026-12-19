@@ -86,12 +86,16 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
   },
 
   /** Paginación por keyset (fecha, id): costo constante aunque haya miles de filas. */
-  async page(userId, { month, type, after, limit }) {
+  async page(userId, { month, type, categoryId, after, limit }) {
     const params: (string | number)[] = [userId, startOfMonth(month), endOfMonth(month)];
     let filters = '';
     if (type) {
       filters += ' AND type = ?';
       params.push(type);
+    }
+    if (categoryId !== undefined) {
+      filters += ' AND category_id = ?';
+      params.push(categoryId);
     }
     if (after) {
       filters += ' AND (local_date < ? OR (local_date = ? AND id < ?))';
@@ -136,6 +140,17 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
       fixedCents: expense?.fixed ?? 0,
       byCategory: byCategory.map((r) => ({ categoryId: r.category_id, spentCents: r.total, fixedCents: r.fixed })),
     };
+  },
+
+  async dailySpendBetween(userId, from, to) {
+    return db.getAllAsync<{ date: string; cents: number }>(
+      `SELECT local_date AS date, SUM(amount_cents) AS cents FROM movements
+       WHERE user_id = ? AND deleted_at IS NULL AND type = 'GASTO' AND fixed_occurrence_id IS NULL AND local_date BETWEEN ? AND ?
+       GROUP BY local_date`,
+      userId,
+      from,
+      to,
+    );
   },
 
   async lastExpenseDefaults(userId) {

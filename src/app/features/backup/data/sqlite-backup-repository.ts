@@ -19,7 +19,13 @@ const USER_TABLES = [
   'setup_progress',
 ] as const;
 
+const clearTables = async (db: Db, userId: number) => {
+  for (const table of USER_TABLES) await db.runAsync(`DELETE FROM ${table} WHERE user_id = ?`, userId);
+};
+
 export const sqliteBackupRepository = (db: Db): BackupRepository => ({
+  clear: (userId) => clearTables(db, userId),
+
   async read(userId) {
     const all = <T>(sql: string) => db.getAllAsync<T>(sql, userId);
     const [settings, help, categories, payments, occurrences, movements, goals, savings, snapshots, confirmations, closures] = await Promise.all([
@@ -91,7 +97,7 @@ export const sqliteBackupRepository = (db: Db): BackupRepository => ({
   },
 
   async replace(userId, d) {
-    for (const table of USER_TABLES) await db.runAsync(`DELETE FROM ${table} WHERE user_id = ?`, userId);
+    await clearTables(db, userId);
     const insert = async (sql: string, ...params: (string | number | null)[]) => (await db.runAsync(sql, userId, ...params)).lastInsertRowId;
     const mapped = (map: Map<number, number>, oldId: number) => {
       const newId = map.get(oldId);

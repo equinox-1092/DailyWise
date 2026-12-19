@@ -32,6 +32,8 @@ export interface WeeklySummary {
   topCategory: { categoryId: number; spentCents: Cents } | null;
   /** La categoría que más subió frente a la semana pasada. */
   biggestRise: { categoryId: number; riseCents: Cents } | null;
+  /** La que más bajó, aunque esta semana no tenga gastos. */
+  biggestDrop: { categoryId: number; dropCents: Cents } | null;
 }
 
 const dailyByCategory = (t: MonthTotals) =>
@@ -45,6 +47,11 @@ export const weeklySummary = (ranges: WeekRanges, current: MonthTotals, previous
     .map((c) => ({ categoryId: c.categoryId, riseCents: c.spentCents - (before.get(c.categoryId) ?? 0) }))
     .filter((r) => r.riseCents > 0)
     .sort((a, b) => b.riseCents - a.riseCents);
+  const nowById = new Map(now.map((c) => [c.categoryId, c.spentCents]));
+  const drops = [...before]
+    .map(([categoryId, spent]) => ({ categoryId, dropCents: spent - (nowById.get(categoryId) ?? 0) }))
+    .filter((d) => d.dropCents > 0)
+    .sort((a, b) => b.dropCents - a.dropCents);
   const dailyCents = current.expenseCents - current.fixedCents;
   const previousDailyCents = previous.expenseCents - previous.fixedCents;
   return {
@@ -57,5 +64,6 @@ export const weeklySummary = (ranges: WeekRanges, current: MonthTotals, previous
     changeCents: dailyCents - previousDailyCents,
     topCategory: top,
     biggestRise: rises[0] ?? null,
+    biggestDrop: drops[0] ?? null,
   };
 };
