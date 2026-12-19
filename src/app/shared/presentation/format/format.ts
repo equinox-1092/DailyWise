@@ -1,11 +1,15 @@
 import type { LocalDate, MonthKey } from '@/app/shared/domain/calendar';
 import type { Cents } from '@/app/shared/domain/money';
+import { getLang, t } from '@/app/shared/i18n';
 
-const MONTHS = [
-  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
-  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
-];
-const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MONTHS = {
+  es: ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+};
+const WEEKDAYS = {
+  es: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
+  en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+};
 
 const groupThousands = (digits: string): string => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
@@ -39,24 +43,45 @@ export const parseDateInput = (text: string): LocalDate | null => {
   return `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}`;
 };
 
+/** "Diciembre 2026" */
 export const monthLabel = (month: MonthKey): string => {
   const [y, m] = month.split('-').map(Number);
-  return `${MONTHS[m - 1]} ${y}`;
+  return `${MONTHS[getLang()][m - 1]} ${y}`;
 };
+
+/** "Ago 2027" */
+export const shortMonth = (month: MonthKey): string => {
+  const [y, m] = month.split('-').map(Number);
+  return `${MONTHS[getLang()][m - 1].slice(0, 3)} ${y}`;
+};
+
+/** Iniciales de lunes a domingo. */
+export const weekInitials = (): string[] => (getLang() === 'en' ? ['M', 'T', 'W', 'T', 'F', 'S', 'S'] : ['L', 'M', 'M', 'J', 'V', 'S', 'D']);
 
 const weekdayOf = (date: LocalDate): string => {
   const [y, m, d] = date.split('-').map(Number);
-  return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return WEEKDAYS[getLang()][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 };
 
-/** "sábado 05/12/2026" */
+/** "Sábado 05/12/2026" */
 export const fullDate = (date: LocalDate): string => `${weekdayOf(date)} ${formatDate(date)}`;
 
-/** "Hoy", "Ayer" o "martes 01/12/2026". */
-export const dayLabel = (date: LocalDate, today: LocalDate, yesterday: LocalDate): string => {
-  if (date === today) return 'Hoy';
-  if (date === yesterday) return 'Ayer';
-  return `${weekdayOf(date)} ${formatDate(date)}`;
+/** "Hoy", "Ayer" o "Martes 01/12/2026". */
+export const dayLabel = (date: LocalDate, today: LocalDate, yesterday: LocalDate): string =>
+  date === today ? t('Hoy') : date === yesterday ? t('Ayer') : fullDate(date);
+
+/** Hora de Lima (UTC−5 fijo): "1:15 p. m." */
+export const timeLabel = (ms: number): string => {
+  const d = new Date(ms - 5 * 60 * 60 * 1000);
+  const h = d.getUTCHours();
+  const half = getLang() === 'en' ? (h < 12 ? 'a.m.' : 'p.m.') : h < 12 ? 'a. m.' : 'p. m.';
+  return `${h % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${half}`;
 };
 
+/** Tiempo desde un momento: "Hoy", "Ayer" o "Hace 3 días". */
+export const agoLabel = (days: number): string => (days <= 0 ? t('Hoy') : days === 1 ? t('Ayer') : t('Hace {n} días', { n: days }));
+
 export const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/** Lo más común: "1 día", "12 días". */
+export const daysText = (n: number): string => plural(n, t('día'), t('días'));

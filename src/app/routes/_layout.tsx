@@ -1,12 +1,21 @@
+import { Poppins_400Regular } from '@expo-google-fonts/poppins/400Regular';
+import { Poppins_500Medium } from '@expo-google-fonts/poppins/500Medium';
+import { Poppins_600SemiBold } from '@expo-google-fonts/poppins/600SemiBold';
+import { Poppins_700Bold } from '@expo-google-fonts/poppins/700Bold';
+import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AppState, useColorScheme, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
 import { createContainer, type Container } from '@/app/main/container';
+import { t } from '@/app/shared/i18n';
 import { IntroAnimada } from '@/app/shared/presentation/components/IntroAnimada';
 import { AppText, Button } from '@/app/shared/presentation/components/primitives';
 import { markJsStart } from '@/app/shared/presentation/perf';
+import { usePrefs } from '@/app/shared/presentation/prefs';
 import { useAppStore } from '@/app/main/session/app-store';
 import { ContainerProvider } from '@/app/main/session/container-context';
 import { ToastHost } from '@/app/main/session/shell-ui';
@@ -28,6 +37,10 @@ const boot = async (): Promise<Container> => {
 };
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({ Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold });
+  const fontsReady = fontsLoaded || fontError !== null; // sin la fuente la app sigue con la del sistema
+  const lang = usePrefs((p) => p.lang);
+  const reduceMotion = usePrefs((p) => p.reduceMotion);
   const scheme = useColorScheme();
   const palette = scheme === 'dark' ? palettes.dark : palettes.light;
   const [container, setContainer] = useState<Container | null>(null);
@@ -38,7 +51,8 @@ export default function RootLayout() {
     if (!showIntro) setIntroDone();
   }, [showIntro, setIntroDone]);
   const user = useAppStore((s) => s.user);
-  const hasProfile = useAppStore((s) => s.profile !== null);
+  const profile = useAppStore((s) => s.profile);
+  const hasProfile = profile !== null;
   const tutorialSeen = useAppStore((s) => s.tutorialSeen);
 
   const start = () => boot().then(setContainer, () => setFailed(true));
@@ -52,14 +66,27 @@ export default function RootLayout() {
     if (!showIntro && (container || failed)) void SplashScreen.hideAsync();
   }, [showIntro, container, failed]);
 
-  // Tras cada cambio de datos (y al abrir) se reprograman los recordatorios: vencimientos nuevos o ya pagados.
+  // Tras cada cambio de datos (y al abrir) se reprograman los recordatorios: vencimientos nuevos, ya pagados u otro idioma.
   const dataVersion = useAppStore((s) => s.dataVersion);
   const userId = user?.id;
   useEffect(() => {
     if (!container || !userId || !hasProfile) return;
     const timer = setTimeout(() => void container.onboarding.refreshReminders(userId).catch(() => undefined), 1000);
     return () => clearTimeout(timer);
-  }, [container, userId, hasProfile, dataVersion]);
+  }, [container, userId, hasProfile, dataVersion, lang]);
+
+  // La racha se calcula una vez por cambio de datos para toda la app.
+  useEffect(() => {
+    if (!container || !userId || !profile) return;
+    let alive = true;
+    container.streaks.summary(userId, profile).then(
+      (streak) => alive && useAppStore.getState().setStreak(streak),
+      () => alive && useAppStore.getState().setStreak(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [container, userId, profile, dataVersion]);
 
   // Al volver a la app (p. ej. al día siguiente) se recargan los datos.
   useEffect(() => {
@@ -73,10 +100,10 @@ export default function RootLayout() {
   if (failed) {
     app = (
       <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 16, backgroundColor: palette.bg }}>
-        <AppText variant="title">No pudimos abrir tus datos</AppText>
-        <AppText muted>Cierra y vuelve a abrir la app. Si continúa, reinicia el celular.</AppText>
+        <AppText variant="title">{t('No pudimos abrir tus datos')}</AppText>
+        <AppText muted>{t('Cierra y vuelve a abrir la app. Si continúa, reinicia el celular.')}</AppText>
         <Button
-          label="Reintentar"
+          label={t('Reintentar')}
           onPress={() => {
             setFailed(false);
             void start();
@@ -88,7 +115,8 @@ export default function RootLayout() {
     app = (
       <ThemeProvider value={{ ...navTheme, colors: { ...navTheme.colors, background: palette.bg } }}>
         <ContainerProvider value={container}>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.bg } }}>
+          {/* Al cambiar el idioma las pantallas se vuelven a montar: t() no es reactivo. */}
+          <Stack key={lang} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.bg } }}>
             {/* Entrar y salir de la sesión cambia de grupo con un fundido breve, no con un deslizamiento. */}
             <Stack.Protected guard={signedIn && hasProfile}>
               <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
@@ -96,12 +124,23 @@ export default function RootLayout() {
               <Stack.Screen name="me-alcanza" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
               <Stack.Screen name="categorias" />
               <Stack.Screen name="pagos-fijos" />
-              <Stack.Screen name="perfil" />
+              <Stack.Screen name="rachas" />
+              <Stack.Screen name="ajustes" />
+              <Stack.Screen name="apariencia" />
+              <Stack.Screen name="idioma" />
+              <Stack.Screen name="recordatorios" />
+              <Stack.Screen name="seguridad" />
+              <Stack.Screen name="respaldo" />
+              <Stack.Screen name="ayuda" />
+              <Stack.Screen name="meta-ahorro" />
+              <Stack.Screen name="mi-perfil" />
             </Stack.Protected>
             <Stack.Protected guard={signedIn && (hasProfile || !tutorialSeen)}>
               <Stack.Screen name="tutorial" options={{ animation: 'fade' }} />
             </Stack.Protected>
-            <Stack.Protected guard={signedIn}>
+            <Stack.Protected guard={signedIn && !hasProfile}>
+              <Stack.Screen name="bienvenida" options={{ animation: 'fade' }} />
+              {/* Con perfil deja de existir: al terminar la configuración, el guardia lleva a Inicio. */}
               <Stack.Screen name="configuracion" />
             </Stack.Protected>
             <Stack.Protected guard={!signedIn}>
@@ -115,8 +154,10 @@ export default function RootLayout() {
   }
 
   // La app se monta debajo de la intro mientras esta se reproduce; la intro solo se desvanece encima.
+  if (!fontsReady) return null;
   return (
-    <View style={{ flex: 1, backgroundColor: palette.bg }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: palette.bg }}>
+      <ReducedMotionConfig mode={reduceMotion ? ReduceMotion.Always : ReduceMotion.System} />
       {/* La cabecera de acceso es verde azulado: íconos claros ahí; en el resto, según el tema. */}
       <StatusBar style={!showIntro && !signedIn ? 'light' : scheme === 'dark' ? 'light' : 'dark'} />
       {/* Mientras dura la intro, la app de debajo no existe para TalkBack ni VoiceOver. */}
@@ -137,6 +178,6 @@ export default function RootLayout() {
           }}
         />
       )}
-    </View>
+    </GestureHandlerRootView>
   );
 }

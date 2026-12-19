@@ -2,7 +2,7 @@ import { DomainError } from '@/app/shared/domain/errors';
 import { assertPasswordStrength, normalizeUsername, type User } from '@/app/features/auth/domain/user';
 import type { AuthDeps } from './ports';
 
-export const makeAuth = ({ users, hasher, session }: AuthDeps) => ({
+export const makeAuth = ({ users, hasher, session, uow, clearUserData }: AuthDeps) => ({
   async register(rawUsername: string, password: string): Promise<User> {
     const username = normalizeUsername(rawUsername);
     assertPasswordStrength(password);
@@ -23,6 +23,22 @@ export const makeAuth = ({ users, hasher, session }: AuthDeps) => ({
   },
 
   logout: () => session.clear(),
+
+  async changePassword(user: User, current: string, next: string): Promise<void> {
+    const found = await users.findByUsername(user.username);
+    if (!found || !(await hasher.verify(current, found.credentials))) throw new DomainError('CONTRASENA_ACTUAL', 'actual');
+    assertPasswordStrength(next);
+    await users.updateCredentials(user.id, await hasher.hash(next));
+  },
+
+  /** Borra la cuenta y todos sus datos en una sola transacción. No se puede deshacer. */
+  async deleteAccount(userId: number): Promise<void> {
+    await uow.run(async () => {
+      await clearUserData(userId);
+      await users.remove(userId);
+    });
+    await session.clear();
+  },
 
   async restore(): Promise<User | null> {
     const userId = await session.load();

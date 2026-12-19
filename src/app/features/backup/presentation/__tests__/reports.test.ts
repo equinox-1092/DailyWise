@@ -31,7 +31,7 @@ describe('PDF (HTML)', () => {
     expect(html).not.toMatch(/<img|<b>/);
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(html).toContain('&lt;b&gt;Comida&lt;/b&gt; &amp; &quot;más&quot;');
-    expect(html).toContain('diciembre 2026');
+    expect(html).toContain('Diciembre 2026');
     expect(html).toContain('S/ 1,234.50');
   });
 });

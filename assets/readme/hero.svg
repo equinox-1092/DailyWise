@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
   <title id="title">DailyWise: know what you can spend today</title>
-  <desc id="desc">The DailyWise mark and wordmark beside the app's home card, which reads "Puedes gastar hoy: S/ 102.85". The amount is worked example A from the architecture document: (1,900 minus 200 minus 210 minus 50) divided by 14 days.</desc>
+  <desc id="desc">The DailyWise mark and wordmark beside the app's home card, which reads "Disponible hoy: S/ 102.85". The amount is worked example A from the architecture document: (1,900 minus 200 minus 210 minus 50) divided by 14 days.</desc>
 
   <rect width="1200" height="420" rx="24" fill="#0A524C"/>
 
@@ -29,23 +29,23 @@
   </g>
 
   <g id="project-proof" font-family="Roboto, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif">
-    <rect x="672" y="40" width="480" height="340" rx="20" fill="#F6F6F3"/>
+    <rect x="672" y="40" width="480" height="340" rx="20" fill="#F8F9FA"/>
 
     <g id="today-card">
-      <rect x="696" y="64" width="432" height="216" rx="16" fill="#FFFFFF" stroke="#E2E2DD" stroke-width="1.5"/>
-      <text x="720" y="104" font-size="20" font-weight="500" fill="#5E6267">Puedes gastar hoy</text>
-      <circle cx="1092" cy="97" r="12" fill="none" stroke="#0F6E66" stroke-width="2.5"/>
-      <text x="1092" y="104" font-size="18" font-weight="700" fill="#0F6E66" text-anchor="middle">?</text>
-      <text x="718" y="168" font-size="58" font-weight="700" letter-spacing="-1" fill="#16181A">S/ 102.85</text>
-      <text x="720" y="202" font-size="20" fill="#5E6267">Gastado S/ 0.00 de S/ 102.85</text>
+      <rect x="696" y="64" width="432" height="216" rx="16" fill="#FFFFFF" stroke="#E0E3E1" stroke-width="1.5"/>
+      <text x="720" y="104" font-size="20" font-weight="500" fill="#5B5F5E">Disponible hoy</text>
+      <circle cx="1092" cy="97" r="12" fill="none" stroke="#0F766E" stroke-width="2.5"/>
+      <text x="1092" y="104" font-size="18" font-weight="700" fill="#0F766E" text-anchor="middle">?</text>
+      <text x="718" y="168" font-size="58" font-weight="700" letter-spacing="-1" fill="#202124">S/ 102.85</text>
+      <text x="720" y="202" font-size="20" fill="#5B5F5E">Gastado: S/ 0.00</text>
       <rect x="720" y="216" width="384" height="8" rx="4" fill="#EEEEEA"/>
       <rect x="720" y="236" width="122" height="30" rx="15" fill="#E1F2E6"/>
-      <circle cx="740" cy="251" r="8" fill="none" stroke="#17733A" stroke-width="2.5"/>
-      <path d="M736 251 l3 3 l5 -6" fill="none" stroke="#17733A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="756" y="257" font-size="18" font-weight="500" fill="#17733A">Vas bien</text>
+      <circle cx="740" cy="251" r="8" fill="none" stroke="#137333" stroke-width="2.5"/>
+      <path d="M736 251 l3 3 l5 -6" fill="none" stroke="#137333" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="756" y="257" font-size="18" font-weight="500" fill="#137333">Vas bien</text>
     </g>
 
-    <text x="700" y="322" font-size="22" font-weight="600" fill="#16181A">(1,900 − 200 − 210 − 50) ÷ 14 days</text>
-    <text x="700" y="354" font-size="18" fill="#5E6267">Worked example A, docs/ARCHITECTURE.md</text>
+    <text x="700" y="322" font-size="22" font-weight="600" fill="#202124">(1,900 − 200 − 210 − 50) ÷ 14 days</text>
+    <text x="700" y="354" font-size="18" fill="#5B5F5E">Worked example A, docs/ARCHITECTURE.md</text>
   </g>
 </svg>

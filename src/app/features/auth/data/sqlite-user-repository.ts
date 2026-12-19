@@ -28,6 +28,21 @@ export const sqliteUserRepository = (db: Db): UserRepository => ({
     return db.getFirstAsync<User>('SELECT id, username FROM users WHERE id = ?', id);
   },
 
+  async updateCredentials(id, c) {
+    await db.runAsync(
+      'UPDATE users SET password_hash = ?, salt = ?, iterations = ?, algorithm = ? WHERE id = ?',
+      c.hash,
+      c.salt,
+      c.iterations,
+      c.algorithm,
+      id,
+    );
+  },
+
+  async remove(id) {
+    await db.runAsync('DELETE FROM users WHERE id = ?', id); // user_settings cae en cascada
+  },
+
   async create(username, c) {
     const result = await db.runAsync(
       'INSERT INTO users (username, password_hash, salt, iterations, algorithm, created_at) VALUES (?, ?, ?, ?, ?, ?)',

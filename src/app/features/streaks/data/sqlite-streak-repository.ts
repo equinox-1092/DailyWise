@@ -11,6 +11,15 @@ interface ClosureRow {
   monthly_best_end: number;
 }
 
+const toClosure = (r: ClosureRow): MonthClosure => ({
+  month: r.month,
+  dailyStreakEnd: r.daily_streak_end,
+  dailyBestEnd: r.daily_best_end,
+  savingsOutcome: r.savings_outcome,
+  monthlyStreakEnd: r.monthly_streak_end,
+  monthlyBestEnd: r.monthly_best_end,
+});
+
 export const sqliteStreakRepository = (db: Db): StreakRepository => ({
   async confirmationsBetween(userId, from, to) {
     const rows = await db.getAllAsync<{ local_date: string }>(
@@ -31,20 +40,13 @@ export const sqliteStreakRepository = (db: Db): StreakRepository => ({
   },
 
   async lastClosure(userId) {
-    const r = await db.getFirstAsync<ClosureRow>(
-      'SELECT * FROM month_closures WHERE user_id = ? ORDER BY month DESC LIMIT 1',
-      userId,
-    );
-    if (!r) return null;
-    const closure: MonthClosure = {
-      month: r.month,
-      dailyStreakEnd: r.daily_streak_end,
-      dailyBestEnd: r.daily_best_end,
-      savingsOutcome: r.savings_outcome,
-      monthlyStreakEnd: r.monthly_streak_end,
-      monthlyBestEnd: r.monthly_best_end,
-    };
-    return closure;
+    const row = await db.getFirstAsync<ClosureRow>('SELECT * FROM month_closures WHERE user_id = ? ORDER BY month DESC LIMIT 1', userId);
+    return row ? toClosure(row) : null;
+  },
+
+  async closureOf(userId, month) {
+    const row = await db.getFirstAsync<ClosureRow>('SELECT * FROM month_closures WHERE user_id = ? AND month = ?', userId, month);
+    return row ? toClosure(row) : null;
   },
 
   // INSERT OR IGNORE: si dos cierres coinciden, gana el primero y el mes queda fijo.

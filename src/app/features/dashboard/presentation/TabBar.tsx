@@ -2,61 +2,72 @@ import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText, Icon, type IconName } from '@/app/shared/presentation/components/primitives';
-import { radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { msg, t } from '@/app/shared/i18n';
+import { AppText, Icon, type IconName, Press } from '@/app/shared/presentation/components/primitives';
+import { layout, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
 const TABS: Record<string, { label: string; icon: IconName; activeIcon: IconName }> = {
-  index: { label: 'Inicio', icon: 'home-outline', activeIcon: 'home' },
-  movimientos: { label: 'Movimientos', icon: 'format-list-bulleted', activeIcon: 'format-list-bulleted' },
-  metas: { label: 'Metas', icon: 'flag-outline', activeIcon: 'flag' },
-  resumen: { label: 'Resumen', icon: 'chart-donut', activeIcon: 'chart-donut' },
+  index: { label: msg('Inicio'), icon: 'home-outline', activeIcon: 'home' },
+  movimientos: { label: msg('Movimientos'), icon: 'receipt-text-outline', activeIcon: 'receipt-text' },
+  metas: { label: msg('Metas'), icon: 'flag-outline', activeIcon: 'flag' },
+  resumen: { label: msg('Resumen'), icon: 'chart-box-outline', activeIcon: 'chart-box' },
+  perfil: { label: msg('Perfil'), icon: 'account-outline', activeIcon: 'account' },
 };
 
-/** Barra inferior con el botón "+" de registro siempre visible en el centro. */
+/** Barra inferior: cinco pestañas con icono y texto. La activa lleva el icono relleno. */
 export const TabBar = ({ state, navigateToTab }: BottomTabBarProps) => {
   const c = useTheme();
   const insets = useSafeAreaInsets();
-  const routes = state.routes.filter((r) => TABS[r.name]);
-  const half = Math.ceil(routes.length / 2);
-
-  const tab = (route: (typeof routes)[number]) => {
-    const focused = state.routes[state.index]?.key === route.key;
-    const t = TABS[route.name];
-    return (
-      <Pressable
-        key={route.key}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: focused }}
-        accessibilityLabel={t.label}
-        onPress={() => !focused && navigateToTab(route.key)}
-        style={s.tab}
-      >
-        <Icon name={focused ? t.activeIcon : t.icon} color={focused ? c.primary : c.textMuted} />
-        <AppText variant="caption" color={focused ? c.primary : c.textMuted} numberOfLines={1}>
-          {t.label}
-        </AppText>
-      </Pressable>
-    );
-  };
-
   return (
-    <View style={[s.bar, { backgroundColor: c.surface, borderTopColor: c.border, paddingBottom: insets.bottom }]}>
-      {routes.slice(0, half).map(tab)}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Registrar gasto o ingreso"
+    <View accessibilityRole="tablist" style={[s.bar, { backgroundColor: c.surface, borderTopColor: c.border, paddingBottom: insets.bottom }]}>
+      {state.routes
+        .filter((r) => TABS[r.name])
+        .map((route) => {
+          const focused = state.routes[state.index]?.key === route.key;
+          const tab = TABS[route.name];
+          const color = focused ? c.primary : c.textMuted;
+          return (
+            <Pressable
+              key={route.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: focused }}
+              accessibilityLabel={t(tab.label)}
+              onPress={() => !focused && navigateToTab(route.key)}
+              style={s.tab}
+            >
+              <Icon name={focused ? tab.activeIcon : tab.icon} size={24} color={color} />
+              {/* Una línea que se ajusta al ancho: con texto grande, "Movimientos" no cabe en un quinto de pantalla. */}
+              <AppText variant="caption" color={color} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} style={s.label}>
+                {t(tab.label)}
+              </AppText>
+            </Pressable>
+          );
+        })}
+    </View>
+  );
+};
+
+/** Botón "+" flotante. Va fuera de la barra: Android no entrega toques fuera del contenedor. */
+export const RegisterFab = () => {
+  const c = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View pointerEvents="box-none" style={[s.fabBox, { bottom: insets.bottom + layout.tabBar + space.lg }]}>
+      <Press
+        accessibilityLabel={t('Registrar gasto o ingreso')}
         onPress={() => router.push('/registrar')}
-        style={({ pressed }) => [s.add, { backgroundColor: c.primary }, pressed && { transform: [{ scale: 0.96 }] }]}
+        style={[s.fab, { backgroundColor: c.primary, boxShadow: c.floatShadow }]}
       >
-        <Icon name="plus" size={30} color={c.onPrimary} />
-      </Pressable>
-      {routes.slice(half).map(tab)}
+        <Icon name="plus" size={28} color={c.onPrimary} />
+      </Press>
     </View>
   );
 };
 
 const s = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space.xs },
-  tab: { flex: 1, minHeight: TOUCH + 8, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  add: { width: 60, height: 60, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', marginTop: -20 },
+  bar: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
+  tab: { flex: 1, height: layout.tabBar, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  label: { fontSize: 11, paddingHorizontal: 2 },
+  fabBox: { position: 'absolute', right: space.page },
+  fab: { width: layout.fab, height: layout.fab, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
 });

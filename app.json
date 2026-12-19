@@ -36,10 +36,10 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 77,
           "resizeMode": "contain",
-          "backgroundColor": "#F6F6F3",
+          "backgroundColor": "#F8F9FA",
           "dark": {
             "image": "./assets/images/splash-icon.png",
-            "backgroundColor": "#0E0F10"
+            "backgroundColor": "#121515"
           }
         }
       ],
@@ -48,7 +48,7 @@
       [
         "expo-notifications",
         {
-          "color": "#0F6E66"
+          "color": "#0F766E"
         }
       ],
       [

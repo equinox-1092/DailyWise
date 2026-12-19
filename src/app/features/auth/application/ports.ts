@@ -1,4 +1,4 @@
-import type { Clock } from '@/app/shared/application/ports';
+import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
 import type { StoredCredentials } from '../domain/user';
 import type { UserRepository } from '../domain/user-repository';
 
@@ -15,7 +15,10 @@ export interface SessionStore {
 
 export interface AuthDeps {
   clock: Clock;
+  uow: UnitOfWork;
   hasher: PasswordHasher;
   session: SessionStore;
   users: UserRepository;
+  /** Borra todos los datos del usuario en los demás contextos. Lo provee la raíz de composición. */
+  clearUserData: (userId: number) => Promise<void>;
 }

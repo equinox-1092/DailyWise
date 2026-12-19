@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
+import type { StreakSummary } from '@/app/features/streaks/application/streaks';
 import type { User } from '@/app/features/auth/domain/user';
 
 interface Toast {
@@ -18,6 +19,9 @@ interface AppState {
   /** Sube tras cada escritura: las pantallas que lo leen recargan sus datos. */
   dataVersion: number;
   toast: Toast | null;
+  /** Racha al día: la carga la raíz una vez y la usan la cabecera, Inicio y Rachas. */
+  streak: StreakSummary | null;
+  streakFailed: boolean;
   /** Último usuario/perfil no nulos: evitan fallos en el último render tras cerrar sesión. */
   lastUserId: number;
   lastProfile: FinancialProfile | null;
@@ -25,6 +29,7 @@ interface AppState {
   setProfile: (profile: FinancialProfile) => void;
   setTutorialSeen: (seen: boolean) => void;
   setIntroDone: () => void;
+  setStreak: (streak: StreakSummary | null) => void;
   invalidate: () => void;
   showToast: (t: Omit<Toast, 'id'>) => void;
   hideToast: () => void;
@@ -37,16 +42,22 @@ export const useAppStore = create<AppState>((set) => ({
   introDone: false,
   dataVersion: 0,
   toast: null,
+  streak: null,
+  streakFailed: false,
   lastUserId: 0,
   lastProfile: null,
   setSession: (s) =>
     set((st) => ({
       ...s,
+      streak: null,
+      streakFailed: false,
       lastUserId: s.user?.id ?? st.lastUserId,
       lastProfile: s.profile ?? st.lastProfile,
     })),
   setProfile: (profile) => set((st) => ({ profile, lastProfile: profile, dataVersion: st.dataVersion + 1 })),
   setTutorialSeen: (tutorialSeen) => set({ tutorialSeen }),
+  /** null: no se pudo calcular. Se conserva la anterior para no parpadear. */
+  setStreak: (streak) => set((st) => ({ streak: streak ?? st.streak, streakFailed: streak === null })),
   setIntroDone: () => set({ introDone: true }),
   invalidate: () => set((st) => ({ dataVersion: st.dataVersion + 1 })),
   showToast: (t) => set({ toast: { ...t, id: Date.now() } }),

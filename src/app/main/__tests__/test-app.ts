@@ -6,7 +6,7 @@ import { sqliteCategoryRepository } from '@/app/features/categories/data/sqlite-
 import { sqliteFixedPaymentRepository } from '@/app/features/fixed-payments/data/sqlite-fixed-payment-repository';
 import type { MovementDraft } from '@/app/features/movements/domain/movement';
 import { sqliteMovementRepository } from '@/app/features/movements/data/sqlite-movement-repository';
-import type { Reminder } from '@/app/features/onboarding/application/ports';
+import type { Reminder, ReminderChoices } from '@/app/features/onboarding/application/ports';
 import { sqliteSetupRepository } from '@/app/features/onboarding/data/sqlite-setup-repository';
 import type { SetupDraft } from '@/app/features/onboarding/domain/setup-draft';
 import { sqliteGoalRepository } from '@/app/features/goals/data/sqlite-goal-repository';
@@ -27,6 +27,7 @@ export const setupApp = () => {
   let now = limaNoon('2026-12-16');
   const reminders: Reminder[][] = [];
   const shared: { name: string; content: string }[] = [];
+  const choices: ReminderChoices = { gastos: false, pagos: true, sueldo: true, resumen: false };
   let picked: string | null = null;
   const deps: AppDeps = {
     clock: { now: () => now },
@@ -36,6 +37,7 @@ export const setupApp = () => {
     },
     session: { load: async () => null, save: async () => undefined, clear: async () => undefined },
     notifier: { ensurePermission: async () => true, replaceAll: async (r) => void reminders.push(r) },
+    reminderChoices: () => choices,
     uow: sqliteUnitOfWork(db),
     users: sqliteUserRepository(db),
     profiles: sqliteProfileRepository(db),
@@ -53,9 +55,17 @@ export const setupApp = () => {
       sharePdf: async (name, content) => void shared.push({ name, content }),
       pickText: async () => picked,
     },
+    cipher: {
+      encrypt: async (text, password) => ({ salt: 'AA==', iv: 'AA==', tag: btoa(password), data: Buffer.from(text).toString('base64') }),
+      decrypt: async (s, password) => {
+        if (atob(s.tag) !== password) throw new Error('clave');
+        return Buffer.from(s.data, 'base64').toString();
+      },
+    },
   };
   return {
     db,
+    choices,
     reminders,
     shared,
     pick: (text: string | null) => {

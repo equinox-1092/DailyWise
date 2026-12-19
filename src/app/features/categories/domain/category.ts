@@ -1,4 +1,5 @@
 import { DomainError } from '@/app/shared/domain/errors';
+import { msg } from '@/app/shared/i18n';
 import { assertNonNegative, type BasisPoints, type Cents, percentOf } from '@/app/shared/domain/money';
 
 export interface Category {
@@ -27,14 +28,14 @@ interface DefaultCategory {
  * Es un punto de partida explicable, no una regla: el usuario lo edita.
  */
 export const DEFAULT_CATEGORIES: readonly DefaultCategory[] = [
-  { name: 'Comida', icon: 'food-apple-outline', share: 3500 },
-  { name: 'Servicios', icon: 'lightning-bolt-outline', share: 1000 },
-  { name: 'Transporte', icon: 'bus', share: 1500 },
-  { name: 'Juegos', icon: 'gamepad-variant-outline', share: 700 },
-  { name: 'Salud', icon: 'heart-pulse', share: 800 },
-  { name: 'Educación', icon: 'school-outline', share: 800 },
-  { name: 'Ropa', icon: 'tshirt-crew-outline', share: 700 },
-  { name: 'Otros', icon: 'dots-horizontal-circle-outline', share: 1000 },
+  { name: msg('Comida'), icon: 'food-apple-outline', share: 3500 },
+  { name: msg('Servicios'), icon: 'lightning-bolt-outline', share: 1000 },
+  { name: msg('Transporte'), icon: 'bus', share: 1500 },
+  { name: msg('Juegos'), icon: 'gamepad-variant-outline', share: 700 },
+  { name: msg('Salud'), icon: 'heart-pulse', share: 800 },
+  { name: msg('Educación'), icon: 'school-outline', share: 800 },
+  { name: msg('Ropa'), icon: 'tshirt-crew-outline', share: 700 },
+  { name: msg('Otros'), icon: 'dots-horizontal-circle-outline', share: 1000 },
 ];
 
 export const suggestCategoryBudgets = (freeMoneyCents: Cents): Record<string, Cents> =>

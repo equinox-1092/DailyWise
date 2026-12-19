@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { t } from '@/app/shared/i18n';
 import type { Notifier, Reminder } from '@/app/features/onboarding/application/ports';
 
 const CHANNEL_ID = 'recordatorios';
@@ -24,7 +25,7 @@ Notifications.setNotificationHandler({
 const ensureChannel = async () => {
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-    name: 'Recordatorios de pagos y cobros',
+    name: t('Recordatorios'),
     // eslint-disable-next-line import/namespace -- enum reexportado desde los tipos; existe en tiempo de ejecución.
     importance: Notifications.AndroidImportance.DEFAULT,
   });

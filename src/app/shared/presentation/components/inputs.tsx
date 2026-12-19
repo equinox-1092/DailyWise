@@ -1,18 +1,18 @@
 import { type Ref, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, type TextInputInstance, type TextInputProps, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import type { LocalDate } from '@/app/shared/domain/calendar';
 import { parseAmountInput } from '@/app/shared/domain/money';
+import { t } from '@/app/shared/i18n';
 import { centsToInput, formatDate, parseDateInput } from '@/app/shared/presentation/format/format';
-import { easeOut, motion, radius, space, TOUCH, type, useTheme } from '@/app/shared/presentation/theme/tokens';
-import { AppText, Chip, Icon, type IconName, Wrap } from './primitives';
+import { useReduceMotion } from '@/app/shared/presentation/prefs';
+import { easeOut, motion, radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { AppText, Chip, Icon, type IconName, IconTile, Press, type Tone, useCardStyle, useTextStyle, Wrap } from './primitives';
 
 /**
  * Campo de texto con etiqueta visible y error debajo (no solo color: icono + texto).
- * Estados: normal, enfocado (anillo de acento), error y deshabilitado (`editable={false}`).
+ * Estados: normal, enfocado (anillo de acento), error (fondo rojo suave) y deshabilitado (`editable={false}`).
  * Con `secureTextEntry` muestra el botón para ver u ocultar la contraseña.
- * `floating`: la etiqueta vive dentro del campo y sube al enfocarlo o al tener texto;
- * el `placeholder` (un ejemplo) solo se ve con la etiqueta arriba.
  */
 export const TextField = ({
   label,
@@ -20,8 +20,6 @@ export const TextField = ({
   hint,
   icon,
   ref,
-  floating,
-  placeholder,
   secureTextEntry,
   editable = true,
   onFocus,
@@ -32,10 +30,10 @@ export const TextField = ({
   error?: string;
   hint?: string;
   icon?: IconName;
-  floating?: boolean;
   ref?: Ref<TextInputInstance>;
 }) => {
   const c = useTheme();
+  const text = useTextStyle('body');
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(true);
   // El anillo de foco es una capa encima del borde: solo se anima su opacidad.
@@ -46,26 +44,13 @@ export const TextField = ({
     ring.set(withTiming(on ? 1 : 0, { duration: motion.fast, easing: easeOut }));
   };
   const accent = error ? c.bad : c.primary;
-  // Etiqueta flotante: sube y se achica con transform (hilo de UI); nunca mueve el layout.
-  const up = focused || Boolean(rest.value);
-  const lift = useSharedValue(up ? 1 : 0);
-  useEffect(() => {
-    lift.set(withTiming(up ? 1 : 0, { duration: motion.fast, easing: easeOut }));
-  }, [up, lift]);
-  const labelStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -11 * lift.get() }, { scale: 1 - 0.22 * lift.get() }],
-  }));
   return (
     <View style={{ gap: space.xs, opacity: editable ? 1 : 0.5 }}>
-      {!floating && (
-        <AppText variant="label" color={error || focused ? accent : c.text}>
-          {label}
-        </AppText>
-      )}
-      <View
-        style={[s.field, floating && s.fieldFloating, { backgroundColor: c.surface, borderColor: error ? c.bad : c.border }]}
-      >
-        {icon && <Icon name={icon} size={20} color={focused ? c.primary : c.textMuted} />}
+      <AppText variant="caption" color={error || focused ? accent : c.textMuted}>
+        {label}
+      </AppText>
+      <View style={[s.field, { backgroundColor: error ? c.badSoft : c.surfaceAlt, borderColor: error ? c.bad : c.borderStrong }]}>
+        {icon && <Icon name={icon} size={20} color={error ? c.bad : focused ? c.primary : c.textMuted} />}
         <TextInput
           {...rest}
           ref={ref}
@@ -81,21 +66,15 @@ export const TextField = ({
             focus(false);
             onBlur?.(e);
           }}
-          placeholder={floating && !up ? undefined : placeholder}
           placeholderTextColor={c.textMuted}
-          style={[s.input, type.body, floating && s.inputFloating, { color: c.text }]}
+          selectionColor={accent}
+          cursorColor={accent}
+          style={[s.input, text, { lineHeight: undefined, color: error ? c.onBadSoft : c.text }]}
         />
-        {floating && (
-          <View pointerEvents="none" style={[s.floatLabel, { left: icon ? s.field.paddingHorizontal + 28 : s.field.paddingHorizontal }]}>
-            <Animated.Text style={[type.body, s.labelOrigin, { color: error || focused ? accent : c.textMuted }, labelStyle]}>
-              {label}
-            </Animated.Text>
-          </View>
-        )}
         {secureTextEntry && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={hidden ? 'Mostrar contraseña' : 'Ocultar contraseña'}
+            accessibilityLabel={hidden ? t('Mostrar contraseña') : t('Ocultar contraseña')}
             onPress={() => setHidden((h) => !h)}
             disabled={!editable}
             style={s.eye}
@@ -121,18 +100,24 @@ export const TextField = ({
   );
 };
 
-/** Casilla con su texto: toda la fila es el área táctil (48 dp). */
+/** Casilla con su texto: toda la fila es el área táctil (48 dp). La palomita entra con un pequeño rebote. */
 export const Checkbox = ({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) => {
   const c = useTheme();
+  const reduce = useReduceMotion();
+  const p = useSharedValue(checked ? 1 : 0);
+  useEffect(() => {
+    const to = checked ? 1 : 0;
+    p.set(reduce ? withTiming(to, { duration: motion.fast }) : withSpring(to, { duration: 320, dampingRatio: 0.7 }));
+  }, [checked, p, reduce]);
+  const mark = useAnimatedStyle(() => ({ opacity: Math.min(1, p.get()), transform: [{ scale: 0.5 + 0.5 * p.get() }] }));
   return (
-    <Pressable
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
-      onPress={() => onChange(!checked)}
-      style={({ pressed }) => [s.check, pressed && { opacity: 0.7 }]}
-    >
-      <Icon name={checked ? 'checkbox-marked' : 'checkbox-blank-outline'} color={checked ? c.primary : c.textMuted} />
-      <AppText>{label}</AppText>
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={() => onChange(!checked)} style={s.check}>
+      <View style={[s.box, { borderColor: c.borderStrong }]}>
+        <Animated.View style={[s.boxFill, { backgroundColor: c.primary }, mark]}>
+          <Icon name="check-bold" size={14} color={c.onPrimary} />
+        </Animated.View>
+      </View>
+      <AppText style={{ flexShrink: 1 }}>{label}</AppText>
     </Pressable>
   );
 };
@@ -154,7 +139,7 @@ export const MoneyField = ({
   <TextField
     label={label}
     value={value}
-    onChangeText={(t) => onChange(t, parseAmountInput(t))}
+    onChangeText={(v) => onChange(v, parseAmountInput(v))}
     keyboardType="decimal-pad"
     placeholder="S/ 0.00"
     error={error}
@@ -183,9 +168,9 @@ export const CentsInput = ({
       value={text}
       error={error}
       hint={hint}
-      onChange={(t, c) => {
-        setText(t);
-        onCents(t.trim() === '' ? null : (c ?? -1));
+      onChange={(v, parsed) => {
+        setText(v);
+        onCents(v.trim() === '' ? null : (parsed ?? -1));
       }}
     />
   );
@@ -210,13 +195,13 @@ export const DateInput = ({
     <TextField
       label={label}
       value={text}
-      placeholder="dd/mm/aaaa"
+      placeholder={t('dd/mm/aaaa')}
       keyboardType="numbers-and-punctuation"
       error={error}
       hint={hint}
-      onChangeText={(t) => {
-        setText(t);
-        onDate(t.trim() === '' ? null : (parseDateInput(t) ?? ''));
+      onChangeText={(v) => {
+        setText(v);
+        onDate(v.trim() === '' ? null : (parseDateInput(v) ?? ''));
       }}
     />
   );
@@ -227,54 +212,74 @@ export function Choice<T extends string>({
   value,
   onChange,
 }: {
-  options: readonly { value: T; label: string; icon?: string }[];
+  options: readonly { value: T; label: string; icon?: string; tone?: Tone }[];
   value: T | null | undefined;
   onChange: (v: T) => void;
 }) {
   return (
     <Wrap>
       {options.map((o) => (
-        <Chip key={o.value} label={o.label} icon={o.icon} selected={value === o.value} onPress={() => onChange(o.value)} />
+        <Chip key={o.value} label={o.label} icon={o.icon} tone={o.tone} selected={value === o.value} onPress={() => onChange(o.value)} />
       ))}
     </Wrap>
   );
 }
 
-/** Opción grande con título y ejemplo, para preguntas del perfil. */
+/** Opción grande con título y ejemplo, para preguntas del perfil. `compact`: en columnas, con el texto debajo. */
 export const OptionCard = ({
   title,
   example,
   icon,
   selected,
   onPress,
+  compact,
 }: {
   title: string;
   example: string;
   icon: string;
   selected: boolean;
   onPress: () => void;
+  compact?: boolean;
 }) => {
   const c = useTheme();
+  const card = useCardStyle(selected ? 'primary' : 'surface');
+  const fg = selected ? c.onPrimarySoft : c.text;
+  const tile = <IconTile icon={icon} tone="neutral" solid={selected} />;
+  const mark = <Icon name={selected ? 'check-circle' : 'circle-outline'} size={20} color={selected ? c.primary : c.borderStrong} />;
+  const copy = (
+    <View style={compact ? undefined : { flex: 1 }}>
+      <AppText variant="heading" color={fg}>
+        {title}
+      </AppText>
+      <AppText variant="caption" color={selected ? c.onPrimarySoft : c.textMuted}>
+        {example}
+      </AppText>
+    </View>
+  );
   return (
-    <Pressable
+    <Press
       accessibilityRole="radio"
-      accessibilityState={{ selected }}
+      accessibilityLabel={`${title}. ${example}`}
+      accessibilityState={{ checked: selected }}
       onPress={onPress}
-      style={({ pressed }) => [
-        s.option,
-        { backgroundColor: selected ? c.primarySoft : c.surface, borderColor: selected ? c.primary : c.borderStrong },
-        pressed && { transform: [{ scale: 0.98 }] },
-      ]}
+      style={[compact ? s.optionCompact : s.option, card, selected && { borderColor: c.primary }]}
     >
-      <Icon name={icon} size={28} color={selected ? c.primary : c.textMuted} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <AppText variant="heading">{title}</AppText>
-        <AppText variant="caption" muted>
-          {example}
-        </AppText>
-      </View>
-      <Icon name={selected ? 'radiobox-marked' : 'radiobox-blank'} color={selected ? c.primary : c.textMuted} />
-    </Pressable>
+      {compact ? (
+        <>
+          <View style={s.optionTop}>
+            {tile}
+            {mark}
+          </View>
+          {copy}
+        </>
+      ) : (
+        <>
+          {tile}
+          {copy}
+          {mark}
+        </>
+      )}
+    </Press>
   );
 };
 
@@ -283,27 +288,19 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    minHeight: TOUCH + 4,
+    minHeight: TOUCH,
     borderWidth: 1,
     borderRadius: radius.md,
     paddingHorizontal: space.md,
   },
-  input: { flex: 1, minHeight: TOUCH + 4, paddingHorizontal: 0 },
-  fieldFloating: { minHeight: 56 },
-  inputFloating: { minHeight: 56, paddingTop: 20, paddingBottom: 4 },
-  floatLabel: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' },
-  labelOrigin: { transformOrigin: 'left center' },
+  input: { flex: 1, minHeight: TOUCH, paddingHorizontal: 0, paddingVertical: space.sm },
   check: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: TOUCH, alignSelf: 'flex-start' },
+  box: { width: 22, height: 22, borderRadius: radius.sm - 2, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  boxFill: { position: 'absolute', top: -1.5, left: -1.5, width: 22, height: 22, borderRadius: radius.sm - 2, alignItems: 'center', justifyContent: 'center' },
   ring: { position: 'absolute', top: -1, left: -1, right: -1, bottom: -1, borderWidth: 2, borderRadius: radius.md },
   eye: { width: TOUCH, height: TOUCH, marginRight: -space.md, alignItems: 'center', justifyContent: 'center' },
   errorRow: { flexDirection: 'row', gap: space.xs, alignItems: 'center' },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    padding: space.lg,
-    borderRadius: radius.lg,
-    borderWidth: 1.5,
-    minHeight: TOUCH + 24,
-  },
+  option: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.lg, borderWidth: 1.5 },
+  optionCompact: { flex: 1, gap: space.sm, padding: space.md, borderRadius: radius.lg, borderWidth: 1.5 },
+  optionTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
 });

@@ -1,12 +1,12 @@
 # DailyWise: visual direction
 
-Recorded in Phase 2 from what was built in Phase 1. Every new screen follows it. The values below come from `src/app/shared/presentation/theme/tokens.ts`; if the two disagree, the code wins and this file gets updated.
+The direction comes from the mockups in `docs/nuevo_estilo/` (one folder per screen, light and dark). The values below come from `src/app/shared/presentation/theme/palette.ts` and `tokens.ts`; if they disagree, the code wins and this file gets updated.
 
 ## Character
 
-- **An everyday tool, sober and trustworthy.** Nothing competes with the "Puedes gastar hoy" (You can spend today) number.
-- **Dial:** ENERGY 1 / RHYTHM 1 / MOTION 1. Calm, a predictable layout, and motion only as a response: pressing scales buttons to 0.97 and chips and icons to 0.96, and sheets rise from the bottom.
-- **Own motif:** the amount in soles is the protagonist of every screen, and the day grids (streaks) show progress as facts, not as prizes.
+- **An everyday tool, friendly and trustworthy.** Nothing competes with the "Disponible hoy" (Available today) amount.
+- **Dial:** ENERGY 2 / RHYTHM 1 / MOTION 2. A predictable layout, rounded type, and motion that answers what the user did.
+- **Own motif:** the amount in soles leads every screen, and the streak flame is the only warm accent.
 
 ## Color
 
@@ -14,72 +14,91 @@ Recorded in Phase 2 from what was built in Phase 1. Every new screen follows it.
   <img src="../assets/readme/palette.svg" width="100%" alt="DailyWise color tokens: light and dark interface palettes and the fixed brand colors of the mark">
 </p>
 
-- **One accent, teal**, for actions and focus: `primary` `#0F6E66` in light, `#3CC4B5` in dark.
-- **Status colors** (`good`, `warn`, `bad`) only communicate status, and always come with an icon and text. Each has a soft fill (`goodSoft`, `warnSoft`, `badSoft`) for pills and banners.
-- **Warm near-white background** (`#F6F6F3`) and near-black (`#0E0F10`). The theme follows the system.
-- **AA contrast in both modes.** Control outlines (`borderStrong`: `#8F938D` light, `#6B7075` dark) reach 3:1 on the surface so chips and options look tappable.
+- **The user picks the theme** in Ajustes → Apariencia: Claro, Oscuro or Sistema (the default).
+- **Teal is for actions.** Amber (`accent`) belongs to streaks and nothing else.
+- **Status colors** (`good`, `warn`, `bad`) only communicate status, and always come with an icon or text.
+- **AA contrast in both themes**, checked by `theme/__tests__/contrast.test.ts`: 4.5:1 for text and 3:1 for control outlines. Where a mockup value fell short (the dark `borderStrong`), the code uses a lighter one.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `bg` | `#F6F6F3` | `#0E0F10` | Screen background |
-| `surface` | `#FFFFFF` | `#18191B` | Cards and sheets |
-| `surfaceAlt` | `#EEEEEA` | `#232528` | Tracks, secondary fills |
-| `text` | `#16181A` | `#F1F1EE` | Body text and amounts |
-| `textMuted` | `#5E6267` | `#A3A7AC` | Labels and captions |
-| `border` | `#E2E2DD` | `#2C2E31` | Card outlines |
-| `borderStrong` | `#8F938D` | `#6B7075` | Unselected chips and options |
-| `primary` | `#0F6E66` | `#3CC4B5` | Actions and focus |
-| `primarySoft` | `#DDEFEC` | `#123430` | Secondary button fill |
-| `good` | `#17733A` | `#5BD38A` | "Vas bien", income |
-| `warn` | `#9A5B00` | `#F2B84B` | Near the limit |
-| `bad` | `#B42318` | `#FF8A7E` | Over the limit, errors |
+| `bg` | `#F8F9FA` | `#121515` | Screen background |
+| `surface` | `#FFFFFF` | `#181C1C` | Cards and sheets |
+| `surfaceAlt` | `#EEF1F0` | `#222726` | Tracks, filled fields |
+| `text` | `#202124` | `#EEF1F0` | Body text and amounts |
+| `textMuted` | `#5B5F5E` | `#A8ACAA` | Captions and secondary text |
+| `border` | `#E0E3E1` | `#2D3130` | Dividers |
+| `borderStrong` | `#80868B` | `#737876` | Outlines of controls |
+| `primary` | `#0F766E` | `#479E96` | Actions and focus |
+| `primarySoft` | `#D9F2EE` | `#00504A` | Highlighted cards, icon tiles |
+| `accent` | `#F59E0B` | `#FFB95F` | Streak flame, the one warm accent |
+| `accentSoft` | `#FFEEDE` | `#472A00` | Streak tiles and pills |
+| `good` | `#137333` | `#81C995` | Within the limit, income, "Guardado" |
+| `warn` | `#B06000` | `#FFB95F` | Near the limit, due soon |
+| `bad` | `#B3261E` | `#FFB4AB` | Over the limit, errors, deleting |
+
+Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) has its own text color (`on…Soft`).
 
 ## Brand
 
-- The mark (a D with a flame over a stack of coins) and the wordmark use **fixed brand colors** (`brand`): teal `#0F766E`, deep teal `#0A524C`, flame `#F59E0B`, glow `#FCD34D`. They are separate from the interface accent and do not change with the theme.
-- In the wordmark, "Daily" uses `wordmark` (`#0F766E` light, `#3CC4B5` dark) and "Wise" uses the flame.
-- The mark appears on the icon, the splash, the intro (3 s, once per cold start, skipped on tap) and the sign-in header.
+- The mark (a D with a flame over a stack of coins) and the wordmark use **fixed brand colors** (`brand`): teal `#0F766E`, deep teal `#0A524C`, flame `#F59E0B`, glow `#FCD34D`. They do not change with the theme.
+- The mark appears on the icon, the splash, the intro (3 s, once per cold start, skipped on tap), the sign-in header, the tutorial and the welcome screen.
 - The PNGs are generated from the vector mark with `python assets/brand/generate-icons.py`.
 
 ## Typography
 
-- **The system font** (Roboto on Android), because it loads instantly and reads well on mid-range phones. No custom fonts are bundled.
-- **Hierarchy comes from size and weight**, never from extra colors. Nothing goes below 13.
-- **Amounts use `AppText money`**, which switches to tabular figures so digits line up.
+- **Poppins**, bundled in four weights (400, 500, 600, 700), because the mockups use it and its round shapes set the friendly tone. On Android each weight is its own family, so styles set `fontFamily`, never `fontWeight`.
+- **Text size** is Normal or Grande (×1.18) in Apariencia, on top of the phone's own setting.
+- **Amounts use `AppText money`** (tabular figures), so digits line up.
 
 | Style | Size / line height | Weight | Use |
 |---|---|---|---|
-| `wordmark` | 36 / 42 | 800 | "DailyWise" in the intro and sign-in |
-| `display` | 40 / 46 | 700 | Today's amount |
-| `title` | 22 / 28 | 600 | Screen titles |
-| `heading` | 17 / 22 | 600 | Card headings, amounts in rows |
-| `body` | 16 / 22 | 400 | Body text |
-| `label` | 14 / 18 | 500 | Field and card labels |
-| `caption` | 13 / 18 | 400 | Notes and hints |
+| `wordmark` | 36 / 46 | 700 | "DailyWise" in the intro and sign-in |
+| `display` | 36 / 46 | 700 | Today's amount |
+| `headline` | 24 / 32 | 600 | One main figure or question per screen |
+| `title` | 20 / 28 | 600 | Screen and sheet titles |
+| `heading` | 16 / 22 | 600 | Card headings, amounts in rows |
+| `body` | 14 / 21 | 400 | Body text |
+| `label` | 14 / 20 | 600 | Buttons and field labels |
+| `caption` | 12 / 17 | 500 | Notes and hints |
 
 ## Shape and surfaces
 
-- **Flat cards with a thin border.** No shadows: modal sheets are separated by the dimmed background (`scrim`).
-- **Radii** 8 / 12 / 16 (`sm` / `md` / `lg`), 28 for sheets. Spacing steps 4 / 8 / 12 / 16 / 24 / 32.
+- **Depth is a soft shadow in light and a thin border in dark.** Never both.
+- **Radii** 8 / 12 / 16 (`sm` / `md` / `lg`), 24 for sheets; pills only for status and the streak. Spacing steps 4 / 8 / 12 / 16 / 20 / 24 / 32.
 - **Touch areas of at least 48 dp**, and the app's own number pad for amounts.
+- Settings are grouped rows (`ListGroup` / `ListRow`) that show their current value.
 
 ## Buttons
 
-- **Primary:** filled with the accent.
-- **Secondary:** soft accent fill with an accent border.
-- **Tertiary (ghost):** accent outline.
-- No button is left grey on white. Unselected chips and options carry a `borderStrong` outline (3:1).
+- `primary` (solid teal), `secondary` (soft teal), `neutral`, `ghost`, `danger` and `dangerSoft`. One primary per screen, in the footer when it saves.
+- **Anything that saves uses `SaveButton`**: the icon turns into a spinner, then the button turns green while the check draws itself and the phone vibrates. If validation fails it shakes. The data is already stored when the check appears; only leaving the screen waits (600 ms).
+
+## Motion
+
+Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with one ease-out curve; exits are faster than entrances. Only transform and opacity move.
+
+| Where | What moves | Why |
+|---|---|---|
+| Buttons, cards, chips | Scale to 0.97 while pressed | The touch was heard |
+| `SaveButton` | Spinner, green fill, drawn check | Confirms the save |
+| Sheets | Rise from the bottom, can be dragged down | Shows where they leave to |
+| Segmented control, switches | The thumb slides | Shows the change |
+| Bars, rings, charts | Fill once (500 ms) | Draws a figure |
+| Tab sections | The old one fades out, the new one fades in with a 24 dp slide from its tab's side (240 ms) | Softens the change, shows direction |
+| Setup and tutorial steps | The new step slides over the old one; header and footer stay still | Forward or back, never an empty screen |
+| Movement rows | Swipe to delete, with undo | Shortcut; editing also deletes |
+| Streak flame | One spring on opening Rachas | The one celebration |
+
+- The number pad has no motion: it is used many times a day.
+- **Reduced motion** (the phone's setting or "Reducir animaciones") replaces movement with short fades.
 
 ## Icons
 
-Material Community Icons in outline; the filled version marks the active state (tabs).
+Material Community Icons in outline; the filled version marks the active tab.
 
-## Exception: the sign-in screen ("Ingresar" / "Crear cuenta")
+## Language
 
-- Dial ENERGY 2 / MOTION 2.
-- A header with the brand gradient (`#0F766E` → `#0A524C`) and a wavy edge, its own illustration (coins, flame, chart) and a sheet that rises over it. The main button uses the same gradient (`Button kind="brand"`, the only place it is used).
-- A cascading entrance when the intro ends, and a shake on error.
-- Less text: titles of 3 words or fewer, hints of 6, errors of 8.
+Spanish is the source text and the key: `t('Guardar')`. English lives in `shared/i18n/en.ts`, and a test fails if a text is missing, unused or loses a variable. No em dashes in interface text.
 
 ## README assets
 

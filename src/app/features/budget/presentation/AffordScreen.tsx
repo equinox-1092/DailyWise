@@ -1,46 +1,57 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Affordability, AffordReason } from '@/app/features/budget/domain/affordability';
-import { useProfile, useUserId } from '@/app/main/session/app-store';
+import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
 import { useContainer } from '@/app/main/session/container-context';
 import { parseAmountInput } from '@/app/shared/domain/money';
+import type { TrafficLight } from '@/app/shared/domain/traffic-light';
+import { msg, t } from '@/app/shared/i18n';
 import { AmountKeypad, applyKey } from '@/app/shared/presentation/components/amount-keypad';
-import { StatusPill } from '@/app/shared/presentation/components/feedback';
-import { AppText, Button, Card, IconButton, Row } from '@/app/shared/presentation/components/primitives';
+import { ErrorText } from '@/app/shared/presentation/components/feedback';
+import { AppText, Button, Card, IconButton, type IconName, IconTile, ListGroup, ListRow, Row, type Tone, toneOf } from '@/app/shared/presentation/components/primitives';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { formatMoney } from '@/app/shared/presentation/format/format';
-import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { daysText, formatMoney } from '@/app/shared/presentation/format/format';
+import { useReduceMotion } from '@/app/shared/presentation/prefs';
+import { easeOut, motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
-const PILL: Record<AffordReason, string> = {
-  CABE_HOY: 'Sí te alcanza',
-  AJUSTA_MANANA: 'Sí, pero ajusta mañana',
-  TOCA_RESERVADO: 'No te conviene',
-  MANANA_EN_CERO: 'Hoy no te alcanza',
-  NO_ALCANZA: 'No te alcanza',
+const ANSWER: Record<AffordReason, string> = {
+  CABE_HOY: msg('Sí te alcanza'),
+  AJUSTA_MANANA: msg('Sí, pero ajusta mañana'),
+  TOCA_RESERVADO: msg('No te conviene'),
+  MANANA_EN_CERO: msg('Hoy no te alcanza'),
+  NO_ALCANZA: msg('No te alcanza'),
+};
+const LOOK: Record<TrafficLight, { tone: Tone; icon: IconName }> = {
+  VERDE: { tone: 'good', icon: 'check-circle-outline' },
+  AMARILLO: { tone: 'warn', icon: 'alert-outline' },
+  ROJO: { tone: 'bad', icon: 'close-circle-outline' },
 };
 
 const explain = (r: Affordability): string => {
   switch (r.reason) {
     case 'CABE_HOY':
-      return `Te quedarían ${formatMoney(r.remainingTodayCents - r.priceCents)} hoy.`;
+      return t('Cabe en lo que te queda hoy.');
     case 'AJUSTA_MANANA':
-      return `Mañana bajarías de ${formatMoney(r.tomorrowBeforeCents)} a ${formatMoney(r.tomorrowAfterCents)} por día.`;
+      return t('Mañana bajarías de {before} a {after} por día.', { before: formatMoney(r.tomorrowBeforeCents), after: formatMoney(r.tomorrowAfterCents) });
     case 'TOCA_RESERVADO':
-      return 'Usarías tu ahorro, pagos fijos o colchón.';
+      return t('Usarías tu ahorro, pagos fijos o colchón.');
     case 'MANANA_EN_CERO':
-      return `Hoy te quedan ${formatMoney(Math.max(0, r.remainingTodayCents))}. Espera a cobrar.`;
+      return t('Hoy te quedan {amount}. Espera a cobrar.', { amount: formatMoney(Math.max(0, r.remainingTodayCents)) });
     case 'NO_ALCANZA':
-      return 'Cuesta más de lo que tienes.';
+      return t('Cuesta más de lo que tienes.');
   }
 };
 
 /** Simula una compra sin registrarla: nada se guarda. */
 export const AffordScreen = () => {
   const c = useTheme();
+  const reduce = useReduceMotion();
   const userId = useUserId();
   const profile = useProfile();
+  const streak = useAppStore((s) => s.streak);
   const { budget } = useContainer();
   const [amount, setAmount] = useState('');
   const [result, setResult] = useState<Affordability | null>(null);
@@ -65,39 +76,83 @@ export const AffordScreen = () => {
     setResult(null);
   };
 
+  const left = result ? result.remainingTodayCents - result.priceCents : 0;
+  const enter = reduce
+    ? FadeIn.duration(motion.fast)
+    : FadeInDown.duration(motion.enter)
+        .easing(easeOut)
+        .withInitialValues({ opacity: 0, transform: [{ translateY: motion.shift }] });
   return (
     <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: c.bg }}>
       <Row style={{ paddingHorizontal: space.sm, justifyContent: 'space-between' }}>
-        <IconButton icon="close" label="Cerrar" onPress={() => router.back()} />
-        <AppText variant="heading">¿Me alcanza?</AppText>
+        <IconButton icon="close" label={t('Cerrar')} onPress={() => router.back()} />
+        <AppText variant="title" accessibilityRole="header">
+          {t('¿Me alcanza?')}
+        </AppText>
         <View style={{ width: 48 }} />
       </Row>
-      <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md }}>
-        <AppText muted>¿Cuánto cuesta? Es solo una prueba.</AppText>
-        <AppText variant="display" money accessibilityLabel={`Precio ${formatMoney(cents)}`} color={amount ? c.text : c.textMuted}>
-          S/ {amount || '0'}
-        </AppText>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: space.page, paddingVertical: space.sm, gap: space.md }}>
+        <Card style={{ alignItems: 'center', gap: space.xs }}>
+          <AppText variant="caption" muted>
+            {t('¿Cuánto cuesta?')}
+          </AppText>
+          <AppText
+            variant="display"
+            money
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            accessibilityLabel={t('Precio {amount}', { amount: formatMoney(cents) })}
+            color={amount ? c.text : c.textMuted}
+          >
+            S/ {amount || '0.00'}
+          </AppText>
+          <AppText variant="caption" muted>
+            {t('Es solo una prueba: no se registra.')}
+          </AppText>
+        </Card>
         {result && (
-          <Card>
-            <StatusPill light={result.light} text={PILL[result.reason]} />
-            <AppText accessibilityLiveRegion="polite">{explain(result)}</AppText>
-            <Button
-              label="Registrar gasto"
-              kind="secondary"
-              icon="plus"
-              onPress={() => router.replace({ pathname: '/registrar', params: { monto: amount } })}
-            />
-          </Card>
+          <Animated.View entering={enter} style={{ gap: space.md }}>
+            <Card tone={LOOK[result.light].tone}>
+              <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
+                <IconTile icon={LOOK[result.light].icon} tone="surface" round />
+                <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
+                  <AppText variant="title" color={toneOf(c, LOOK[result.light].tone).fg}>
+                    {t(ANSWER[result.reason])}
+                  </AppText>
+                  <AppText color={toneOf(c, LOOK[result.light].tone).fg}>{explain(result)}</AppText>
+                </View>
+              </Row>
+            </Card>
+            <ListGroup>
+              <ListRow
+                icon="wallet-outline"
+                title={left >= 0 ? t('Hoy te quedaría') : t('Hoy te pasarías por')}
+                right={
+                  <AppText variant="heading" money color={left < 0 ? c.bad : c.text}>
+                    {formatMoney(Math.abs(left))}
+                  </AppText>
+                }
+              />
+              {streak && streak.current > 0 && (
+                <ListRow icon="fire" title={t('Tu racha de {days}', { days: daysText(streak.current) })} value={left >= 0 ? t('Sigue') : t('En riesgo')} />
+              )}
+            </ListGroup>
+          </Animated.View>
         )}
       </ScrollView>
-      <View style={{ padding: space.lg, paddingTop: space.sm, gap: space.sm }}>
-        {error && (
-          <AppText color={c.bad} accessibilityLiveRegion="polite">
-            {error}
-          </AppText>
+      <View style={{ paddingHorizontal: space.page, paddingVertical: space.sm, gap: space.sm }}>
+        <ErrorText text={error} />
+        {result ? (
+          <>
+            <Button label={t('Registrar gasto')} icon="plus" onPress={() => router.replace({ pathname: '/registrar', params: { monto: amount } })} />
+            <Button label={t('Probar otro monto')} kind="ghost" onPress={() => onKey('CLEAR')} />
+          </>
+        ) : (
+          <>
+            <AmountKeypad onKey={onKey} />
+            <Button label={t('Ver si me alcanza')} icon="scale-balance" onPress={check} loading={busy} disabled={cents <= 0} />
+          </>
         )}
-        <AmountKeypad onKey={onKey} />
-        <Button label="Ver si me alcanza" icon="scale-balance" onPress={check} loading={busy} disabled={cents <= 0} />
       </View>
     </SafeAreaView>
   );

@@ -1,4 +1,5 @@
 import { addMonths, type MonthKey } from '@/app/shared/domain/calendar';
+import { t } from '@/app/shared/i18n';
 import { monthLabel } from '@/app/shared/presentation/format/format';
 import { AppText, IconButton, Row } from './primitives';
 
@@ -15,15 +16,15 @@ export const MonthPicker = ({
   const atCurrent = month >= current;
   return (
     <Row style={{ justifyContent: 'space-between' }}>
-      <IconButton icon="chevron-left" label="Mes anterior" onPress={() => onChange(addMonths(month, -1))} />
-      <AppText variant="heading" style={{ textTransform: 'capitalize' }}>
+      <IconButton icon="chevron-left" filled label={t('Mes anterior')} onPress={() => onChange(addMonths(month, -1))} />
+      <AppText variant="heading">
         {monthLabel(month)}
       </AppText>
       <IconButton
         icon="chevron-right"
-        label="Mes siguiente"
-        onPress={() => !atCurrent && onChange(addMonths(month, 1))}
-        color={atCurrent ? 'transparent' : undefined}
+        filled label={t('Mes siguiente')}
+        onPress={() => onChange(addMonths(month, 1))}
+        disabled={atCurrent}
       />
     </Row>
   );

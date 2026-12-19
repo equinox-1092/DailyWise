@@ -4,6 +4,8 @@ import type { Backup } from '@/app/features/backup/domain/backup-format';
 export type BackupData = Omit<Backup, 'format' | 'version' | 'schemaVersion' | 'exportedAt'>;
 
 export interface BackupRepository {
+  /** Borra los datos del usuario, no su cuenta. Debe correr dentro de una transacción. */
+  clear(userId: number): Promise<void>;
   read(userId: number): Promise<BackupData>;
   /** Borra los datos del usuario y escribe los del respaldo con ids nuevos. Debe correr dentro de una transacción. */
   replace(userId: number, data: BackupData): Promise<void>;
