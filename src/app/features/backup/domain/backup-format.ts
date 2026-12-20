@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isValidLocalDate } from '@/app/shared/domain/calendar';
 import { DomainError } from '@/app/shared/domain/errors';
-import { MAX_AMOUNT_CENTS } from '@/app/shared/domain/money';
+import { MAX_STORED_CENTS } from '@/app/shared/domain/money';
 import { CATEGORY_NAME_MAX } from '@/app/features/categories/domain/category';
 import { DESCRIPTION_MAX, NECESSITIES, NOTES_MAX, PAYMENT_METHODS } from '@/app/features/movements/domain/movement';
 
@@ -18,10 +18,12 @@ const MAX_ROWS = 200_000;
 const id = z.number().int().positive();
 const date = z.string().refine(isValidLocalDate, 'fecha');
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
-const amount = z.number().int().positive().max(MAX_AMOUNT_CENTS);
-const nonNegative = z.number().int().min(0).max(MAX_AMOUNT_CENTS);
+// El mensaje llega a la pantalla ("Detalle: …"). El tope es el de lo guardado: un respaldo anterior al tope actual sigue sirviendo.
+const cents = (min: number) => z.number('monto inválido').refine((v) => Number.isInteger(v) && v >= min && v <= MAX_STORED_CENTS, 'monto inválido');
+const amount = cents(1);
+const nonNegative = cents(0);
 /** Puede ser negativo (saldos, faltantes, retiros). */
-const signed = z.number().int().min(-MAX_AMOUNT_CENTS).max(MAX_AMOUNT_CENTS);
+const signed = cents(-MAX_STORED_CENTS);
 const timestamp = z.number().int().min(0);
 const name = (max: number) => z.string().trim().min(1).max(max);
 const rows = <T extends z.ZodType>(item: T) => z.array(item).max(MAX_ROWS);
@@ -50,7 +52,7 @@ export const profileSchema = z
     const s = p.fixedIncome?.schedule;
     return !s || s.payDays.length === { MENSUAL: 1, QUINCENAL: 2, SEMANAL: s.payDays.length }[s.frequency];
   }, 'días de cobro')
-  .refine((p) => (p.savings.mode === 'PORCENTAJE' ? p.savings.value <= 10_000 : p.savings.value <= MAX_AMOUNT_CENTS), 'ahorro');
+  .refine((p) => (p.savings.mode === 'PORCENTAJE' ? p.savings.value <= 10_000 : p.savings.value <= MAX_STORED_CENTS), 'ahorro');
 
 export const backupSchema = z.strictObject({
   format: z.literal(BACKUP_FORMAT),
@@ -106,7 +108,8 @@ export const backupSchema = z.strictObject({
       pendingSavingsCents: nonNegative,
       pendingFixedCents: nonNegative,
       cushionCents: nonNegative,
-      daysToCover: z.number().int().min(1).max(400),
+      // Sin tope: antes se aceptaban cobros a años de distancia, y esos días ya están guardados.
+      daysToCover: z.number().int().min(1),
       windowEnd: date,
       windowReason: z.enum(['PROXIMO_COBRO', 'COBRO_ESTIMADO', 'FIN_DE_MES']),
       computedAt: timestamp,

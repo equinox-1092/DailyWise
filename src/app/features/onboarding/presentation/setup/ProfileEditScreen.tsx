@@ -15,7 +15,7 @@ import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { CushionField } from './expense-steps';
 import { FixedIncomeFields, VariableIncomeFields } from './income-steps';
-import type { StepProps } from './step-kit';
+import { errorFor, type StepProps } from './step-kit';
 
 /** Cambiar el perfil financiero en una sola pantalla. El historial no se toca. */
 export const ProfileEditScreen = () => {
@@ -53,7 +53,7 @@ export const ProfileEditScreen = () => {
         edges={['top', 'bottom']}
         footer={
           <>
-            <ErrorText text={saveError ?? (Object.keys(errors).length > 0 ? t('Revisa los campos marcados.') : null)} />
+            <ErrorText text={saveError ?? errorFor(errors, 'meta') ?? (Object.keys(errors).length > 0 ? t('Revisa los campos marcados.') : null)} />
             <SaveButton
               label={t('Guardar cambios')}
               savedLabel={t('Cambios guardados')}

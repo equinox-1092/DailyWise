@@ -156,4 +156,42 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE savings_entries ADD COLUMN request_id TEXT;
   CREATE UNIQUE INDEX ux_sav_request ON savings_entries (user_id, request_id) WHERE request_id IS NOT NULL;
   `,
+  // 004: CHECK > 0 donde faltaba (movements y fixed_payments ya lo tenían). SQLite no agrega un CHECK a una tabla: se copia.
+  // Ninguna tabla referencia a estas dos, así que borrar la original no arrastra nada. No se pierde ninguna fila:
+  // un vencimiento inválido toma el monto de su pago fijo; una meta inválida, su valor sin signo (mínimo 1 céntimo).
+  // savings_entries no lleva CHECK: los retiros son negativos a propósito.
+  `
+  CREATE TABLE fixed_occurrences_new (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    fixed_payment_id INTEGER NOT NULL REFERENCES fixed_payments(id) ON DELETE CASCADE,
+    due_date TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents > 0),
+    paid_movement_id INTEGER,
+    paid_date TEXT,
+    UNIQUE (fixed_payment_id, due_date)
+  );
+  INSERT INTO fixed_occurrences_new
+    SELECT o.id, o.user_id, o.fixed_payment_id, o.due_date,
+           CASE WHEN typeof(o.amount_cents) = 'integer' AND o.amount_cents > 0 THEN o.amount_cents
+                ELSE MAX(1, CAST(p.amount_cents AS INTEGER)) END,
+           o.paid_movement_id, o.paid_date
+    FROM fixed_occurrences o JOIN fixed_payments p ON p.id = o.fixed_payment_id;
+  DROP TABLE fixed_occurrences;
+  ALTER TABLE fixed_occurrences_new RENAME TO fixed_occurrences;
+  CREATE INDEX ix_occ_due ON fixed_occurrences (user_id, due_date);
+
+  CREATE TABLE goals_new (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    target_cents INTEGER NOT NULL CHECK (typeof(target_cents) = 'integer' AND target_cents > 0),
+    created_on TEXT NOT NULL,
+    archived_at INTEGER
+  );
+  INSERT INTO goals_new SELECT id, user_id, name, MAX(1, CAST(ABS(target_cents) AS INTEGER)), created_on, archived_at FROM goals;
+  DROP TABLE goals;
+  ALTER TABLE goals_new RENAME TO goals;
+  CREATE INDEX ix_goals_user ON goals (user_id) WHERE archived_at IS NULL;
+  `,
 ];

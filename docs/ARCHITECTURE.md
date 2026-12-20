@@ -104,7 +104,7 @@ Rules that apply to every table:
 | `fixed_payments` | id, user_id, name, amount_cents, category_id, frequency, due_day, remind_days_before, active | |
 | `fixed_payment_occurrences` | id, user_id, fixed_payment_id, due_date, amount_cents, paid_movement_id NULL, paid_date NULL, paid_outside_app (bool) | UNIQUE(fixed_payment_id, due_date); index (user_id, due_date) |
 | `savings_entries` | id, user_id, local_date, amount_cents (+ sets aside / − withdraws), goal_id NULL (NULL = the month's savings), source_movement_id NULL | index (user_id, local_date). Holds both set-aside savings and goal contributions |
-| `goals` | id, user_id, name, target_cents, created_on, archived_at | Phase 2. The saved amount is summed from `savings_entries` (index `ix_sav_goal`) |
+| `goals` | id, user_id, name, target_cents CHECK > 0, created_on, archived_at | Phase 2. The saved amount is summed from `savings_entries` (index `ix_sav_goal`) |
 | `daily_budget_snapshots` | PK(user_id, local_date), budget_cents, shortfall_cents, available_cents, pending_savings_cents, pending_fixed_cents, cushion_cents, days_to_cover, computed_at | `WITHOUT ROWID`. **This is what keeps the budget from changing during the day.** It also backs the "?" button |
 | `day_confirmations` | PK(user_id, local_date), created_at | "Hoy no gasté" (I didn't spend today), only for today |
 | `month_closures` | PK(user_id, month 'YYYY-MM'), daily_streak_end, daily_best_end, savings_outcome, monthly_streak_end, monthly_best_end, closed_at | Phase 2. Never modified once written. There is no per-day table: the current month is recomputed |

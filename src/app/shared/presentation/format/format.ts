@@ -21,9 +21,9 @@ export const formatMoney = (cents: Cents): string => {
   return `${sign}S/ ${soles}.${String(abs % 100).padStart(2, '0')}`;
 };
 
-/** Monto para editar en un campo: "1234.5" → sin separador de miles. */
+/** Monto para editar en un campo: "1234.5" → sin separador de miles. Vacío si no es un monto (-1 marca un campo inválido). */
 export const centsToInput = (cents: Cents | null | undefined): string => {
-  if (cents == null) return '';
+  if (cents == null || !(cents >= 0)) return '';
   const decimals = cents % 100;
   return decimals === 0 ? String(cents / 100) : `${Math.floor(cents / 100)}.${String(decimals).padStart(2, '0')}`;
 };

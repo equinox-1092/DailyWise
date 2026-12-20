@@ -44,6 +44,7 @@ export const makeGoals = ({ clock, uow, goals, savings, spendable }: GoalsDeps) 
     },
 
     async save(userId: number, id: number | null, draft: GoalDraft): Promise<void> {
+      if (id !== null) await find(userId, id);
       const others = (await goals.list(userId)).filter((g) => g.id !== id).map((g) => g.name);
       const valid = validateGoal(draft, others);
       if (id === null) await goals.create(userId, valid, today());
@@ -52,17 +53,22 @@ export const makeGoals = ({ clock, uow, goals, savings, spendable }: GoalsDeps) 
 
     async contribute(userId: number, profile: FinancialProfile, goalId: number, amountCents: Cents): Promise<void> {
       assertAmount(amountCents);
-      await find(userId, goalId);
-      if (amountCents > (await spendable(userId, profile))) throw new DomainError('SALDO_INSUFICIENTE', 'monto');
-      await savings.add(userId, today(), amountCents, goalId);
+      // En transacción: dos aportes a la vez no pueden gastar el mismo saldo.
+      await uow.run(async () => {
+        await find(userId, goalId);
+        if (amountCents > (await spendable(userId, profile))) throw new DomainError('SALDO_INSUFICIENTE', 'monto');
+        await savings.add(userId, today(), amountCents, goalId);
+      });
     },
 
     /** Retirar devuelve el dinero al disponible. */
     async withdraw(userId: number, goalId: number, amountCents: Cents): Promise<void> {
       assertAmount(amountCents);
-      const goal = await find(userId, goalId);
-      if (amountCents > goal.savedCents) throw new DomainError('MONTO_INVALIDO', 'monto');
-      await savings.add(userId, today(), -amountCents, goalId);
+      await uow.run(async () => {
+        const goal = await find(userId, goalId);
+        if (amountCents > goal.savedCents) throw new DomainError('SALDO_INSUFICIENTE', 'monto');
+        await savings.add(userId, today(), -amountCents, goalId);
+      });
     },
 
     /** Elimina la meta y devuelve lo ahorrado al disponible. Se puede deshacer. */
@@ -77,6 +83,7 @@ export const makeGoals = ({ clock, uow, goals, savings, spendable }: GoalsDeps) 
 
     undoRemove: (userId: number, goal: Goal) =>
       uow.run(async () => {
+        if ((await goals.list(userId)).some((g) => g.id === goal.id)) return; // ya se deshizo
         await goals.setArchived(userId, goal.id, null);
         if (goal.savedCents > 0) await savings.add(userId, today(), goal.savedCents, goal.id);
       }),

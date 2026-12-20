@@ -1,7 +1,8 @@
-import { isValidLocalDate, type LocalDate } from '@/app/shared/domain/calendar';
-import type { ExpenseStyle, IncomeType, PayFrequency, SavingsMode } from '@/app/features/budget/domain/financial-profile';
+import { addDays, isValidLocalDate, type LocalDate } from '@/app/shared/domain/calendar';
+import { type ExpenseStyle, type IncomeType, monthlyEquivalent, type PayFrequency, type SavingsMode } from '@/app/features/budget/domain/financial-profile';
+import { FIXED_NAME_MAX } from '@/app/features/fixed-payments/domain/fixed-payment';
 import type { DomainErrorCode } from '@/app/shared/domain/errors';
-import { type Cents, isValidAmount, MAX_AMOUNT_CENTS } from '@/app/shared/domain/money';
+import { amountError, type Cents, nonNegativeError } from '@/app/shared/domain/money';
 
 export interface DraftFixedPayment {
   name: string;
@@ -76,13 +77,12 @@ export const profileEditSteps = (draft: SetupDraft): SetupStep[] => {
 
 export type StepErrors =Partial<Record<string, DomainErrorCode>>;
 
-const amountError = (value: Cents | undefined | null): DomainErrorCode | undefined =>
-  value === undefined || value === null || !isValidAmount(value) ? 'MONTO_INVALIDO' : undefined;
-
-const nonNegativeError = (value: Cents | undefined): DomainErrorCode | undefined =>
-  value === undefined || !Number.isSafeInteger(value) || value < 0 || value > MAX_AMOUNT_CENTS
-    ? 'MONTO_INVALIDO'
-    : undefined;
+/** Próximo cobro: más allá de un año el presupuesto diario cae a 0 y se crean miles de vencimientos. */
+const MAX_PAY_DATE_DAYS = 366;
+const payDateError = (date: LocalDate, from: LocalDate, today: LocalDate): DomainErrorCode | undefined => {
+  if (!isValidLocalDate(date) || date < from) return 'FECHA_INVALIDA';
+  return date > addDays(today, MAX_PAY_DATE_DAYS) ? 'FECHA_LEJANA' : undefined;
+};
 
 const percentError = (bp: number | undefined): DomainErrorCode | undefined =>
   bp === undefined || !Number.isInteger(bp) || bp < 0 || bp > 9_000 ? 'PORCENTAJE_INVALIDO' : undefined;
@@ -97,14 +97,13 @@ const validateFixedIncome = (draft: SetupDraft, today: LocalDate): StepErrors =>
   const expectedDays = f.frequency === 'QUINCENAL' ? 2 : f.frequency === 'MENSUAL' ? 1 : 0;
   const days = f.payDays ?? [];
   return clean({
-    monto: amountError(f.amountCents),
-    frecuencia: f.frequency ? undefined : 'DIA_INVALIDO',
+    monto: amountError(f.amountCents ?? 0),
+    frecuencia: f.frequency && ['SEMANAL', 'QUINCENAL', 'MENSUAL'].includes(f.frequency) ? undefined : 'DIA_INVALIDO',
     diasCobro:
-      f.frequency && f.frequency !== 'SEMANAL' && (days.length !== expectedDays || !days.every(validDay))
+      f.frequency && f.frequency !== 'SEMANAL' && (new Set(days).size !== expectedDays || days.length !== expectedDays || !days.every(validDay))
         ? 'DIA_INVALIDO'
         : undefined,
-    proximoCobro:
-      !f.nextPayDate || !isValidLocalDate(f.nextPayDate) || f.nextPayDate < today ? 'FECHA_INVALIDA' : undefined,
+    proximoCobro: payDateError(f.nextPayDate ?? '', today, today),
   });
 };
 
@@ -112,9 +111,8 @@ const validateVariableIncome = (draft: SetupDraft, today: LocalDate): StepErrors
   const v = draft.variableIncome ?? {};
   const estimated = v.nextEstimatedDate;
   return clean({
-    disponible: nonNegativeError(v.availableCents),
-    proximoCobro:
-      estimated && (!isValidLocalDate(estimated) || estimated <= today) ? 'FECHA_INVALIDA' : undefined,
+    disponible: nonNegativeError(v.availableCents ?? -1),
+    proximoCobro: estimated ? payDateError(estimated, addDays(today, 1), today) : undefined,
     promedio: v.referenceMonthlyCents == null ? undefined : amountError(v.referenceMonthlyCents),
     ahorro: percentError(v.savingsPercent),
   });
@@ -124,7 +122,9 @@ const validatePayments = (draft: SetupDraft): StepErrors => {
   const errors: StepErrors = {};
   (draft.fixedPayments ?? []).forEach((p, i) => {
     if (!p.name.trim()) errors[`pago.${i}.nombre`] = 'NOMBRE_REQUERIDO';
-    if (!isValidAmount(p.amountCents)) errors[`pago.${i}.monto`] = 'MONTO_INVALIDO';
+    else if (p.name.trim().length > FIXED_NAME_MAX) errors[`pago.${i}.nombre`] = 'TEXTO_MUY_LARGO';
+    const amount = amountError(p.amountCents);
+    if (amount) errors[`pago.${i}.monto`] = amount;
     if (!validDay(p.dueDay)) errors[`pago.${i}.vencimiento`] = 'DIA_INVALIDO';
   });
   return errors;
@@ -134,16 +134,18 @@ const validateSavings = (draft: SetupDraft): StepErrors => {
   const s = draft.savings;
   if (!s) return { meta: 'PORCENTAJE_INVALIDO' };
   if (s.mode === 'PORCENTAJE') return clean({ meta: percentError(s.value) });
-  return clean({ meta: nonNegativeError(s.value) });
+  const { amountCents, frequency } = draft.fixedIncome ?? {};
+  const income = amountCents && frequency ? monthlyEquivalent({ amountCents, schedule: { frequency, payDays: [], anchorDate: '' } }) : null;
+  return clean({ meta: nonNegativeError(s.value) ?? (income !== null && s.value > income ? 'AHORRO_MAYOR_INGRESO' : undefined) });
 };
 
 /** Errores por campo del paso; objeto vacío si el paso está completo. */
 export const validateStep = (step: SetupStep, draft: SetupDraft, today: LocalDate): StepErrors => {
   switch (step) {
     case 'TIPO_INGRESO':
-      return draft.incomeType ? {} : { tipoIngreso: 'NOMBRE_REQUERIDO' };
+      return draft.incomeType === 'FIJO' || draft.incomeType === 'VARIABLE' ? {} : { tipoIngreso: 'NOMBRE_REQUERIDO' };
     case 'TIPO_GASTO':
-      return draft.expenseStyle ? {} : { tipoGasto: 'NOMBRE_REQUERIDO' };
+      return draft.expenseStyle === 'FIJOS' || draft.expenseStyle === 'FLUCTUANTES' ? {} : { tipoGasto: 'NOMBRE_REQUERIDO' };
     case 'INGRESO_FIJO':
       return validateFixedIncome(draft, today);
     case 'INGRESO_VARIABLE':
@@ -152,15 +154,13 @@ export const validateStep = (step: SetupStep, draft: SetupDraft, today: LocalDat
       return validatePayments(draft);
     case 'ESTIMADOS':
       return clean({
-        colchon: nonNegativeError(draft.cushionCents),
-        estimados: Object.values(draft.categoryEstimates ?? {}).every((c) => nonNegativeError(c) === undefined)
-          ? undefined
-          : 'MONTO_INVALIDO',
+        colchon: nonNegativeError(draft.cushionCents ?? -1),
+        estimados: Object.values(draft.categoryEstimates ?? {}).map(nonNegativeError).find(Boolean),
       });
     case 'COLCHON':
-      return clean({ colchon: nonNegativeError(draft.cushionCents) });
+      return clean({ colchon: nonNegativeError(draft.cushionCents ?? -1) });
     case 'SALDO':
-      return clean({ saldo: nonNegativeError(draft.openingBalanceCents) });
+      return clean({ saldo: nonNegativeError(draft.openingBalanceCents ?? -1) });
     case 'META':
       return validateSavings(draft);
     case 'RESUMEN':

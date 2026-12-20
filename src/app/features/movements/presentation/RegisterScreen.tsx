@@ -136,7 +136,7 @@ export const RegisterScreen = () => {
         tone: 'neutral',
         actionLabel: t('Deshacer'),
         onAction: () =>
-          void movements.undoRemove(userId, removed).then(invalidate),
+          void movements.undoRemove(userId, removed).then(invalidate, (e: unknown) => showToast({ message: describeError(e), tone: 'bad' })),
       });
     } catch (e) {
       setError({ message: describeError(e) });
@@ -170,6 +170,7 @@ export const RegisterScreen = () => {
         >
           S/ {amount || '0.00'}
         </AppText>
+        {error?.field === 'monto' && <ErrorText text={error.message} />}
         {ready && type === 'GASTO' && (
           <Animated.View entering={FadeIn.duration(motion.base)} style={{ gap: space.md }}>
             <FirstTimeHint hintKey="registrar" text={t('Usamos tu última categoría. Escribe el monto y guarda.')} />
@@ -198,12 +199,17 @@ export const RegisterScreen = () => {
         )}
       </ScrollView>
       <View style={{ paddingHorizontal: space.page, paddingVertical: space.sm, gap: space.sm }}>
-        <ErrorText text={error?.message} />
-        <AmountKeypad onKey={(k) => setAmount((a) => applyKey(a, k))} />
+        {error?.field !== 'monto' && <ErrorText text={error?.message} />}
+        <AmountKeypad
+          onKey={(k) => {
+            setAmount((a) => applyKey(a, k));
+            setError(null);
+          }}
+        />
         <SaveButton
           label={editingId ? t('Guardar cambios') : t('Guardar')}
           icon="check"
-          disabled={!ready || cents <= 0}
+          disabled={!ready}
           save={save}
           onSaved={() => router.back()}
           onError={fail}
