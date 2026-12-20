@@ -83,7 +83,7 @@ export const AppearanceScreen = () => {
       header={<BackHeader title={t('Apariencia')} />}
       edges={['top', 'bottom']}
       footer={
-        <SaveButton label={t('Guardar cambios')} savedLabel={t('Cambios guardados')} icon="check" disabled={!changed} save={async () => setPrefs(draft)} />
+        <SaveButton label={changed ? t('Guardar cambios') : t('Sin cambios')} savedLabel={t('Cambios guardados')} icon="check" disabled={!changed} save={async () => setPrefs(draft)} />
       }
     >
       <AppText variant="heading" accessibilityRole="header">

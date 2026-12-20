@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isValidLocalDate } from '@/app/shared/domain/calendar';
+import { addDays, diffDays, endOfMonth, isValidLocalDate, type LocalDate, monthOf } from '@/app/shared/domain/calendar';
 import { DomainError } from '@/app/shared/domain/errors';
 import { MAX_STORED_CENTS } from '@/app/shared/domain/money';
 import { CATEGORY_NAME_MAX } from '@/app/features/categories/domain/category';
@@ -131,6 +131,10 @@ export const backupSchema = z.strictObject({
 
 export type Backup = z.infer<typeof backupSchema>;
 
+/** Un reloj mal puesto puede dejar fechas algo adelantadas en datos reales; más lejos, o antes del 2000, es un archivo alterado. */
+const MIN_DATE: LocalDate = '2000-01-01';
+const MAX_DAYS_AHEAD = 366;
+
 const unique = (values: readonly (string | number)[]) => new Set(values).size === values.length;
 
 /** Referencias entre tablas: un archivo editado a mano no puede dejar datos huérfanos. */
@@ -156,15 +160,48 @@ const checkReferences = (b: Backup): string | null => {
   return null;
 };
 
+/** Lo que la app nunca deja pasar: un archivo editado a mano tampoco. Las fechas lejanas, además, harían lento el inicio. */
+const checkRules = (b: Backup, today: LocalDate): string | null => {
+  const limit = addDays(today, MAX_DAYS_AHEAD);
+  const { openingDate, fixedIncome, variableIncome } = b.profile;
+  if (openingDate < MIN_DATE || openingDate > limit) return 'fecha de inicio';
+  if (fixedIncome && (fixedIncome.schedule.anchorDate > limit || !unique(fixedIncome.schedule.payDays))) return 'días de cobro';
+  if (variableIncome?.nextEstimatedDate && variableIncome.nextEstimatedDate > limit) return 'próximo cobro';
+  if (!b.categories.some((c) => !c.archived)) return 'ninguna categoría activa';
+  if (b.movements.some((m) => m.date < MIN_DATE || m.date > limit)) return 'fecha de un movimiento';
+
+  const occs = new Map(b.fixedOccurrences.map((o) => [o.id, o]));
+  const movs = new Map(b.movements.map((m) => [m.id, m]));
+  if (b.movements.some((m) => m.fixedOccurrenceId !== null && occs.get(m.fixedOccurrenceId)?.paidMovementId !== m.id)) return 'gasto de un pago fijo pendiente';
+  for (const o of b.fixedOccurrences) {
+    if (o.paidMovementId === null) continue;
+    const m = movs.get(o.paidMovementId);
+    if (o.paidDate === null || m?.type !== 'GASTO' || m.fixedOccurrenceId !== o.id) return 'pago fijo pagado con otro movimiento';
+  }
+
+  const saved = new Map<number, number>();
+  for (const s of b.savingsEntries) if (s.goalId !== null) saved.set(s.goalId, (saved.get(s.goalId) ?? 0) + s.amountCents);
+  if ([...saved.values()].some((c) => c < 0)) return 'meta con ahorro negativo';
+
+  for (const c of b.monthClosures) {
+    // Uno algo adelantado viene de un reloj mal puesto: la app lo descarta al calcular la racha.
+    if (c.month > monthOf(limit)) return 'mes cerrado en el futuro';
+    // Una racha no puede tener más días que los que lleva la cuenta (ni más meses que días).
+    const days = diffDays(openingDate, endOfMonth(c.month)) + 1;
+    if (Math.max(c.dailyStreakEnd, c.dailyBestEnd, c.monthlyStreakEnd, c.monthlyBestEnd) > days) return 'racha imposible';
+  }
+  return null;
+};
+
 /** Valida un respaldo leído de un archivo. Lanza RESPALDO_INVALIDO con el motivo, sin tocar nada. */
-export const parseBackup = (raw: unknown, currentSchemaVersion: number): Backup => {
+export const parseBackup = (raw: unknown, currentSchemaVersion: number, today: LocalDate): Backup => {
   const parsed = backupSchema.safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     throw new DomainError('RESPALDO_INVALIDO', issue ? `${issue.path.join('.')}: ${issue.message}` : undefined);
   }
   if (parsed.data.schemaVersion > currentSchemaVersion) throw new DomainError('RESPALDO_INVALIDO', 'versión más nueva que la app');
-  const problem = checkReferences(parsed.data);
+  const problem = checkReferences(parsed.data) ?? checkRules(parsed.data, today);
   if (problem) throw new DomainError('RESPALDO_INVALIDO', problem);
   return parsed.data;
 };

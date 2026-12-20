@@ -43,13 +43,14 @@ export const makeGoals = ({ clock, uow, goals, savings, spendable }: GoalsDeps) 
       );
     },
 
-    async save(userId: number, id: number | null, draft: GoalDraft): Promise<void> {
-      if (id !== null) await find(userId, id);
-      const others = (await goals.list(userId)).filter((g) => g.id !== id).map((g) => g.name);
-      const valid = validateGoal(draft, others);
-      if (id === null) await goals.create(userId, valid, today());
-      else await goals.update(userId, id, valid);
-    },
+    save: (userId: number, id: number | null, draft: GoalDraft): Promise<void> =>
+      uow.run(async () => {
+        if (id !== null) await find(userId, id);
+        const others = (await goals.list(userId)).filter((g) => g.id !== id).map((g) => g.name);
+        const valid = validateGoal(draft, others);
+        if (id === null) await goals.create(userId, valid, today());
+        else await goals.update(userId, id, valid);
+      }),
 
     async contribute(userId: number, profile: FinancialProfile, goalId: number, amountCents: Cents): Promise<void> {
       assertAmount(amountCents);

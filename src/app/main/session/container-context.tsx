@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, use, useCallback, useEffect, useState } from 'react';
 import type { Container } from '@/app/main/container';
+import type { LocalDate } from '@/app/shared/domain/calendar';
 import { useAppStore } from './app-store';
 
 const ContainerContext = createContext<Container | null>(null);
@@ -13,6 +14,15 @@ export const useContainer = (): Container => {
   const c = use(ContainerContext);
   if (!c) throw new Error('ContainerProvider ausente');
   return c;
+};
+
+/**
+ * Fecha de hoy para dibujar. El compilador de React recordaría `budget.today()` mientras la pantalla siga abierta;
+ * así se vuelve a leer en cada dibujo y al volver a la app (invalidate).
+ */
+export const useToday = (): LocalDate => {
+  const { budget } = useContainer();
+  return useAppStore(() => budget.today());
 };
 
 interface AsyncState<T> {

@@ -194,4 +194,14 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE goals_new RENAME TO goals;
   CREATE INDEX ix_goals_user ON goals (user_id) WHERE archived_at IS NULL;
   `,
+  // 005: última fecha en que se usó la app, para notar que el reloj del teléfono retrocedió. Además quita los vencimientos
+  // pendientes repetidos: cambiar el día de un pago ya pagado creaba otro en el mismo mes.
+  `
+  ALTER TABLE user_settings ADD COLUMN last_seen_date TEXT;
+  DELETE FROM fixed_occurrences WHERE paid_date IS NULL AND EXISTS (
+    SELECT 1 FROM fixed_occurrences paid
+    WHERE paid.fixed_payment_id = fixed_occurrences.fixed_payment_id AND paid.paid_date IS NOT NULL
+      AND substr(paid.due_date, 1, 7) = substr(fixed_occurrences.due_date, 1, 7)
+  );
+  `,
 ];

@@ -192,6 +192,7 @@ export const en: Record<string, string> = {
   'Sistema': 'System',
   'Apariencia': 'Appearance',
   'Guardar cambios': 'Save changes',
+  'Sin cambios': 'No changes',
   'Cambios guardados': 'Changes saved',
   'Tema': 'Theme',
   'Sistema usa el modo de tu teléfono.': 'System follows your phone.',
@@ -266,7 +267,6 @@ export const en: Record<string, string> = {
   '¿Qué pasa si olvido mi contraseña?': 'What if I forget my password?',
   'No se puede recuperar: no hay servidor. Crea otra cuenta y restaura tu respaldo.':
     'It cannot be recovered: there is no server. Create another account and restore your backup.',
-  'Versión de la app': 'App version',
   'Cómo se calcula': 'How it is worked out',
 
   // Inicio
@@ -441,6 +441,7 @@ export const en: Record<string, string> = {
   // Metas
   'A este ritmo: {date}': 'At this pace: {date}',
   'Aporta para ver tu fecha': 'Add money to see your date',
+  'A este ritmo: más de 100 años': 'At this pace: over 100 years',
   'Meta lograda': 'Goal reached',
   'Ver opciones': 'See options',
   'Aportar': 'Add money',
@@ -462,6 +463,7 @@ export const en: Record<string, string> = {
   'activas': 'active',
   'Nueva meta': 'New goal',
   'Retirar': 'Take out',
+  'Nada que retirar': 'Nothing to take out',
   'Eliminar meta': 'Delete goal',
   'Editar meta': 'Edit goal',
   'Ej.: Laptop': 'E.g. Laptop',
@@ -694,6 +696,8 @@ export const en: Record<string, string> = {
   'No encontramos ese registro.': 'We could not find that record.',
   'No tienes ese monto. Prueba uno menor.': 'You do not have that amount. Try a smaller one.',
   'Ya registraste un gasto hoy.': 'You already logged an expense today.',
+  'Ya usaste la app en una fecha posterior. Revisa la fecha del teléfono. Si está bien, podrás marcar días al llegar a esa fecha.': 'You already used the app on a later date. Check your phone\'s date. If it is right, you can mark days once you reach that date.',
+  'Escríbela para restaurar': 'Enter it to restore',
   'Ese archivo no es un respaldo válido.': 'That file is not a valid backup.',
   'No pudimos crear el respaldo. Nada cambió.': 'We could not create the backup. Nothing changed.',
   'No se pudo abrir con esa contraseña.': 'It could not be opened with that password.',

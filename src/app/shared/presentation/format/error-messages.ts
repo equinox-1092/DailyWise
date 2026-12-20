@@ -29,6 +29,7 @@ const MESSAGES: Record<DomainErrorCode, string> = {
   NO_ENCONTRADO: msg('No encontramos ese registro.'),
   SALDO_INSUFICIENTE: msg('No tienes ese monto. Prueba uno menor.'),
   GASTO_REGISTRADO: msg('Ya registraste un gasto hoy.'),
+  FECHA_ATRASADA: msg('Ya usaste la app en una fecha posterior. Revisa la fecha del teléfono. Si está bien, podrás marcar días al llegar a esa fecha.'),
   RESPALDO_INVALIDO: msg('Ese archivo no es un respaldo válido.'),
   RESPALDO_NO_EXPORTABLE: msg('No pudimos crear el respaldo. Nada cambió.'),
   RESPALDO_CLAVE: msg('No se pudo abrir con esa contraseña.'),

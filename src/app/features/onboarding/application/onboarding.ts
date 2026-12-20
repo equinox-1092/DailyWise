@@ -166,10 +166,10 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
   return {
     state: (userId: number) => profiles.get(userId),
     getDraft: (userId: number) => setup.getDraft(userId),
-    saveDraft: (userId: number, step: SetupStep, draft: SetupDraft) => setup.saveDraft(userId, step, draft),
-    setTutorialSeen: (userId: number, seen: boolean) => profiles.markTutorialSeen(userId, seen),
+    saveDraft: (userId: number, step: SetupStep, draft: SetupDraft) => uow.run(() => setup.saveDraft(userId, step, draft)),
+    setTutorialSeen: (userId: number, seen: boolean) => uow.run(() => profiles.markTutorialSeen(userId, seen)),
     helpSeen: (userId: number) => setup.helpSeen(userId),
-    markHelpSeen: (userId: number, key: string) => setup.markHelpSeen(userId, key),
+    markHelpSeen: (userId: number, key: string) => uow.run(() => setup.markHelpSeen(userId, key)),
     refreshReminders,
     remindersFrom,
 

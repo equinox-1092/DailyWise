@@ -21,7 +21,7 @@ import { SegmentedControl } from '@/app/shared/presentation/components/segmented
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { centsToInput, formatMoney } from '@/app/shared/presentation/format/format';
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
-import { useContainer } from '@/app/main/session/container-context';
+import { useContainer, useToday } from '@/app/main/session/container-context';
 import { motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { type Details, MovementDetails, necessityOptions } from './movement-details';
 import { savedExpenseToast } from './saved-expense-toast';
@@ -40,7 +40,7 @@ export const RegisterScreen = () => {
   // monto: viene de "¿Me alcanza?" para registrar lo que se simuló.
   const { id, monto } = useLocalSearchParams<{ id?: string; monto?: string }>();
   const editingId = id ? Number(id) : null;
-  const today = budget.today();
+  const today = useToday();
 
   // Una clave por pantalla abierta: si "Guardar" se repite, es el mismo gasto.
   const [requestId] = useState(newRequestId);
@@ -52,6 +52,12 @@ export const RegisterScreen = () => {
   const [necessity, setNecessity] = useState<Necessity>('NECESARIO');
   const [details, setDetails] = useState<Details>({ date: today, paymentMethod: 'EFECTIVO', description: '', notes: '' });
   const [showDetails, setShowDetails] = useState(false);
+  // Si pasó la medianoche con la pantalla abierta, la fecha por defecto avanza; una elegida a mano se respeta.
+  const [openedOn, setOpenedOn] = useState(today);
+  if (today !== openedOn) {
+    setOpenedOn(today);
+    if (editingId === null && details.date === openedOn) setDetails({ ...details, date: today });
+  }
   const [error, setError] = useState<{ field?: string; message: string } | null>(null);
 
   useEffect(() => {
@@ -114,7 +120,7 @@ export const RegisterScreen = () => {
           ? { message: t('Ingreso registrado'), detail: t('+ {amount}. Cuenta desde mañana.', { amount: formatMoney(cents) }), tone: 'primary' as const }
           : savedExpenseToast(cents, categories.find((x) => x.id === categoryId), after)),
         actionLabel: t('Deshacer'),
-        onAction: () => void movements.remove(userId, created.id).then(invalidate),
+        onAction: () => movements.remove(userId, created.id).then(invalidate),
       });
     }
     invalidate();
@@ -135,8 +141,7 @@ export const RegisterScreen = () => {
         message: t('Movimiento eliminado'),
         tone: 'neutral',
         actionLabel: t('Deshacer'),
-        onAction: () =>
-          void movements.undoRemove(userId, removed).then(invalidate, (e: unknown) => showToast({ message: describeError(e), tone: 'bad' })),
+        onAction: () => movements.undoRemove(userId, removed).then(invalidate),
       });
     } catch (e) {
       setError({ message: describeError(e) });

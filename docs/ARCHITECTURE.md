@@ -272,7 +272,7 @@ Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 
 | Totals and groupings with `SUM`/`GROUP BY` in SQL, never in JS | Same | `EXPLAIN QUERY PLAN`: must use the index (no `SCAN movements`); a test that times queries over 10,000 rows |
 | Async expo-sqlite API, transactions for batch writes | Does not block the UI | Same |
 | React Compiler on + zustand with selectors + static Context DI | No unnecessary renders | React DevTools Profiler: registering an expense re-renders only Home and the list |
-| `seed` script (Ajustes → Preguntas frecuentes, long-press the version) that inserts 10,000 movements in one transaction | Makes the scenario reproducible | Measure the values above with that data |
+| `seed` script (Ajustes → Preguntas frecuentes, long-press the version; release builds need `EXPO_PUBLIC_PERF=1`) that inserts 10,000 movements in one transaction | Makes the scenario reproducible | Measure the values above with that data |
 
 ---
 
@@ -365,6 +365,7 @@ Domain tests (jest):
 - The due-date table is called `fixed_occurrences`.
 - "Paid outside the app" is represented as `paid_date` with `paid_movement_id = NULL`. Those occurrences are never reserved, because they do not touch the balance.
 - Streaks (`day_confirmations`, `month_closures`) and goals (`goals`) arrive with migration 002 (Phase 2). No row is stored per day: the current month is recomputed and closed months store only their result.
+- Migration 005 adds `user_settings.last_seen_date` (last day the app was used, to notice a phone clock moved back) and removes unpaid occurrences duplicated in a month that was already paid.
 - The dependency rule between layers is checked by ESLint with `no-restricted-imports` (`eslint.config.js`).
 
 ### How it is verified

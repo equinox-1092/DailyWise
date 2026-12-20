@@ -84,7 +84,8 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
   },
 
   async restore(userId, id) {
-    await db.runAsync('UPDATE movements SET deleted_at = NULL WHERE id = ? AND user_id = ?', id, userId);
+    const r = await db.runAsync('UPDATE movements SET deleted_at = NULL WHERE id = ? AND user_id = ?', id, userId);
+    return r.changes > 0;
   },
 
   async purgeDeletedBefore(timestamp) {

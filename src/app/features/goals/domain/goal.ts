@@ -37,11 +37,13 @@ export const validateGoal = (draft: GoalDraft, otherNames: readonly string[]): G
 export const goalProgress = (g: Pick<Goal, 'savedCents' | 'targetCents'>): number =>
   Math.min(1, Math.max(0, g.savedCents / g.targetCents));
 
-export type GoalEstimate = { kind: 'LOGRADA' } | { kind: 'SIN_RITMO' } | { kind: 'FECHA'; date: LocalDate };
+export type GoalEstimate = { kind: 'LOGRADA' } | { kind: 'SIN_RITMO' } | { kind: 'MUY_LEJOS' } | { kind: 'FECHA'; date: LocalDate };
 
 /** Ritmo medido sobre los últimos 90 días de aportes, y nunca sobre menos de 30 (un solo aporte no es un ritmo). */
 const PACE_WINDOW_DAYS = 90;
 const MIN_PACE_DAYS = 30;
+/** Más allá de 100 años la fecha no dice nada, y con céntimos hacia una meta enorme ni siquiera existe. */
+const MAX_ESTIMATE_DAYS = 36_500;
 
 /** Fecha estimada si se sigue aportando al ritmo reciente. */
 export const estimateGoal = (
@@ -57,5 +59,6 @@ export const estimateGoal = (
   const net = contributions.filter((c) => c.date >= from && c.date <= today).reduce((sum, c) => sum + c.amountCents, 0);
   if (net <= 0) return { kind: 'SIN_RITMO' };
   const daysNeeded = Math.ceil(((goal.targetCents - goal.savedCents) * days) / net);
+  if (daysNeeded > MAX_ESTIMATE_DAYS) return { kind: 'MUY_LEJOS' };
   return { kind: 'FECHA', date: addDays(today, daysNeeded) };
 };

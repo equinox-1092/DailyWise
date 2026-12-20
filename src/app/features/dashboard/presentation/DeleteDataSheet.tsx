@@ -8,7 +8,7 @@ import { TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { setPrefs, usePrefs } from '@/app/shared/presentation/prefs';
+import { forgetUser } from '@/app/shared/presentation/prefs';
 import { useSignOut } from './use-sign-out';
 
 /** Borrado definitivo de la cuenta. Hay que escribir la palabra: un toque por error no basta. */
@@ -53,8 +53,7 @@ export const DeleteDataSheet = ({ visible, onClose }: { visible: boolean; onClos
           setRunning(true);
           setError(null);
           await end(() => auth.deleteAccount(userId));
-          const { [userId]: _removed, ...lastBackup } = usePrefs.getState().lastBackup;
-          setPrefs({ lastBackup });
+          forgetUser(userId);
         }}
         onSaved={leave}
         onError={(e) => {

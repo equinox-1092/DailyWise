@@ -22,6 +22,7 @@ type Move = { goal: GoalView; kind: 'APORTAR' | 'RETIRAR'; amountCents: number |
 
 const estimateText = (e: GoalEstimate): string => {
   if (e.kind === 'FECHA') return t('A este ritmo: {date}', { date: formatDate(e.date) });
+  if (e.kind === 'MUY_LEJOS') return t('A este ritmo: más de 100 años');
   if (e.kind === 'SIN_RITMO') return t('Aporta para ver tu fecha');
   return t('Meta lograda');
 };
@@ -110,10 +111,7 @@ export const GoalsScreen = () => {
       ...text,
       actionLabel: t('Deshacer'),
       onAction: () =>
-        void (kind === 'APORTAR' ? goals.withdraw(userId, goal.id, amount) : goals.contribute(userId, profile, goal.id, amount)).then(
-          invalidate,
-          (e: unknown) => showToast({ message: describeError(e), tone: 'bad' }),
-        ),
+        (kind === 'APORTAR' ? goals.withdraw(userId, goal.id, amount) : goals.contribute(userId, profile, goal.id, amount)).then(invalidate),
     });
   };
 
@@ -127,7 +125,7 @@ export const GoalsScreen = () => {
         detail: removed.savedCents > 0 ? t('{amount} vuelven a tu disponible', { amount: formatMoney(removed.savedCents) }) : undefined,
         tone: 'neutral',
         actionLabel: t('Deshacer'),
-        onAction: () => void goals.undoRemove(userId, removed).then(invalidate),
+        onAction: () => goals.undoRemove(userId, removed).then(invalidate),
       });
     } catch (e) {
       showToast({ message: describeError(e), tone: 'bad' });
@@ -180,7 +178,7 @@ export const GoalsScreen = () => {
         {options && (
           <>
             {options.estimate.kind !== 'LOGRADA' && <Button label={t('Aportar')} icon="plus" onPress={() => startMove(options, 'APORTAR')} />}
-            <Button label={t('Retirar')} icon="minus" kind="secondary" disabled={options.savedCents <= 0} onPress={() => startMove(options, 'RETIRAR')} />
+            <Button label={options.savedCents > 0 ? t('Retirar') : t('Nada que retirar')} icon="minus" kind="secondary" disabled={options.savedCents <= 0} onPress={() => startMove(options, 'RETIRAR')} />
             <Button
               label={t('Editar')}
               icon="pencil-outline"

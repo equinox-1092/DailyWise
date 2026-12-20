@@ -7,7 +7,12 @@ export const makeAuth = ({ users, hasher, session, uow, clearUserData }: AuthDep
     const username = normalizeUsername(rawUsername);
     assertPasswordStrength(password);
     if (await users.findByUsername(username)) throw new DomainError('USUARIO_EXISTE', 'usuario');
-    const user = await users.create(username, await hasher.hash(password));
+    const credentials = await hasher.hash(password);
+    // Se mira otra vez: mientras se cifraba la clave pudo crearse el mismo usuario.
+    const user = await uow.run(async () => {
+      if (await users.findByUsername(username)) throw new DomainError('USUARIO_EXISTE', 'usuario');
+      return users.create(username, credentials);
+    });
     await session.save(user.id);
     return user;
   },
@@ -28,7 +33,8 @@ export const makeAuth = ({ users, hasher, session, uow, clearUserData }: AuthDep
     const found = await users.findByUsername(user.username);
     if (!found || !(await hasher.verify(current, found.credentials))) throw new DomainError('CONTRASENA_ACTUAL', 'actual');
     assertPasswordStrength(next);
-    await users.updateCredentials(user.id, await hasher.hash(next));
+    const credentials = await hasher.hash(next);
+    await uow.run(() => users.updateCredentials(user.id, credentials));
   },
 
   /** Borra la cuenta y todos sus datos en una sola transacción. No se puede deshacer. */

@@ -4,7 +4,7 @@ import { BackHandler, KeyboardAvoidingView, View } from 'react-native';
 import { type SetupDraft, type SetupStep, type StepErrors, setupSteps, validateStep } from '@/app/features/onboarding/domain/setup-draft';
 import { applyStepDefaults } from '@/app/features/onboarding/domain/setup-preview';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
-import { useContainer } from '@/app/main/session/container-context';
+import { useContainer, useToday } from '@/app/main/session/container-context';
 import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
 import { t } from '@/app/shared/i18n';
 import { ErrorText, ProgressBar } from '@/app/shared/presentation/components/feedback';
@@ -33,9 +33,9 @@ const STEP_VIEWS: Record<Exclude<SetupStep, 'RESUMEN'>, (p: StepProps) => React.
 export const SetupScreen = () => {
   const c = useTheme();
   const userId = useUserId();
-  const { onboarding, budget, notifier } = useContainer();
+  const { onboarding, notifier } = useContainer();
   const setProfile = useAppStore((s) => s.setProfile);
-  const today = budget.today();
+  const today = useToday();
 
   const [draft, setDraft] = useState<SetupDraft | null>(null);
   const [step, setStep] = useState<SetupStep>('TIPO_INGRESO');

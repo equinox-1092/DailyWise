@@ -30,11 +30,11 @@ export const makeSavings = ({ clock, uow, ledger, savings }: { clock: Clock; uow
       });
     },
 
-    /** Retira del ahorro: vuelve a estar disponible. */
+    /** Retira del ahorro general: vuelve a estar disponible. Lo de una meta se retira desde la meta. */
     async withdraw(userId: number, amountCents: Cents): Promise<void> {
       assertAmount(amountCents);
       await uow.run(async () => {
-        const saved = await savings.totalBefore(userId, addDays(today(), 1));
+        const saved = await savings.generalTotal(userId);
         if (amountCents > saved) throw new DomainError('SALDO_INSUFICIENTE', 'monto');
         await savings.add(userId, today(), -amountCents, null);
       });

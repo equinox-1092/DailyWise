@@ -43,7 +43,8 @@ export interface MovementRepository {
   findById(userId: number, id: number): Promise<Movement | null>;
   /** Borrado lógico: permite deshacer. */
   softDelete(userId: number, id: number, deletedAt: number): Promise<void>;
-  restore(userId: number, id: number): Promise<void>;
+  /** false si ya no existe (se purgó). */
+  restore(userId: number, id: number): Promise<boolean>;
   purgeDeletedBefore(timestamp: number): Promise<void>;
   page(userId: number, query: MovementQuery): Promise<MovementPage>;
   /** Totales entre dos fechas, inclusive. */

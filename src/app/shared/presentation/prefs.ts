@@ -62,6 +62,13 @@ export const setPrefs = (patch: Partial<Prefs>) => {
   usePrefs.setState(next);
 };
 
+/** Olvida lo de una cuenta borrada. SQLite puede dar su número a la siguiente, que heredaría sus avisos leídos y su racha. */
+export const forgetUser = (userId: number) => {
+  const without = <T,>({ [userId]: _removed, ...rest }: Record<number, T>): Record<number, T> => rest;
+  const { lastBackup, readNotices, streakSeen } = usePrefs.getState();
+  setPrefs({ lastBackup: without(lastBackup), readNotices: without(readNotices), streakSeen: without(streakSeen) });
+};
+
 /** El ajuste de la app o el del sistema. El hook de Reanimated solo conoce el del sistema. */
 export const useReduceMotion = (): boolean => {
   const system = useReducedMotion();

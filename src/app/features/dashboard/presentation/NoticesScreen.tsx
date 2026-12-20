@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { Notice } from '@/app/features/onboarding/application/inbox';
 import { useAppStore } from '@/app/main/session/app-store';
-import { useAsync, useContainer } from '@/app/main/session/container-context';
+import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
 import { openNotice, useNotices } from '@/app/main/session/notices';
 import { addDays } from '@/app/shared/domain/calendar';
 import { msg, t } from '@/app/shared/i18n';
@@ -124,14 +124,14 @@ const NoticeRow = ({ notice, unread, onPress }: { notice: Notice; unread: boolea
 
 /** Lo que DailyWise avisó esta semana y sigue pendiente. Tocar un aviso lleva a donde se resuelve. */
 export const NoticesScreen = () => {
-  const { budget, notifier } = useContainer();
+  const { notifier } = useContainer();
   const { notices, unread, markRead } = useNotices();
   const failed = useAppStore((s) => s.noticesFailed);
   const invalidate = useAppStore((s) => s.invalidate);
   const asked = usePrefs((p) => p.askedNotices);
   const wanted = usePrefs((p) => Object.values(p.reminders).some(Boolean));
   const { data: granted } = useAsync(() => notifier.granted(), [notifier]);
-  const today = budget.today();
+  const today = useToday();
 
   const groups = new Map<string, Notice[]>();
   for (const n of notices ?? []) groups.set(n.date, [...(groups.get(n.date) ?? []), n]);
