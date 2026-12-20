@@ -1,1 +1,1 @@
-export { MovementsScreen as default } from '@/app/features/movements/presentation/MovementsScreen';
+export { MovementsTab as default } from '@/app/features/dashboard/presentation/MovementsTab';

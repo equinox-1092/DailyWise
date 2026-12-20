@@ -32,7 +32,9 @@ export type DomainErrorCode =
   | 'ARCHIVO_MUY_GRANDE'
   | 'RESPALDO_NO_EXPORTABLE'
   | 'RESPALDO_CLAVE'
-  | 'CONTRASENA_ACTUAL';
+  | 'CONTRASENA_ACTUAL'
+  | 'FALTAN_DATOS'
+  | 'DETECCION_NO_DISPONIBLE';
 
 export class DomainError extends Error {
   constructor(

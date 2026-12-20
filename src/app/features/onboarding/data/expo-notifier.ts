@@ -5,6 +5,8 @@ import { t } from '@/app/shared/i18n';
 import { NO_SPEND_ACTION, type Notifier, type Reminder } from '@/app/features/onboarding/application/ports';
 
 const CHANNEL_ID = 'recordatorios';
+const DETECTED_CHANNEL_ID = 'detectados';
+const DETECTED_KEY = 'detectados-0';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -70,6 +72,26 @@ export const expoNotifier: Notifier = {
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(when), channelId: CHANNEL_ID },
       });
     }
+  },
+
+  async showDetected(count) {
+    if (count === 0) return Notifications.dismissNotificationAsync(DETECTED_KEY);
+    if (!(await Notifications.getPermissionsAsync()).granted) return;
+    // Importancia baja: sin sonido ni ventana emergente. El mismo identificador reemplaza al anterior, así que nunca se acumulan.
+    await Notifications.setNotificationChannelAsync(DETECTED_CHANNEL_ID, {
+      name: t('Movimientos detectados'),
+      // eslint-disable-next-line import/namespace -- enum reexportado desde los tipos; existe en tiempo de ejecución.
+      importance: Notifications.AndroidImportance.LOW,
+    });
+    await Notifications.scheduleNotificationAsync({
+      identifier: DETECTED_KEY,
+      // Sin montos: se ve en la pantalla de bloqueo.
+      content: {
+        title: count === 1 ? t('Detectamos un movimiento') : t('{n} movimientos por confirmar', { n: count }),
+        body: t('Completa los datos.'),
+      },
+      trigger: { channelId: DETECTED_CHANNEL_ID },
+    });
   },
 
   onOpen(listener) {

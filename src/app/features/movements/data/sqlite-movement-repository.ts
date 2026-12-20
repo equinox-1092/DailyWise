@@ -170,6 +170,29 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
     return row ? { categoryId: row.category_id, paymentMethod: row.payment_method } : null;
   },
 
+  async lastExpenseAs(userId, description) {
+    const row = await db.getFirstAsync<{ category_id: number; payment_method: PaymentMethod; necessity: Necessity }>(
+      `SELECT category_id, payment_method, necessity FROM movements
+       WHERE user_id = ? AND type = 'GASTO' AND deleted_at IS NULL AND fixed_occurrence_id IS NULL AND description = ? COLLATE NOCASE
+       ORDER BY local_date DESC, id DESC LIMIT 1`,
+      userId,
+      description,
+    );
+    return row ? { categoryId: row.category_id, paymentMethod: row.payment_method, necessity: row.necessity } : null;
+  },
+
+  async findSimilar(userId, type, amountCents, date) {
+    const row = await db.getFirstAsync<MovementRow>(
+      `SELECT ${COLUMNS} FROM movements
+       WHERE user_id = ? AND type = ? AND local_date = ? AND amount_cents = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1`,
+      userId,
+      type,
+      date,
+      amountCents,
+    );
+    return row ? toMovement(row) : null;
+  },
+
   async hasAny(userId) {
     const row = await db.getFirstAsync<{ one: number }>(
       'SELECT 1 AS one FROM movements WHERE user_id = ? AND deleted_at IS NULL LIMIT 1',

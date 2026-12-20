@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { AppState, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
-import { createContainer, type Container } from '@/app/main/container';
+import { getContainer, type Container } from '@/app/main/container';
 import { t } from '@/app/shared/i18n';
 import { IntroAnimada } from '@/app/shared/presentation/components/IntroAnimada';
 import { AppText, Button } from '@/app/shared/presentation/components/primitives';
@@ -29,11 +29,12 @@ void SplashScreen.preventAutoHideAsync();
 let introPlayed = false;
 
 const boot = async (): Promise<Container> => {
-  const container = await createContainer();
+  const container = await getContainer();
   const user = await container.auth.restore();
   const state = user ? await container.onboarding.state(user.id) : { profile: null, tutorialSeen: false };
   useAppStore.getState().setSession({ user, profile: state.profile, tutorialSeen: state.tutorialSeen });
   void container.movements.purgeDeleted();
+  void container.detections.purge();
   return container;
 };
 
@@ -136,6 +137,11 @@ export default function RootLayout() {
               <Stack.Screen name="ayuda" />
               <Stack.Screen name="meta-ahorro" />
               <Stack.Screen name="mi-perfil" />
+              <Stack.Screen name="detectados" />
+              <Stack.Screen name="completar" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            </Stack.Protected>
+            <Stack.Protected guard={__DEV__ && signedIn}>
+              <Stack.Screen name="simulador" />
             </Stack.Protected>
             <Stack.Protected guard={signedIn && (hasProfile || !tutorialSeen)}>
               <Stack.Screen name="tutorial" options={{ animation: 'fade' }} />
