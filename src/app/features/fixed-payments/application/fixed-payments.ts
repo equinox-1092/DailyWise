@@ -51,6 +51,6 @@ export const makeFixedPayments = ({ clock, fixedPayments, uow }: FixedPaymentsDe
 
     /** Ya se pagó fuera de la app (o no aplica): deja de reservarse. */
     markOccurrenceSettled: (userId: number, occurrenceId: number) =>
-      fixedPayments.markPaid(userId, occurrenceId, today(), null),
+      fixedPayments.markPaidIfPending(userId, occurrenceId, today(), null),
   };
 };

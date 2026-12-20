@@ -1,4 +1,4 @@
-import { Tabs } from 'expo-router';
+import { Tabs, useIsFocused } from 'expo-router';
 import type { BottomTabNavigationOptions } from 'expo-router/tabs';
 import { Easing, View } from 'react-native';
 import { RegisterFab, TabBar } from '@/app/features/dashboard/presentation/TabBar';
@@ -31,11 +31,13 @@ const transitionSpec: BottomTabNavigationOptions['transitionSpec'] = {
 
 export default function TabsLayout() {
   const reduce = useReduceMotion();
+  // Sin foco hay una pantalla encima (ajustes, registrar…): ahí la barra no se ve.
+  const hidden = !useIsFocused();
   return (
     <View style={{ flex: 1 }}>
       <Tabs
         screenOptions={{ headerShown: false, transitionSpec, sceneStyleInterpolator: reduce ? fadeOnly : slide }}
-        tabBar={(props) => <TabBar {...props} />}
+        tabBar={(props) => <TabBar {...props} hidden={hidden} />}
       >
         <Tabs.Screen name="index" />
         <Tabs.Screen name="movimientos" />
@@ -43,7 +45,7 @@ export default function TabsLayout() {
         <Tabs.Screen name="resumen" />
         <Tabs.Screen name="perfil" />
       </Tabs>
-      <RegisterFab />
+      <RegisterFab hidden={hidden} />
     </View>
   );
 }

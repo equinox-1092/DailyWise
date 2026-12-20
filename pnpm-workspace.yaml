@@ -7,3 +7,8 @@ nodeLinker: hoisted
 
 # El proyecto está en D: y pnpm no puede crear hard links desde el almacén por defecto en C:.
 storeDir: 'D:\.pnpm-store'
+
+# Opcionales de expo-router que la app no usa: meten Jetpack Compose y una fuente de 1 MB en el APK.
+overrides:
+  'expo-router>@expo/ui': '-'
+  'expo-router>expo-symbols': '-'

@@ -67,12 +67,12 @@ export const makeGoals = ({ clock, uow, goals, savings, spendable }: GoalsDeps) 
 
     /** Elimina la meta y devuelve lo ahorrado al disponible. Se puede deshacer. */
     async remove(userId: number, goalId: number): Promise<Goal> {
-      const goal = await find(userId, goalId);
-      await uow.run(async () => {
+      return uow.run(async () => {
+        const goal = await find(userId, goalId);
         if (goal.savedCents > 0) await savings.add(userId, today(), -goal.savedCents, goalId);
         await goals.setArchived(userId, goalId, clock.now());
+        return goal;
       });
-      return goal;
     },
 
     undoRemove: (userId: number, goal: Goal) =>

@@ -155,6 +155,17 @@ export const sqliteFixedPaymentRepository = (db: Db): FixedPaymentRepository => 
     );
   },
 
+  async markPaidIfPending(userId, occurrenceId, paidDate, movementId) {
+    const r = await db.runAsync(
+      'UPDATE fixed_occurrences SET paid_date = ?, paid_movement_id = ? WHERE id = ? AND user_id = ? AND paid_date IS NULL',
+      paidDate,
+      movementId,
+      occurrenceId,
+      userId,
+    );
+    return r.changes > 0;
+  },
+
   async markUnpaid(userId, occurrenceId) {
     await db.runAsync(
       'UPDATE fixed_occurrences SET paid_date = NULL, paid_movement_id = NULL WHERE id = ? AND user_id = ?',

@@ -29,7 +29,8 @@ export const layout = {
   headerRatio: 0.26,
   headerMin: 168,
   headerMax: 240,
-  tabBar: 60,
+  tabBar: 64,
+  tabBarGap: 12, // margen de la barra flotante a los lados y abajo
   fab: 56,
 } as const;
 

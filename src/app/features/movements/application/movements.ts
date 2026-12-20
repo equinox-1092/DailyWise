@@ -39,10 +39,11 @@ export const makeMovements = ({ clock, movements, fixedPayments, uow }: Movement
       return { date: today(), categoryId: last?.categoryId ?? null, paymentMethod: last?.paymentMethod ?? 'EFECTIVO' };
     },
 
-    async add(userId: number, draft: MovementDraft): Promise<Movement> {
+    /** `requestId` identifica el intento: repetirlo devuelve el mismo movimiento. */
+    async add(userId: number, draft: MovementDraft, requestId?: string): Promise<Movement> {
       const valid = validateMovement(draft, today());
       return uow.run(async () => {
-        const created = await movements.add(userId, valid, clock.now());
+        const created = await movements.add(userId, valid, clock.now(), requestId);
         if (valid.fixedOccurrenceId !== null) {
           await fixedPayments.markPaid(userId, valid.fixedOccurrenceId, valid.date, created.id);
         }
@@ -114,7 +115,8 @@ export const makeMovements = ({ clock, movements, fixedPayments, uow }: Movement
           },
           clock.now(),
         );
-        await fixedPayments.markPaid(userId, occurrence.id, date, movement.id);
+        // `occurrence` viene de la pantalla y puede estar desactualizado: manda la base. El error deshace el gasto.
+        if (!(await fixedPayments.markPaidIfPending(userId, occurrence.id, date, movement.id))) throw new DomainError('NO_ENCONTRADO');
         return movement;
       });
     },

@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -88,7 +89,7 @@ export const HelpScreen = () => {
       </ListGroup>
       <Pressable onLongPress={() => setDev(true)} accessibilityLabel={t('Versión de la app')}>
         <AppText variant="caption" muted style={{ textAlign: 'center', paddingVertical: space.md }}>
-          DailyWise 1.0
+          DailyWise v{Constants.expoConfig?.version}
         </AppText>
       </Pressable>
       {dev && <PerformanceTool />}

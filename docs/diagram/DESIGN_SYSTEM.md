@@ -18,9 +18,9 @@ La paleta parte de un verde azulado profundo (`#0F766E`) para acciones principal
 - **Principal (`#0F766E`):** Botones principales, barras de ahorro y pestaña activa.
 - **Acento (`#F59E0B`):** Racha diaria/mensual, llama de DailyWise y logros.
 - **Estados semánticos:** Siempre se muestran con **color + icono + texto corto**, nunca solo color:
-  - **Bien (`#137333`):** Presupuesto diario saludable.
-  - **Cuidado (`#B06000`):** Margen diario ajustado.
-  - **Crítico (`#B3261E`):** Presupuesto diario agotado o excedido.
+    - **Bien (`#137333`):** Presupuesto diario saludable.
+    - **Cuidado (`#B06000`):** Margen diario ajustado.
+    - **Crítico (`#B3261E`):** Presupuesto diario agotado o excedido.
 
 ```yaml
 colors:

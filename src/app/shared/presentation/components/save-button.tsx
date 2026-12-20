@@ -65,6 +65,7 @@ export const useShake = () => {
  * - `save` devuelve false si la validación falló (el botón se sacude) y lanza si hubo un error (`onError`).
  * - `onSaved` llega cuando el éxito ya se vio: ahí se cierra la pantalla.
  * El dato se guarda al instante; solo la salida espera.
+ * Los toques repetidos se ignoran desde el primero, sin esperar a que React vuelva a dibujar.
  */
 export const SaveButton = ({
   label,
@@ -95,6 +96,7 @@ export const SaveButton = ({
   const green = useSharedValue(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alive = useRef(true);
+  const busy = useRef(false);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -103,16 +105,23 @@ export const SaveButton = ({
     };
   }, []);
 
+  const release = () => {
+    busy.current = false;
+    setState('idle');
+  };
+
   const run = async () => {
+    if (busy.current) return;
+    busy.current = true;
     setState('saving');
     try {
       if ((await save()) === false) {
-        setState('idle');
+        release();
         shake();
         return;
       }
     } catch (e) {
-      setState('idle');
+      release();
       shake();
       onError?.(e);
       return;
@@ -129,7 +138,7 @@ export const SaveButton = ({
       onSaved?.();
       // Si la pantalla sigue abierta (ajustes), el botón vuelve a estar listo.
       green.set(withTiming(0, { duration: motion.base, easing: easeOut }));
-      setState('idle');
+      release();
     }, motion.savedHold);
   };
 

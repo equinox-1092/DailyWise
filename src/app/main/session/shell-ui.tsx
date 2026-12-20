@@ -96,7 +96,7 @@ export const ToastHost = () => {
   return (
     <View
       pointerEvents="box-none"
-      style={[s.toastBox, { bottom: insets.bottom + (inTabs ? layout.tabBar : 0) + space.lg, right: space.page + (inTabs ? layout.fab + space.md : 0) }]}
+      style={[s.toastBox, { bottom: insets.bottom + (inTabs ? layout.tabBar + layout.tabBarGap : 0) + space.lg, right: space.page + (inTabs ? layout.fab + space.md : 0) }]}
     >
       {toast && (
         <Animated.View
@@ -116,8 +116,10 @@ export const ToastHost = () => {
           {toast.actionLabel && (
             <Press
               onPress={() => {
-                toast.onAction?.();
+                // Un segundo toque durante la salida no repite la acción.
+                if (useAppStore.getState().toast?.id !== toast.id) return;
                 hide();
+                toast.onAction?.();
               }}
               style={s.toastAction}
             >
