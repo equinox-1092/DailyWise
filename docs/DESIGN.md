@@ -64,14 +64,15 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 ## Shape and surfaces
 
 - **Depth is a soft shadow in light and a thin border in dark.** Never both.
-- **Radii** 8 / 12 / 16 (`sm` / `md` / `lg`), 24 for sheets; pills only for status and the streak. Spacing steps 4 / 8 / 12 / 16 / 20 / 24 / 32.
+- **Radii** 8 / 12 / 16 (`sm` / `md` / `lg`), 24 for sheets; pills only for status, the streak and the active tab. Spacing steps 4 / 8 / 12 / 16 / 20 / 24 / 32.
 - **Touch areas of at least 48 dp**, and the app's own number pad for amounts.
+- The tab bar floats: 64 dp high, 12 dp from the sides and bottom, with a `primarySoft` pill behind the active tab (`tabActive` text). It only shows on the five sections.
 - Settings are grouped rows (`ListGroup` / `ListRow`) that show their current value.
 
 ## Buttons
 
 - `primary` (solid teal), `secondary` (soft teal), `neutral`, `ghost`, `danger` and `dangerSoft`. One primary per screen, in the footer when it saves.
-- **Anything that saves uses `SaveButton`**: the icon turns into a spinner, then the button turns green while the check draws itself and the phone vibrates. If validation fails it shakes. The data is already stored when the check appears; only leaving the screen waits (600 ms).
+- **Anything that saves uses `SaveButton`**: the icon turns into a spinner, then the button turns green while the check draws itself and the phone vibrates. If validation fails it shakes. The data is already stored when the check appears; only leaving the screen waits (600 ms). Taps after the first one are ignored.
 
 ## Motion
 
@@ -84,6 +85,8 @@ Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with 
 | Sheets | Rise from the bottom, can be dragged down | Shows where they leave to |
 | Segmented control, switches | The thumb slides | Shows the change |
 | Bars, rings, charts | Fill once (500 ms) | Draws a figure |
+| Tab bar | The pill slides to the active tab (240 ms) | Shows the change |
+| Tab bar and "+" | Slide down when another screen opens, back up on return | Inner screens have no bar |
 | Tab sections | The old one fades out, the new one fades in with a 24 dp slide from its tab's side (240 ms) | Softens the change, shows direction |
 | Setup and tutorial steps | The new step slides over the old one; header and footer stay still | Forward or back, never an empty screen |
 | Movement rows | Swipe to delete, with undo | Shortcut; editing also deletes |

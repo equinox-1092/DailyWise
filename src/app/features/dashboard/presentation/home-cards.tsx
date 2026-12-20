@@ -91,7 +91,7 @@ export const StreakTiles = ({ streak }: { streak: StreakSummary }) => (
   </Row>
 );
 
-export const MoneyCard = ({ data, onSetAside }: { data: HomeData; onSetAside: (cents: number) => void }) => {
+export const MoneyCard = ({ data, onSetAside }: { data: HomeData; onSetAside: (cents: number) => Promise<unknown> }) => {
   const { savings: s, balanceCents } = data;
   return (
     <Card>
@@ -118,25 +118,26 @@ export const MoneyCard = ({ data, onSetAside }: { data: HomeData; onSetAside: (c
         </View>
       )}
       {s.pendingNowCents > 0 && (
-        <Button
+        <SaveButton
           label={t('Apartar {amount}', { amount: formatMoney(s.pendingNowCents) })}
+          savedLabel={t('Apartado')}
           icon="piggy-bank-outline"
           kind="secondary"
-          onPress={() => onSetAside(s.pendingNowCents)}
+          save={() => onSetAside(s.pendingNowCents)}
         />
       )}
     </Card>
   );
 };
 
-export const SalaryDueCard = ({ due, onRegister }: { due: NonNullable<HomeData['salaryDue']>; onRegister: () => void }) => {
+export const SalaryDueCard = ({ due, onRegister }: { due: NonNullable<HomeData['salaryDue']>; onRegister: () => Promise<unknown> }) => {
   const c = useTheme();
   return (
     <Card tone="primary">
       <AppText variant="heading" color={c.onPrimarySoft}>
         {t('¿Ya cobraste tu sueldo del {date}?', { date: formatDate(due.date) })}
       </AppText>
-      <Button label={t('Registrar {amount}', { amount: formatMoney(due.amountCents) })} icon="cash-plus" onPress={onRegister} />
+      <SaveButton label={t('Registrar {amount}', { amount: formatMoney(due.amountCents) })} icon="cash-plus" save={onRegister} />
     </Card>
   );
 };

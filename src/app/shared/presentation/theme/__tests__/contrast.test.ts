@@ -14,7 +14,7 @@ type Pair = [keyof Palette, keyof Palette];
 const TEXT: Pair[] = [
   ['text', 'bg'], ['text', 'surface'], ['text', 'surfaceAlt'],
   ['textMuted', 'bg'], ['textMuted', 'surface'], ['textMuted', 'surfaceAlt'],
-  ['primary', 'bg'], ['primary', 'surface'], ['onPrimary', 'primary'], ['onPrimarySoft', 'primarySoft'],
+  ['primary', 'bg'], ['primary', 'surface'], ['onPrimary', 'primary'], ['onPrimarySoft', 'primarySoft'], ['tabActive', 'primarySoft'],
   ['onAccentSoft', 'accentSoft'], ['good', 'surface'], ['onGood', 'good'], ['onGoodSoft', 'goodSoft'],
   ['warn', 'surface'], ['onWarnSoft', 'warnSoft'], ['bad', 'bg'], ['bad', 'surface'], ['onBad', 'bad'],
   ['onBadSoft', 'badSoft'], ['onToast', 'toast'], ['toastAction', 'toast'],

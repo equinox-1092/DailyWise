@@ -112,6 +112,11 @@ Rules that apply to every table:
 
 **Delete with undo:** soft delete (`deleted_at`) plus a 5 s notice with a "Deshacer" (Undo) button. On startup the app purges rows deleted more than 24 h ago. Thanks to the partial indexes, deleted rows do not affect queries.
 
+**No double saves (migration 003):** three layers.
+- `SaveButton` ignores every tap after the first until the save ends.
+- `movements` and `savings_entries` have a `request_id`, unique per user. The register screen and Home create the key; saving again with the same key returns the first row instead of adding one. Rows without a key are not limited.
+- A fixed payment is marked as paid only if the database still has it as pending; otherwise the expense is rolled back. Transactions run one at a time, because they share one connection.
+
 ---
 
 ## 3. Formulas and invariants

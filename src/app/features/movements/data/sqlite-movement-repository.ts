@@ -40,16 +40,22 @@ const draftParams = (d: MovementDraft) =>
   [d.type, d.amountCents, d.date, d.categoryId, d.description, d.paymentMethod, d.necessity, d.notes] as const;
 
 export const sqliteMovementRepository = (db: Db): MovementRepository => ({
-  async add(userId, draft, createdAt) {
+  async add(userId, draft, createdAt, requestId) {
     const result = await db.runAsync(
       `INSERT INTO movements (user_id, type, amount_cents, local_date, category_id, description, payment_method,
-         necessity, notes, fixed_occurrence_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         necessity, notes, fixed_occurrence_id, created_at, request_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
       userId,
       ...draftParams(draft),
       draft.fixedOccurrenceId,
       createdAt,
+      requestId ?? null,
     );
+    if (result.changes === 0) {
+      const saved = await db.getFirstAsync<MovementRow>(`SELECT ${COLUMNS} FROM movements WHERE user_id = ? AND request_id = ?`, userId, requestId ?? null);
+      if (!saved) throw new Error('movimiento no guardado');
+      return toMovement(saved);
+    }
     return { ...draft, id: result.lastInsertRowId, userId, createdAt };
   },
 

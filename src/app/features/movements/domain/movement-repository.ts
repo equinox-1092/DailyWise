@@ -37,7 +37,8 @@ export interface MonthTotals {
 }
 
 export interface MovementRepository {
-  add(userId: number, draft: MovementDraft, createdAt: number): Promise<Movement>;
+  /** Con un `requestId` ya usado no inserta: devuelve el movimiento que se guardó la primera vez. */
+  add(userId: number, draft: MovementDraft, createdAt: number, requestId?: string): Promise<Movement>;
   update(userId: number, id: number, draft: MovementDraft): Promise<void>;
   findById(userId: number, id: number): Promise<Movement | null>;
   /** Borrado lógico: permite deshacer. */

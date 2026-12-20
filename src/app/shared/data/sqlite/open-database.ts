@@ -23,12 +23,23 @@ export const openDatabase = async (name = 'dailywise.db'): Promise<Db> => {
   return db;
 };
 
-export const sqliteUnitOfWork = (db: Db): UnitOfWork => ({
-  async run<T>(work: () => Promise<T>): Promise<T> {
-    let result: T | undefined;
-    await db.withTransactionAsync(async () => {
-      result = await work();
-    });
-    return result as T;
-  },
-});
+/**
+ * Una transacción a la vez: todas comparten la conexión, y un segundo BEGIN fallaría y su ROLLBACK desharía la primera.
+ * Por eso `run` no se puede llamar dentro de otro `run`: esperaría para siempre.
+ */
+export const sqliteUnitOfWork = (db: Db): UnitOfWork => {
+  let last: Promise<unknown> = Promise.resolve();
+  return {
+    run<T>(work: () => Promise<T>): Promise<T> {
+      const current = last.then(async () => {
+        let result: T | undefined;
+        await db.withTransactionAsync(async () => {
+          result = await work();
+        });
+        return result as T;
+      });
+      last = current.catch(() => undefined);
+      return current;
+    },
+  };
+};

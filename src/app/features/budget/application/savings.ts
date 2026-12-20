@@ -22,10 +22,10 @@ export const makeSavings = ({ clock, ledger, savings }: { clock: Clock; ledger: 
     spendable,
 
     /** Aparta dinero del mes. Deja de estar disponible y baja el ahorro pendiente: no se cuenta dos veces. */
-    async setAside(userId: number, profile: FinancialProfile, amountCents: Cents): Promise<void> {
+    async setAside(userId: number, profile: FinancialProfile, amountCents: Cents, requestId?: string): Promise<void> {
       assertAmount(amountCents);
       if (amountCents > (await spendable(userId, profile))) throw new DomainError('MONTO_INVALIDO', 'monto');
-      await savings.add(userId, today(), amountCents, null);
+      await savings.add(userId, today(), amountCents, null, requestId);
     },
 
     /** Retira del ahorro: vuelve a estar disponible. */
