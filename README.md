@@ -89,7 +89,10 @@ pnpm install
 pnpm android            # builds and installs the development build, then opens Metro
 pnpm android:release    # release build on the device, for performance checks
 pnpm android:apk        # small APK to share (Windows), in android/app/build/outputs/apk/release
+pnpm android:apk:deteccion  # same APK with detected transactions; install it over USB (see below)
 ```
+
+**Detected transactions need a development build, not Expo Go.** `pnpm android` and `pnpm android:release` include them. `pnpm android:apk` leaves them out on purpose: Google Play Protect can block an APK that reads notifications when it is installed from a browser, a chat or a file manager. To try that APK, install it with `adb install`.
 
 **Sign the APK before you share it.** Without your own key, the release is signed with the public debug key, and anyone can build an "update" that reads the app's data. Create a key once and keep it outside the repository, then add these lines to `~/.gradle/gradle.properties`:
 

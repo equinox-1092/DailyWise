@@ -13,7 +13,7 @@ export interface Prefs {
   lang: Lang;
   reduceMotion: boolean;
   textSize: 'normal' | 'grande';
-  reminders: { gastos: boolean; pagos: boolean; sueldo: boolean; resumen: boolean };
+  reminders: { gastos: boolean; pagos: boolean; sueldo: boolean; resumen: boolean; detectados: boolean };
   /** Último respaldo creado por usuario (ms). */
   lastBackup: Record<number, number>;
   /** Ya se ofreció activar las notificaciones en Avisos. */
@@ -30,7 +30,7 @@ const DEFAULTS: Prefs = {
   lang: 'es',
   reduceMotion: false,
   textSize: 'normal',
-  reminders: { gastos: false, pagos: true, sueldo: true, resumen: false },
+  reminders: { gastos: false, pagos: true, sueldo: true, resumen: false, detectados: true },
   lastBackup: {},
   askedNotices: false,
   readNotices: {},
@@ -39,7 +39,9 @@ const DEFAULTS: Prefs = {
 
 const read = (): Prefs => {
   try {
-    return { ...DEFAULTS, ...(JSON.parse(Storage.getItemSync(KEY) ?? '{}') as Partial<Prefs>) };
+    const saved = JSON.parse(Storage.getItemSync(KEY) ?? '{}') as Partial<Prefs>;
+    // Los recordatorios se mezclan uno por uno: los guardados por una versión anterior no tienen los nuevos.
+    return { ...DEFAULTS, ...saved, reminders: { ...DEFAULTS.reminders, ...saved.reminders } };
   } catch {
     return DEFAULTS; // archivo dañado: mejor los valores por defecto que no abrir la app
   }

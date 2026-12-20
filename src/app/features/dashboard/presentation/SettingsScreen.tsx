@@ -19,7 +19,7 @@ const THEME_LABEL: Record<Prefs['theme'], string> = { claro: msg('Claro'), oscur
 export const SettingsScreen = () => {
   const userId = useUserId();
   const profile = useProfile();
-  const { budget, categoryCatalog, fixedPayments } = useContainer();
+  const { budget, categoryCatalog, detections, fixedPayments } = useContainer();
   const theme = usePrefs((p) => p.theme);
   const lang = usePrefs((p) => p.lang);
   const reminders = usePrefs((p) => p.reminders);
@@ -27,11 +27,15 @@ export const SettingsScreen = () => {
   const [exporting, setExporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const { data } = useAsync(async () => {
-    const [categories, payments] = await Promise.all([categoryCatalog.listCategories(userId), fixedPayments.listFixedPayments(userId)]);
+    const [categories, payments, detection] = await Promise.all([
+      categoryCatalog.listCategories(userId),
+      fixedPayments.listFixedPayments(userId),
+      detections.status(userId),
+    ]);
     const active = payments.filter((p) => p.active);
-    return { categories: categories.length, payments: active.length, total: active.reduce((sum, p) => sum + p.amountCents, 0) };
+    return { detecting: detection.enabled && detection.granted, categories: categories.length, payments: active.length, total: active.reduce((sum, p) => sum + p.amountCents, 0) };
   }, [userId]);
-  const on = Object.values(reminders).filter(Boolean).length;
+  const on = Object.entries(reminders).filter(([key, v]) => v && (key !== 'detectados' || detections.available())).length;
 
   return (
     <Screen header={<BackHeader title={t('Ajustes')} />} edges={['top', 'bottom']}>
@@ -53,6 +57,14 @@ export const SettingsScreen = () => {
           value={data && (data.payments > 0 ? `${data.payments} · ${formatMoney(data.total)}` : '0')}
           onPress={() => router.push('/pagos-fijos')}
         />
+        {detections.available() && (
+          <ListRow
+            icon="cellphone-check"
+            title={t('Movimientos detectados')}
+            value={data && (data.detecting ? t('Activo') : t('Inactivo'))}
+            onPress={() => router.push('/detectados')}
+          />
+        )}
       </ListGroup>
       <ListGroup title={t('App')}>
         <ListRow
@@ -77,6 +89,7 @@ export const SettingsScreen = () => {
       </ListGroup>
       <ListGroup title={t('Ayuda')}>
         <ListRow icon="school-outline" title={t('Tutorial')} onPress={() => router.push('/tutorial')} />
+        {__DEV__ && <ListRow icon="test-tube" title="Simulador de avisos" onPress={() => router.push('/simulador')} />}
         <ListRow icon="help-circle-outline" title={t('Preguntas frecuentes')} onPress={() => router.push('/ayuda')} />
       </ListGroup>
       <ExportSheet visible={exporting} initialMonth={monthOf(budget.today())} onClose={() => setExporting(false)} />
