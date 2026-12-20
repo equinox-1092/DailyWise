@@ -28,6 +28,7 @@ import type { StreakRepository } from '@/app/features/streaks/domain/streak-repo
 /** Todos los puertos. Cada contexto recibe solo los que declara en sus `*Deps`. */
 export interface AppDeps {
   clock: Clock;
+  uptime: () => number;
   uow: UnitOfWork;
   hasher: PasswordHasher;
   session: SessionStore;

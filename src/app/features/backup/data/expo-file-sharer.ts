@@ -6,7 +6,7 @@ import { DomainError } from '@/app/shared/domain/errors';
 import type { FileSharer } from '@/app/features/backup/application/ports';
 
 /** Tiempo para que la app elegida (Drive, Gmail…) termine de leer el archivo: puede hacerlo después de cerrarse la hoja. */
-const KEEP_MS = 60 * 60 * 1000;
+const KEEP_MS = 10 * 60 * 1000;
 /** Carpetas donde el selector de archivos y la impresión dejan sus copias. */
 const LEFTOVER_DIRS = ['DocumentPicker', 'Print'];
 
@@ -27,6 +27,8 @@ const share = async (file: File, mimeType: string) => {
   if (!(await Sharing.isAvailableAsync())) throw new Error('compartir no disponible');
   // Si el usuario cierra la hoja de compartir, la promesa se resuelve igual: no es un error.
   await Sharing.shareAsync(file.uri, { mimeType, dialogTitle: file.name });
+  // Si la app se cierra antes, se borra al abrirla.
+  setTimeout(purgeTempFiles, KEEP_MS + 1_000);
 };
 
 export const expoFileSharer = (): FileSharer => ({

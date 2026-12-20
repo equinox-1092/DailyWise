@@ -23,7 +23,7 @@ const MESSAGES: Record<DomainErrorCode, string> = {
   USUARIO_EXISTE: msg('Ese usuario ya existe. Inicia sesión o elige otro.'),
   CONTRASENA_DEBIL: msg('Mínimo 8 caracteres, con letras y números.'),
   CREDENCIALES_INVALIDAS: msg('Usuario o contraseña incorrectos.'),
-  DEMASIADOS_INTENTOS: msg('Demasiados intentos. Espera unos minutos.'),
+  DEMASIADOS_INTENTOS: msg('Demasiados intentos. Espera un minuto.'),
   PORCENTAJE_INVALIDO: msg('Ingresa un porcentaje entre 0 % y 90 %.'),
   AHORRO_MAYOR_INGRESO: msg('Es más que tu ingreso'),
   DIA_INVALIDO: msg('Elige un día válido.'),

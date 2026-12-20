@@ -1,5 +1,4 @@
-import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
-import type { Attempts } from '../domain/attempts';
+import type { UnitOfWork } from '@/app/shared/application/ports';
 import type { StoredCredentials } from '../domain/user';
 import type { UserRepository } from '../domain/user-repository';
 
@@ -14,15 +13,16 @@ export interface SessionStore {
   clear(): Promise<void>;
 }
 
-/** Contraseñas equivocadas por usuario. Sobrevive al cierre de la app. */
+/** Fallos seguidos por usuario (0 si no hay). Sobrevive al cierre de la app. */
 export interface AttemptStore {
-  load(username: string): Promise<Attempts | null>;
-  save(username: string, attempts: Attempts): Promise<void>;
-  clear(username: string): Promise<void>;
+  load(name: string): Promise<number>;
+  save(name: string, fails: number): Promise<void>;
+  clear(name: string): Promise<void>;
 }
 
 export interface AuthDeps {
-  clock: Clock;
+  /** Milisegundos que solo avanzan: cambiar la hora del teléfono no los mueve. */
+  uptime: () => number;
   uow: UnitOfWork;
   hasher: PasswordHasher;
   session: SessionStore;

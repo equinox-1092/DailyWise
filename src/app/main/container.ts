@@ -25,6 +25,7 @@ export const createContainer = async () => {
   const db = await openDatabase();
   const services = createServices({
     clock: { now: () => Date.now() },
+    uptime: () => performance.now(),
     uow: sqliteUnitOfWork(db),
     hasher: argon2PasswordHasher,
     session: secureSessionStore,

@@ -1,6 +1,5 @@
 /** App completa para pruebas: casos de uso + repositorios SQL reales + migraciones, con reloj controlado. */
 import { sqliteUserRepository } from '@/app/features/auth/data/sqlite-user-repository';
-import type { Attempts } from '@/app/features/auth/domain/attempts';
 import { sqliteLedgerRepository, sqliteSavingsRepository } from '@/app/features/budget/data/sqlite-budget-repositories';
 import { sqliteProfileRepository } from '@/app/features/budget/data/sqlite-profile-repository';
 import { sqliteCategoryRepository } from '@/app/features/categories/data/sqlite-category-repository';
@@ -30,16 +29,18 @@ export const setupApp = () => {
   const shared: { name: string; content: string }[] = [];
   const choices: ReminderChoices = { gastos: false, pagos: true, sueldo: true, resumen: false };
   let picked: string | null = null;
-  const attempts = new Map<string, Attempts>();
+  const attempts = new Map<string, number>();
+  let up = 0;
   const deps: AppDeps = {
     clock: { now: () => now },
+    uptime: () => up,
     hasher: {
       hash: async (p) => ({ hash: `h:${p}`, salt: 's', iterations: 1, algorithm: 'test' }),
       verify: async (p, c) => c.hash === `h:${p}`,
     },
     session: { load: async () => null, save: async () => undefined, clear: async () => undefined },
     attempts: {
-      load: async (u) => attempts.get(u) ?? null,
+      load: async (u) => attempts.get(u) ?? 0,
       save: async (u, a) => void attempts.set(u, a),
       clear: async (u) => void attempts.delete(u),
     },
@@ -81,9 +82,13 @@ export const setupApp = () => {
     setDay: (date: string) => {
       now = limaNoon(date);
     },
+    /** Pasa tiempo de verdad; `setDay` solo cambia la hora del teléfono. */
     advance: (ms: number) => {
       now += ms;
+      up += ms;
     },
+    /** Cierra la app a la fuerza y la abre otra vez: queda lo guardado, no lo que había en memoria. */
+    reopen: () => createServices(deps),
     ...createServices(deps),
   };
 };

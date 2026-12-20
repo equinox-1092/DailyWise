@@ -54,7 +54,8 @@ jest.mock('expo-sharing', () => ({ isAvailableAsync: async () => true, shareAsyn
 jest.mock('expo-print', () => ({}));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: async () => ({ canceled: false, assets: [mockAsset] }) }));
 
-const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 const put = (path: string, content = 'x', age = 0) => mockFiles.set(`file:///cache/${path}`, { content, lastModified: Date.now() - age });
 const paths = () => [...mockFiles.keys()].map((uri) => uri.replace('file:///cache/', '')).sort();
 
@@ -62,7 +63,7 @@ beforeEach(() => mockFiles.clear());
 
 it('borra exportaciones viejas y copias sueltas; conserva la recién compartida y lo ajeno', () => {
   put('dailywise-respaldo-2026-12-01.json', 'x', 2 * HOUR);
-  put('dailywise-2026-12.csv', 'x', HOUR / 2);
+  put('dailywise-2026-12.csv', 'x', 5 * MINUTE);
   put('otra-biblioteca.tmp', 'x', 48 * HOUR);
   put('DocumentPicker/a.json');
   put('Print/b.pdf');
@@ -70,10 +71,18 @@ it('borra exportaciones viejas y copias sueltas; conserva la recién compartida 
   expect(paths()).toEqual(['dailywise-2026-12.csv', 'otra-biblioteca.tmp']);
 });
 
-it('compartir limpia lo anterior y deja el archivo para que la otra app lo lea', async () => {
-  put('dailywise-2026-11.csv', 'x', 2 * HOUR);
-  await expoFileSharer().shareText('dailywise-2026-12.csv', 'text/csv', 'datos');
-  expect(paths()).toEqual(['dailywise-2026-12.csv']);
+it('compartir limpia lo anterior, deja tiempo a la otra app para leerlo y después lo borra solo', async () => {
+  jest.useFakeTimers();
+  try {
+    put('dailywise-2026-11.csv', 'x', 2 * HOUR);
+    await expoFileSharer().shareText('dailywise-2026-12.csv', 'text/csv', 'datos');
+    jest.advanceTimersByTime(9 * MINUTE);
+    expect(paths()).toEqual(['dailywise-2026-12.csv']);
+    jest.advanceTimersByTime(2 * MINUTE);
+    expect(paths()).toEqual([]);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it('el archivo elegido se lee y su copia se borra', async () => {

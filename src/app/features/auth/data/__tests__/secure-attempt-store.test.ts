@@ -9,15 +9,15 @@ jest.mock('expo-secure-store', () => ({
 
 beforeEach(() => mockSaved.clear());
 
-it('guarda, lee y borra los intentos de cada usuario por separado', async () => {
-  await secureAttemptStore.save('ana', { fails: 5, at: 1_700_000_000_000 });
-  await expect(secureAttemptStore.load('ana')).resolves.toEqual({ fails: 5, at: 1_700_000_000_000 });
-  await expect(secureAttemptStore.load('beto')).resolves.toBeNull();
+it('guarda, lee y borra los fallos de cada usuario por separado', async () => {
+  await secureAttemptStore.save('ana', 5);
+  await expect(secureAttemptStore.load('ana')).resolves.toBe(5);
+  await expect(secureAttemptStore.load('beto')).resolves.toBe(0);
   await secureAttemptStore.clear('ana');
-  await expect(secureAttemptStore.load('ana')).resolves.toBeNull();
+  await expect(secureAttemptStore.load('ana')).resolves.toBe(0);
 });
 
-it('un valor ilegible cuenta como sin intentos', async () => {
+it('un valor ilegible cuenta como sin fallos', async () => {
   mockSaved.set('dailywise.attempts.ana', 'roto');
-  await expect(secureAttemptStore.load('ana')).resolves.toBeNull();
+  await expect(secureAttemptStore.load('ana')).resolves.toBe(0);
 });

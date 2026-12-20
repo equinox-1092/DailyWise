@@ -50,7 +50,7 @@ const SHORT: Record<string, { field: Field; text: string }> = {
     field: 'form',
     text: msg('Usuario o contraseña incorrectos'),
   },
-  DEMASIADOS_INTENTOS: { field: 'form', text: msg('Demasiados intentos. Espera unos minutos.') },
+  DEMASIADOS_INTENTOS: { field: 'form', text: msg('Demasiados intentos. Espera un minuto.') },
 };
 const toError = (e: unknown): Errors => {
   const hit = isDomainError(e) ? SHORT[e.code] : undefined;

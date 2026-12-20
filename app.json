@@ -46,7 +46,12 @@
         }
       ],
       "expo-sqlite",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false
+        }
+      ],
       [
         "expo-notifications",
         {
@@ -57,7 +62,8 @@
       "react-native-quick-crypto",
       "expo-sharing",
       "./plugins/with-small-apk",
-      "./plugins/with-release-signing"
+      "./plugins/with-release-signing",
+      "./plugins/with-no-device-copy"
     ],
     "experiments": {
       "typedRoutes": true,

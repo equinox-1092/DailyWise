@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { addDays, diffDays, endOfMonth, isValidLocalDate, type LocalDate, monthOf } from '@/app/shared/domain/calendar';
+import { addDays, addMonths, daysInMonth, diffDays, endOfMonth, isValidLocalDate, type LocalDate, monthOf } from '@/app/shared/domain/calendar';
 import { DomainError } from '@/app/shared/domain/errors';
 import { MAX_STORED_CENTS } from '@/app/shared/domain/money';
 import { CATEGORY_NAME_MAX } from '@/app/features/categories/domain/category';
 import { DESCRIPTION_MAX, NECESSITIES, NOTES_MAX, PAYMENT_METHODS } from '@/app/features/movements/domain/movement';
+import { nextMonthlyStreak } from '@/app/features/streaks/domain/monthly-streak';
 
 /**
  * Respaldo JSON de un usuario. Los ids son referencias internas del archivo: al importar se crean ids nuevos.
@@ -160,6 +161,21 @@ const checkReferences = (b: Backup): string | null => {
   return null;
 };
 
+const NO_STREAK = { dailyStreakEnd: 0, dailyBestEnd: 0, monthlyStreakEnd: 0, monthlyBestEnd: 0 };
+
+/** Cada mes cerrado sigue del anterior con las mismas cuentas que hace la app. */
+const followsFrom = (prev: typeof NO_STREAK, c: Backup['monthClosures'][number]): boolean => {
+  const reachable = prev.dailyStreakEnd + daysInMonth(c.month);
+  const monthly = c.savingsOutcome === null ? prev.monthlyStreakEnd : nextMonthlyStreak(prev.monthlyStreakEnd, c.savingsOutcome);
+  return (
+    c.dailyStreakEnd <= reachable &&
+    c.dailyBestEnd >= Math.max(prev.dailyBestEnd, c.dailyStreakEnd) &&
+    c.dailyBestEnd <= Math.max(prev.dailyBestEnd, reachable) &&
+    c.monthlyStreakEnd === monthly &&
+    c.monthlyBestEnd === Math.max(prev.monthlyBestEnd, monthly)
+  );
+};
+
 /** Lo que la app nunca deja pasar: un archivo editado a mano tampoco. Las fechas lejanas, además, harían lento el inicio. */
 const checkRules = (b: Backup, today: LocalDate): string | null => {
   const limit = addDays(today, MAX_DAYS_AHEAD);
@@ -168,8 +184,8 @@ const checkRules = (b: Backup, today: LocalDate): string | null => {
   if (fixedIncome && (fixedIncome.schedule.anchorDate > limit || !unique(fixedIncome.schedule.payDays))) return 'días de cobro';
   if (variableIncome?.nextEstimatedDate && variableIncome.nextEstimatedDate > limit) return 'próximo cobro';
   if (!b.categories.some((c) => !c.archived)) return 'ninguna categoría activa';
+  // Ahorros y días confirmados no se revisan: el usuario no puede borrarlos, y un reloj mal puesto lo dejaría sin exportar.
   if (b.movements.some((m) => m.date < MIN_DATE || m.date > limit)) return 'fecha de un movimiento';
-
   const occs = new Map(b.fixedOccurrences.map((o) => [o.id, o]));
   const movs = new Map(b.movements.map((m) => [m.id, m]));
   if (b.movements.some((m) => m.fixedOccurrenceId !== null && occs.get(m.fixedOccurrenceId)?.paidMovementId !== m.id)) return 'gasto de un pago fijo pendiente';
@@ -183,12 +199,16 @@ const checkRules = (b: Backup, today: LocalDate): string | null => {
   for (const s of b.savingsEntries) if (s.goalId !== null) saved.set(s.goalId, (saved.get(s.goalId) ?? 0) + s.amountCents);
   if ([...saved.values()].some((c) => c < 0)) return 'meta con ahorro negativo';
 
+  const closures = new Map(b.monthClosures.map((c) => [c.month, c]));
   for (const c of b.monthClosures) {
     // Uno algo adelantado viene de un reloj mal puesto: la app lo descarta al calcular la racha.
     if (c.month > monthOf(limit)) return 'mes cerrado en el futuro';
     // Una racha no puede tener más días que los que lleva la cuenta (ni más meses que días).
     const days = diffDays(openingDate, endOfMonth(c.month)) + 1;
     if (Math.max(c.dailyStreakEnd, c.dailyBestEnd, c.monthlyStreakEnd, c.monthlyBestEnd) > days) return 'racha imposible';
+    // Sin el mes anterior no hay con qué comparar: se acepta, para no dejar a nadie sin su respaldo.
+    const prev = closures.get(addMonths(c.month, -1)) ?? (c.month === monthOf(openingDate) ? NO_STREAK : null);
+    if (prev && !followsFrom(prev, c)) return 'racha que no sigue del mes anterior';
   }
   return null;
 };

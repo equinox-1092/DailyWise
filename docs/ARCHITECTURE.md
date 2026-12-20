@@ -454,7 +454,8 @@ The visual direction is in [DESIGN.md](DESIGN.md).
 
 ### Account
 - **Change password:** checks the current one, then stores a new Argon2id hash.
-- **Wrong passwords:** after 5 in a row for a username, login and change password wait 30 s, doubling up to 15 min. The count lives in secure-store, so closing the app does not reset it.
+- **Wrong passwords:** after 5 in a row for a username, login and change password wait 30 s, then 1 min after each further failure. Sign up waits the same way after 5 taken usernames. The count lives in secure-store, so closing the app does not reset it. The wait uses a clock that only moves forward, so changing the phone's time does not skip it; reopening the app starts the wait again.
+- **Android copies:** `plugins/with-no-device-copy.js` excludes all app data from cloud backup and phone-to-phone transfer. It replaces the expo-secure-store rules, so do not remove it alone. To move to another phone, use the app backup.
 - **Delete my data** (Ajustes → Borrar mis datos): the user types BORRAR (DELETE in English). Every table of that user and the account are deleted in one transaction, then the session and the scheduled reminders are cleared.
 
 ### Encrypted backup

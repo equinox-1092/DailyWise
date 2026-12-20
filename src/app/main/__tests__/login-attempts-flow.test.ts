@@ -1,11 +1,10 @@
-/** Freno a quien prueba contraseñas: al entrar y al cambiarla. */
-import { remainingWait } from '@/app/features/auth/domain/attempts';
+/** Freno a quien prueba contraseñas o nombres: al entrar, al cambiar la contraseña y al crear cuenta. */
+import { waitAfter } from '@/app/features/auth/domain/attempts';
 import { setupApp } from './test-app';
 
 jest.mock('expo-sqlite', () => ({}));
 
 const SECOND = 1_000;
-const MINUTE = 60 * SECOND;
 const LOCKED = { code: 'DEMASIADOS_INTENTOS' };
 const WRONG = { code: 'CREDENCIALES_INVALIDAS' };
 
@@ -18,12 +17,8 @@ const withAna = async () => {
   return { app, ana, failLogin };
 };
 
-it('la espera empieza al quinto fallo, se duplica y no pasa de 15 minutos', () => {
-  expect(remainingWait({ fails: 4, at: 0 }, 0)).toBe(0);
-  expect(remainingWait({ fails: 5, at: 0 }, 0)).toBe(30 * SECOND);
-  expect(remainingWait({ fails: 6, at: 0 }, 0)).toBe(MINUTE);
-  expect(remainingWait({ fails: 5_000, at: 0 }, 0)).toBe(15 * MINUTE);
-  expect(remainingWait({ fails: 5, at: 0 }, 30 * SECOND)).toBe(0);
+it('la espera empieza al quinto fallo y nunca pasa de un minuto', () => {
+  expect([0, 4, 5, 6, 5_000].map(waitAfter)).toEqual([0, 0, 30 * SECOND, 60 * SECOND, 60 * SECOND]);
 });
 
 it('tras cinco fallos no entra ni con la correcta; pasada la espera, sí', async () => {
@@ -39,14 +34,36 @@ it('tras cinco fallos no entra ni con la correcta; pasada la espera, sí', async
   await expect(app.auth.login('ana', 'clave1234')).resolves.toEqual(ana);
 });
 
-it('un fallo después de la espera la duplica', async () => {
+it('cambiar la hora del teléfono no salta la espera ni la alarga', async () => {
   const { app, failLogin } = await withAna();
   await failLogin(5);
+  for (const day of ['2030-01-01', '2026-12-01']) {
+    app.setDay(day);
+    await expect(app.auth.login('ana', 'clave1234')).rejects.toMatchObject(LOCKED);
+  }
   app.advance(30 * SECOND);
-  await failLogin(1);
-  app.advance(30 * SECOND);
-  await expect(app.auth.login('ana', 'clave1234')).rejects.toMatchObject(LOCKED);
-  app.advance(30 * SECOND);
+  await expect(app.auth.login('ana', 'clave1234')).resolves.toMatchObject({ username: 'ana' });
+});
+
+it('cerrar la app a la fuerza no salta la espera: empieza de nuevo', async () => {
+  const { app, failLogin } = await withAna();
+  await failLogin(5);
+  app.advance(29 * SECOND);
+  const again = app.reopen();
+  app.advance(29 * SECOND);
+  await expect(again.auth.login('ana', 'clave1234')).rejects.toMatchObject(LOCKED);
+  app.advance(SECOND);
+  await expect(again.auth.login('ana', 'clave1234')).resolves.toMatchObject({ username: 'ana' });
+});
+
+it('por más que otro falle, el dueño espera un minuto como máximo', async () => {
+  const { app, failLogin } = await withAna();
+  await failLogin(5);
+  for (let i = 0; i < 20; i += 1) {
+    app.advance(60 * SECOND);
+    await failLogin(1);
+  }
+  app.advance(60 * SECOND);
   await expect(app.auth.login('ana', 'clave1234')).resolves.toMatchObject({ username: 'ana' });
 });
 
@@ -66,15 +83,6 @@ it('un usuario que no existe se frena igual, y crearlo después lo libera', asyn
   await expect(app.auth.login('carla', 'clave1234')).resolves.toMatchObject({ username: 'carla' });
 });
 
-it('atrasar el reloj no salta la espera ni la alarga', async () => {
-  const { app, failLogin } = await withAna();
-  await failLogin(5);
-  app.setDay('2026-12-01');
-  await expect(app.auth.login('ana', 'clave1234')).rejects.toMatchObject(LOCKED);
-  app.advance(30 * SECOND);
-  await expect(app.auth.login('ana', 'clave1234')).resolves.toMatchObject({ username: 'ana' });
-});
-
 it('cambiar la contraseña usa el mismo freno', async () => {
   const { app, ana } = await withAna();
   for (let i = 0; i < 5; i += 1) await expect(app.auth.changePassword(ana, 'mala1234', 'nueva1234')).rejects.toMatchObject({ code: 'CONTRASENA_ACTUAL' });
@@ -83,4 +91,12 @@ it('cambiar la contraseña usa el mismo freno', async () => {
   app.advance(30 * SECOND);
   await app.auth.changePassword(ana, 'clave1234', 'nueva1234');
   await expect(app.auth.login('ana', 'nueva1234')).resolves.toEqual(ana);
+});
+
+it('crear cuenta no sirve para averiguar nombres: al quinto ocupado, espera para cualquiera', async () => {
+  const { app } = await withAna();
+  for (let i = 0; i < 5; i += 1) await expect(app.auth.register('ana', 'clave1234')).rejects.toMatchObject({ code: 'USUARIO_EXISTE' });
+  for (const name of ['ana', 'libre']) await expect(app.auth.register(name, 'clave1234')).rejects.toMatchObject(LOCKED);
+  app.advance(30 * SECOND);
+  await expect(app.auth.register('libre', 'clave1234')).resolves.toMatchObject({ username: 'libre' });
 });
