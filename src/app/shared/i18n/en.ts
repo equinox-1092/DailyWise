@@ -241,6 +241,7 @@ export const en: Record<string, string> = {
     'Adds 10,000 transactions dated before your opening balance: they show in the history but do not change your balance or budget.',
   'Generar 10 000 movimientos': 'Generate 10,000 transactions',
   'Ayuda': 'Help',
+  'Autor: {name}': 'Author: {name}',
   'Ver tutorial': 'Watch tutorial',
   'Lo básico en cuatro pantallas': 'The basics in four screens',
   'Preguntas frecuentes': 'Common questions',

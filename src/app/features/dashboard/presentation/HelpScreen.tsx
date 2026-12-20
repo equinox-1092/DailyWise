@@ -15,6 +15,8 @@ import { AppText, Button, Card, Icon, IconTile, ListGroup, PressCard, Row, Scree
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
+const AUTHOR = 'Matias Diaz (equinox-1092)';
+
 /** Herramienta para medir rendimiento. Se abre manteniendo presionada la versión (también en producción). */
 const PerformanceTool = () => {
   const userId = useUserId();
@@ -88,11 +90,16 @@ export const HelpScreen = () => {
           <AppText muted>{t('No se puede recuperar: no hay servidor. Crea otra cuenta y restaura tu respaldo.')}</AppText>
         </Accordion>
       </ListGroup>
-      <Pressable onLongPress={() => setDev(true)} accessibilityLabel={t('Versión de la app')}>
-        <AppText variant="caption" muted style={{ textAlign: 'center', paddingVertical: space.md }}>
-          DailyWise v{Constants.expoConfig?.version}
+      <View style={{ paddingBottom: space.md }}>
+        <Pressable onLongPress={() => setDev(true)} accessibilityLabel={t('Versión de la app')}>
+          <AppText variant="caption" muted style={{ textAlign: 'center', paddingTop: space.md }}>
+            DailyWise v{Constants.expoConfig?.version}
+          </AppText>
+        </Pressable>
+        <AppText variant="caption" muted style={{ textAlign: 'center' }}>
+          {t('Autor: {name}', { name: AUTHOR })}
         </AppText>
-      </Pressable>
+      </View>
       {dev && <PerformanceTool />}
       <Sheet visible={formula} onClose={() => setFormula(false)} title={t('Cómo se calcula')}>
         {home ? <BudgetBreakdown budget={home.budget} /> : error ? <LoadError text={t('No pudimos cargar tu día.')} onRetry={reload} /> : <Loading height={220} />}
