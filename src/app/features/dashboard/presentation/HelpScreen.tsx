@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { BudgetBreakdown } from '@/app/features/budget/presentation/budget-breakdown';
 import { StreakRules } from '@/app/features/streaks/presentation/streak-calendar';
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
@@ -17,7 +17,10 @@ import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
 const AUTHOR = 'Matias Diaz (equinox-1092)';
 
-/** Herramienta para medir rendimiento. Se abre manteniendo presionada la versión (también en producción). */
+/** Mete 10 000 filas sin deshacer: solo en desarrollo o al compilar con EXPO_PUBLIC_PERF=1 para medir. */
+const PERF_TOOL = __DEV__ || process.env.EXPO_PUBLIC_PERF === '1';
+
+/** Herramienta para medir rendimiento. Se abre manteniendo presionada la versión. */
 const PerformanceTool = () => {
   const userId = useUserId();
   const profile = useProfile();
@@ -91,11 +94,9 @@ export const HelpScreen = () => {
         </Accordion>
       </ListGroup>
       <View style={{ paddingBottom: space.md }}>
-        <Pressable onLongPress={() => setDev(true)} accessibilityLabel={t('Versión de la app')}>
-          <AppText variant="caption" muted style={{ textAlign: 'center', paddingTop: space.md }}>
-            DailyWise v{Constants.expoConfig?.version}
-          </AppText>
-        </Pressable>
+        <AppText variant="caption" muted onLongPress={PERF_TOOL ? () => setDev(true) : undefined} style={{ textAlign: 'center', paddingTop: space.md }}>
+          DailyWise v{Constants.expoConfig?.version}
+        </AppText>
         <AppText variant="caption" muted style={{ textAlign: 'center' }}>
           {t('Autor: {name}', { name: AUTHOR })}
         </AppText>

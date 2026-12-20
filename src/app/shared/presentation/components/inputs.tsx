@@ -2,8 +2,9 @@ import { type Ref, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, type TextInputInstance, type TextInputProps, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import type { LocalDate } from '@/app/shared/domain/calendar';
-import { parseAmountInput } from '@/app/shared/domain/money';
+import { cleanAmountText, MAX_AMOUNT_CENTS, parseAmountInput } from '@/app/shared/domain/money';
 import { t } from '@/app/shared/i18n';
+import { errorMessage } from '@/app/shared/presentation/format/error-messages';
 import { centsToInput, formatDate, parseDateInput } from '@/app/shared/presentation/format/format';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
 import { easeOut, layout, motion, radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
@@ -140,7 +141,10 @@ export const Checkbox = ({ label, checked, onChange }: { label: string; checked:
   );
 };
 
-/** Monto en soles con teclado decimal. Devuelve céntimos (o null si está vacío o inválido). */
+/**
+ * Monto en soles con teclado decimal. Devuelve céntimos (o null si está vacío o inválido).
+ * Un carácter que no va en un monto (signo, letra, tercer decimal) no entra, y se explica debajo.
+ */
 export const MoneyField = ({
   label,
   value,
@@ -153,17 +157,25 @@ export const MoneyField = ({
   onChange: (text: string, cents: number | null) => void;
   error?: string;
   hint?: string;
-}) => (
-  <TextField
-    label={label}
-    value={value}
-    onChangeText={(v) => onChange(v, parseAmountInput(v))}
-    keyboardType="decimal-pad"
-    placeholder="S/ 0.00"
-    error={error}
-    hint={hint}
-  />
-);
+}) => {
+  const [rejected, setRejected] = useState(false);
+  const tooHigh = (parseAmountInput(value) ?? 0) > MAX_AMOUNT_CENTS;
+  return (
+    <TextField
+      label={label}
+      value={value}
+      onChangeText={(v) => {
+        const clean = cleanAmountText(v);
+        setRejected(clean === null);
+        if (clean !== null) onChange(clean, parseAmountInput(clean));
+      }}
+      keyboardType="decimal-pad"
+      placeholder="S/ 0.00"
+      error={rejected ? t('Solo números y hasta 2 decimales.') : tooHigh ? errorMessage('MONTO_MUY_ALTO') : error}
+      hint={hint}
+    />
+  );
+};
 
 /** Monto con su texto local (permite escribir "12." sin perderlo). */
 export const CentsInput = ({

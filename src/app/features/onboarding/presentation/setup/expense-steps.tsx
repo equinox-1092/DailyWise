@@ -3,6 +3,8 @@ import { msg, t } from '@/app/shared/i18n';
 import { View } from 'react-native';
 import { syncSavings } from '@/app/features/budget/domain/savings';
 import { DEFAULT_CATEGORIES } from '@/app/features/categories/domain/category';
+import { FIXED_NAME_MAX } from '@/app/features/fixed-payments/domain/fixed-payment';
+import { nonNegativeError, parsePercentInput } from '@/app/shared/domain/money';
 import type { DraftFixedPayment } from '@/app/features/onboarding/domain/setup-draft';
 import { referenceMonthlyIncome, setupSuggestions } from '@/app/features/onboarding/domain/setup-preview';
 import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
@@ -32,7 +34,7 @@ const PaymentRow = ({
       <AppText variant="heading">{t('Pago {n}', { n: index + 1 })}</AppText>
       <IconButton icon="trash-can-outline" label={t('Quitar pago {n}', { n: index + 1 })} onPress={onRemove} />
     </Row>
-    <TextField label={t('Nombre')} value={payment.name} onChangeText={(name) => onChange({ ...payment, name })} error={errorFor(errors, `pago.${index}.nombre`)} />
+    <TextField label={t('Nombre')} value={payment.name} onChangeText={(name) => onChange({ ...payment, name })} error={errorFor(errors, `pago.${index}.nombre`)} maxLength={FIXED_NAME_MAX} />
     <CentsInput label={t('Monto')} cents={payment.amountCents || null} onCents={(c) => onChange({ ...payment, amountCents: c ?? 0 })} error={errorFor(errors, `pago.${index}.monto`)} />
     <TextField
       label={t('Día de vencimiento')}
@@ -125,7 +127,7 @@ export const EstimatesStep = (props: StepProps) => {
           label={categoryLabel(c.name)}
           cents={estimates[c.name] ?? s.categoryBudgets[c.name]}
           onCents={(cents) => update({ categoryEstimates: { ...s.categoryBudgets, ...estimates, [c.name]: cents ?? 0 } })}
-          error={errors.estimados && estimates[c.name] === -1 ? errorFor(errors, 'estimados') : undefined}
+          error={errors.estimados && nonNegativeError(estimates[c.name] ?? 0) ? errorFor(errors, 'estimados') : undefined}
         />
       ))}
       <View style={{ height: space.sm }} />
@@ -145,7 +147,8 @@ export const SavingsStep = ({ draft, update, errors, today }: StepProps) => {
   const c = useTheme();
   const income = referenceMonthlyIncome(draft, today);
   const goal = draft.savings ?? { mode: 'PORCENTAJE' as const, value: 1_000 };
-  const synced = syncSavings(goal.mode === 'PORCENTAJE' ? { percent: goal.value } : { amountCents: goal.value }, income);
+  const value = Math.max(0, goal.value); // -1 marca un campo inválido
+  const synced = syncSavings(goal.mode === 'PORCENTAJE' ? { percent: value } : { amountCents: value }, income);
   return (
     <>
       <Question title={t('Meta de ahorro mensual')} help={t('En % o en soles.')} />
@@ -163,8 +166,8 @@ export const SavingsStep = ({ draft, update, errors, today }: StepProps) => {
           key="pct"
           label={t('Porcentaje')}
           keyboardType="decimal-pad"
-          defaultValue={String(goal.value / 100)}
-          onChangeText={(text) => update({ savings: { mode: 'PORCENTAJE', value: Math.round(Number(text.replace(',', '.')) * 100) } })}
+          defaultValue={String(value / 100)}
+          onChangeText={(text) => update({ savings: { mode: 'PORCENTAJE', value: parsePercentInput(text) ?? -1 } })}
           error={errorFor(errors, 'meta')}
         />
       ) : (

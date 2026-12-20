@@ -166,10 +166,10 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
   return {
     state: (userId: number) => profiles.get(userId),
     getDraft: (userId: number) => setup.getDraft(userId),
-    saveDraft: (userId: number, step: SetupStep, draft: SetupDraft) => setup.saveDraft(userId, step, draft),
-    setTutorialSeen: (userId: number, seen: boolean) => profiles.markTutorialSeen(userId, seen),
+    saveDraft: (userId: number, step: SetupStep, draft: SetupDraft) => uow.run(() => setup.saveDraft(userId, step, draft)),
+    setTutorialSeen: (userId: number, seen: boolean) => uow.run(() => profiles.markTutorialSeen(userId, seen)),
     helpSeen: (userId: number) => setup.helpSeen(userId),
-    markHelpSeen: (userId: number, key: string) => setup.markHelpSeen(userId, key),
+    markHelpSeen: (userId: number, key: string) => uow.run(() => setup.markHelpSeen(userId, key)),
     refreshReminders,
     remindersFrom,
 
@@ -177,12 +177,16 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
     async completeSetup(userId: number, draft: SetupDraft): Promise<FinancialProfile> {
       const date = today();
       assertSteps(setupSteps(draft), draft, date);
-      const profile = draftToProfile(draft, date);
-      await uow.run(async () => {
-        await profiles.save(userId, profile);
+      const profile = await uow.run(async () => {
+        // Terminarla dos veces no duplica los pagos fijos: vale la primera.
+        const saved = (await profiles.get(userId)).profile;
+        if (saved) return saved;
+        const created = draftToProfile(draft, date);
+        await profiles.save(userId, created);
         await createCategoriesAndPayments(userId, draft, date);
         await setup.clearDraft(userId);
         await ledger.deleteSnapshot(userId, date);
+        return created;
       });
       await refreshReminders(userId).catch(() => undefined);
       return profile;

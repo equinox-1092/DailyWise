@@ -2,10 +2,10 @@ import { addDays, limaToday } from '@/app/shared/domain/calendar';
 import { DomainError } from '@/app/shared/domain/errors';
 import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
 import { assertAmount, type Cents } from '@/app/shared/domain/money';
-import type { Clock } from '@/app/shared/application/ports';
+import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
 import type { LedgerRepository, SavingsRepository } from '@/app/features/budget/domain/repositories';
 
-export const makeSavings = ({ clock, ledger, savings }: { clock: Clock; ledger: LedgerRepository; savings: SavingsRepository }) => {
+export const makeSavings = ({ clock, uow, ledger, savings }: { clock: Clock; uow: UnitOfWork; ledger: LedgerRepository; savings: SavingsRepository }) => {
   const today = () => limaToday(clock.now());
 
   /** Dinero que se puede apartar ahora: saldo real − lo ya apartado. */
@@ -24,16 +24,20 @@ export const makeSavings = ({ clock, ledger, savings }: { clock: Clock; ledger: 
     /** Aparta dinero del mes. Deja de estar disponible y baja el ahorro pendiente: no se cuenta dos veces. */
     async setAside(userId: number, profile: FinancialProfile, amountCents: Cents, requestId?: string): Promise<void> {
       assertAmount(amountCents);
-      if (amountCents > (await spendable(userId, profile))) throw new DomainError('MONTO_INVALIDO', 'monto');
-      await savings.add(userId, today(), amountCents, null, requestId);
+      await uow.run(async () => {
+        if (amountCents > (await spendable(userId, profile))) throw new DomainError('SALDO_INSUFICIENTE', 'monto');
+        await savings.add(userId, today(), amountCents, null, requestId);
+      });
     },
 
-    /** Retira del ahorro: vuelve a estar disponible. */
+    /** Retira del ahorro general: vuelve a estar disponible. Lo de una meta se retira desde la meta. */
     async withdraw(userId: number, amountCents: Cents): Promise<void> {
       assertAmount(amountCents);
-      const saved = await savings.totalBefore(userId, addDays(today(), 1));
-      if (amountCents > saved) throw new DomainError('MONTO_INVALIDO', 'monto');
-      await savings.add(userId, today(), -amountCents, null);
+      await uow.run(async () => {
+        const saved = await savings.generalTotal(userId);
+        if (amountCents > saved) throw new DomainError('SALDO_INSUFICIENTE', 'monto');
+        await savings.add(userId, today(), -amountCents, null);
+      });
     },
   };
 };

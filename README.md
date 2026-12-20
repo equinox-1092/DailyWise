@@ -91,6 +91,17 @@ pnpm android:release    # release build on the device, for performance checks
 pnpm android:apk        # small APK to share (Windows), in android/app/build/outputs/apk/release
 ```
 
+**Sign the APK before you share it.** Without your own key, the release is signed with the public debug key, and anyone can build an "update" that reads the app's data. Create a key once and keep it outside the repository, then add these lines to `~/.gradle/gradle.properties`:
+
+```properties
+DAILYWISE_STORE_FILE=C:/path/outside/the/repo/dailywise.keystore
+DAILYWISE_STORE_PASSWORD=...
+DAILYWISE_KEY_ALIAS=dailywise
+DAILYWISE_KEY_PASSWORD=...
+```
+
+Android does not update an app signed with a different key: save a backup from the app first, uninstall it, then install the new APK.
+
 ## Test it
 
 ```bash
@@ -110,6 +121,7 @@ These are the targets and how to measure them on a device. They are not recorded
    - `adb logcat -s ReactNativeJS | grep "\[perf\]"` → shows `inicio usable: N ms`, from JS start until Home has data.
    - Repeat 5 times and use the median.
 2. **10,000 movements:**
+   - The tool is hidden in release builds. Build with `EXPO_PUBLIC_PERF=1` to show it.
    - Open Perfil → Ajustes → Preguntas frecuentes and **long-press** the version text.
    - Tap "Generar 10 000 movimientos" (Generate 10,000 movements). They are dated before your opening balance, so they do not change your balance.
    - Repeat step 1, then scroll Movements and Summary in earlier months with the Perf Monitor (developer menu). Target: above 55 fps while scrolling.

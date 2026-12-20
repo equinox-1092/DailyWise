@@ -19,6 +19,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { t } from '@/app/shared/i18n';
 import { BrandLogo } from '@/app/shared/presentation/components/brand-mark';
 import { AppText, Card, Icon, IconButton, IconTile, Press, Row, TextLink } from '@/app/shared/presentation/components/primitives';
+import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { daysText, plural } from '@/app/shared/presentation/format/format';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
 import { easeOut, layout, motion, radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
@@ -174,7 +175,7 @@ const ToastCard = ({ toast }: { toast: Toast }) => {
         {toast.actionLabel ? (
           <Press
             onPress={() => {
-              if (close()) toast.onAction?.();
+              if (close()) toast.onAction?.().catch((e: unknown) => useAppStore.getState().showToast({ message: describeError(e), tone: 'bad' }));
             }}
             style={s.toastAction}
           >

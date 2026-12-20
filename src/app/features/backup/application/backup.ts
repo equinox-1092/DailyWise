@@ -1,5 +1,5 @@
 import type { UnitOfWork, Clock } from '@/app/shared/application/ports';
-import { limaToday } from '@/app/shared/domain/calendar';
+import { limaToday, monthOf } from '@/app/shared/domain/calendar';
 import { DomainError } from '@/app/shared/domain/errors';
 import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
 import { type Backup, BACKUP_FORMAT, BACKUP_VERSION, MAX_BACKUP_BYTES, parseBackup } from '@/app/features/backup/domain/backup-format';
@@ -18,13 +18,21 @@ export interface BackupDeps {
 }
 
 export const makeBackup = ({ clock, uow, backups, files, cipher, schemaVersion }: BackupDeps) => {
-  const build = async (userId: number): Promise<Backup> => ({
-    format: BACKUP_FORMAT,
-    version: BACKUP_VERSION,
-    schemaVersion,
-    exportedAt: clock.now(),
-    ...(await backups.read(userId)),
-  });
+  const today = () => limaToday(clock.now());
+
+  const build = async (userId: number): Promise<Backup> => {
+    const data = await backups.read(userId);
+    const now = clock.now();
+    return {
+      format: BACKUP_FORMAT,
+      version: BACKUP_VERSION,
+      schemaVersion,
+      exportedAt: now,
+      ...data,
+      // Meses cerrados con el reloj adelantado: la app los descarta al calcular la racha.
+      monthClosures: data.monthClosures.filter((c) => c.month < monthOf(today()) && c.closedAt <= now),
+    };
+  };
 
   const parseJson = (text: string): unknown => {
     try {
@@ -44,7 +52,7 @@ export const makeBackup = ({ clock, uow, backups, files, cipher, schemaVersion }
       });
       raw = parseJson(plain);
     }
-    const { format: _f, version: _v, schemaVersion: _s, exportedAt: _e, ...data } = parseBackup(raw, schemaVersion);
+    const { format: _f, version: _v, schemaVersion: _s, exportedAt: _e, ...data } = parseBackup(raw, schemaVersion, today());
     await uow.run(() => backups.replace(userId, data));
     return data.profile;
   };
@@ -59,13 +67,13 @@ export const makeBackup = ({ clock, uow, backups, files, cipher, schemaVersion }
       const backup = await build(userId);
       // Se valida igual que al importar: un respaldo que no se podría restaurar no se entrega.
       try {
-        parseBackup(JSON.parse(JSON.stringify(backup)), schemaVersion);
+        parseBackup(JSON.parse(JSON.stringify(backup)), schemaVersion, today());
       } catch (e) {
         throw new DomainError('RESPALDO_NO_EXPORTABLE', e instanceof DomainError ? e.field : undefined);
       }
       const json = JSON.stringify(backup);
       const content = password === undefined ? json : wrapSealed(await cipher.encrypt(json, password));
-      await files.shareText(`dailywise-respaldo-${limaToday(clock.now())}.json`, 'application/json', content);
+      await files.shareText(`dailywise-respaldo-${today()}.json`, 'application/json', content);
     },
 
     /** Elige un archivo sin restaurarlo: antes hay que confirmar y, si está cifrado, pedir la contraseña. null si cancela. */

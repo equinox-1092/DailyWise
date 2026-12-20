@@ -31,6 +31,10 @@ describe('metas', () => {
     expect(estimate).toEqual({ kind: 'FECHA', date: '2027-09-12' });
   });
 
+  it('con céntimos hacia una meta enorme dice que falta demasiado, no una fecha imposible', () => {
+    expect(estimateGoal({ savedCents: 1, targetCents: 100_000_000 }, [{ date: '2026-12-16', amountCents: 1 }], '2026-12-16')).toEqual({ kind: 'MUY_LEJOS' });
+  });
+
   it('sin aportes o con retiros que anulan el ritmo no hay fecha; completa está lograda', () => {
     expect(estimateGoal({ savedCents: 0, targetCents: 100_000 }, [], '2026-12-16')).toEqual({ kind: 'SIN_RITMO' });
     const netZero = [{ date: '2026-12-01', amountCents: 10_000 }, { date: '2026-12-10', amountCents: -10_000 }];

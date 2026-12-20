@@ -1,6 +1,7 @@
 import { msg, t } from '@/app/shared/i18n';
 import { addDays } from '@/app/shared/domain/calendar';
 import { nextPayDateAfter, type PayFrequency } from '@/app/features/budget/domain/financial-profile';
+import { parsePercentInput } from '@/app/shared/domain/money';
 import { ErrorText } from '@/app/shared/presentation/components/feedback';
 import { Choice, OptionCard, TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Chip, Wrap } from '@/app/shared/presentation/components/primitives';
@@ -151,7 +152,7 @@ export const VariableIncomeFields = ({ draft, update, errors, editing }: StepPro
         label={t('U otro porcentaje')}
         keyboardType="number-pad"
         placeholder={t('Ej.: 12')}
-        onChangeText={(text) => setVar({ savingsPercent: text.trim() === '' ? undefined : Math.round(Number(text) * 100) })}
+        onChangeText={(text) => setVar({ savingsPercent: text.trim() === '' ? undefined : (parsePercentInput(text) ?? -1) })}
         error={errorFor(errors, 'ahorro')}
       />
     </>

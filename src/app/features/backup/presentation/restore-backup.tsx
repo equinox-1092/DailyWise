@@ -50,6 +50,7 @@ export const RestoreBackup = ({ fresh }: { fresh?: boolean }) => {
             {file.encrypted && (
               <TextField
                 label={t('Contraseña del respaldo')}
+                hint={t('Escríbela para restaurar')}
                 icon="lock-outline"
                 value={password}
                 onChangeText={setPassword}

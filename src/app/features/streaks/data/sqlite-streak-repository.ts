@@ -49,6 +49,19 @@ export const sqliteStreakRepository = (db: Db): StreakRepository => ({
     return row ? toClosure(row) : null;
   },
 
+  async discardFutureClosures(userId, currentMonth, now) {
+    await db.runAsync('DELETE FROM month_closures WHERE user_id = ? AND (month >= ? OR closed_at > ?)', userId, currentMonth, now);
+  },
+
+  async lastSeen(userId) {
+    const row = await db.getFirstAsync<{ last_seen_date: string | null }>('SELECT last_seen_date FROM user_settings WHERE user_id = ?', userId);
+    return row?.last_seen_date ?? null;
+  },
+
+  async markSeen(userId, date) {
+    await db.runAsync('UPDATE user_settings SET last_seen_date = ? WHERE user_id = ?', date, userId);
+  },
+
   // INSERT OR IGNORE: si dos cierres coinciden, gana el primero y el mes queda fijo.
   async saveClosure(userId, c, at) {
     await db.runAsync(

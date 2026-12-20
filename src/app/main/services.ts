@@ -1,6 +1,6 @@
 import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
 import { makeAuth } from '@/app/features/auth/application/auth';
-import type { PasswordHasher, SessionStore } from '@/app/features/auth/application/ports';
+import type { AttemptStore, PasswordHasher, SessionStore } from '@/app/features/auth/application/ports';
 import type { UserRepository } from '@/app/features/auth/domain/user-repository';
 import { makeBudget } from '@/app/features/budget/application/budget';
 import { makeSavings } from '@/app/features/budget/application/savings';
@@ -28,9 +28,11 @@ import type { StreakRepository } from '@/app/features/streaks/domain/streak-repo
 /** Todos los puertos. Cada contexto recibe solo los que declara en sus `*Deps`. */
 export interface AppDeps {
   clock: Clock;
+  uptime: () => number;
   uow: UnitOfWork;
   hasher: PasswordHasher;
   session: SessionStore;
+  attempts: AttemptStore;
   notifier: Notifier;
   reminderChoices: () => ReminderChoices;
   users: UserRepository;

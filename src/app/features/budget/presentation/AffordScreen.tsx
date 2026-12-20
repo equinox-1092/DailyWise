@@ -74,6 +74,7 @@ export const AffordScreen = () => {
   const onKey = (key: string) => {
     setAmount((a) => applyKey(a, key));
     setResult(null);
+    setError(null);
   };
 
   const left = result ? result.remainingTodayCents - result.priceCents : 0;
@@ -150,7 +151,7 @@ export const AffordScreen = () => {
         ) : (
           <>
             <AmountKeypad onKey={onKey} />
-            <Button label={t('Ver si me alcanza')} icon="scale-balance" onPress={check} loading={busy} disabled={cents <= 0} />
+            <Button label={t('Ver si me alcanza')} icon="scale-balance" onPress={check} loading={busy} />
           </>
         )}
       </View>

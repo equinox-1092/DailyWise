@@ -1,6 +1,7 @@
 import type { FixedOccurrence, FixedPayment } from '@/app/features/fixed-payments/domain/fixed-payment';
 import type { FixedPaymentRepository } from '@/app/features/fixed-payments/domain/fixed-payment-repository';
 import type { Db } from '@/app/shared/data/sqlite/open-database';
+import { endOfMonth, monthOf, startOfMonth } from '@/app/shared/domain/calendar';
 
 interface PaymentRow {
   id: number;
@@ -100,24 +101,30 @@ export const sqliteFixedPaymentRepository = (db: Db): FixedPaymentRepository => 
     );
   },
 
+  // Uno por mes: si cambia el día de un pago que ya tiene vencimiento ese mes, no se cobra otra vez.
   async ensureOccurrences(userId, items) {
     for (const item of items) {
       await db.runAsync(
         `INSERT OR IGNORE INTO fixed_occurrences (user_id, fixed_payment_id, due_date, amount_cents)
-         VALUES (?, ?, ?, ?)`,
+         SELECT ?, ?, ?, ?
+         WHERE NOT EXISTS (SELECT 1 FROM fixed_occurrences WHERE fixed_payment_id = ? AND due_date BETWEEN ? AND ?)`,
         userId,
         item.fixedPaymentId,
         item.dueDate,
         item.amountCents,
+        item.fixedPaymentId,
+        startOfMonth(monthOf(item.dueDate)),
+        endOfMonth(monthOf(item.dueDate)),
       );
     }
   },
 
+  // Los pendientes de un pago eliminado se ocultan: ya no se deben. Los pagados quedan como historial.
   async occurrences(userId, from, to) {
     const rows = await db.getAllAsync<OccurrenceRow>(
       `SELECT o.id, o.fixed_payment_id, p.name, o.due_date, o.amount_cents, o.paid_movement_id, o.paid_date
        FROM fixed_occurrences o JOIN fixed_payments p ON p.id = o.fixed_payment_id
-       WHERE o.user_id = ? AND o.due_date BETWEEN ? AND ?
+       WHERE o.user_id = ? AND o.due_date BETWEEN ? AND ? AND (p.active = 1 OR o.paid_date IS NOT NULL)
        ORDER BY o.due_date, o.id`,
       userId,
       from,

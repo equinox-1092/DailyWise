@@ -109,7 +109,7 @@ describe('metas', () => {
     expect(budget.availableCents).toBe(190_000 - 50_000);
 
     await app.goals.withdraw(userId, goal.id, 10_000);
-    await expect(app.goals.withdraw(userId, goal.id, 50_000)).rejects.toThrow('MONTO_INVALIDO');
+    await expect(app.goals.withdraw(userId, goal.id, 50_000)).rejects.toThrow('SALDO_INSUFICIENTE');
     [view] = await app.goals.list(userId);
     expect(view.savedCents).toBe(40_000);
 

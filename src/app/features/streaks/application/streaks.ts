@@ -1,7 +1,8 @@
-import type { Clock } from '@/app/shared/application/ports';
+import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
 import {
   addDays,
   addMonths,
+  diffDays,
   endOfMonth,
   type LocalDate,
   limaToday,
@@ -24,8 +25,15 @@ import {
 } from '@/app/features/streaks/domain/monthly-streak';
 import type { MonthClosure, StreakRepository } from '@/app/features/streaks/domain/streak-repository';
 
+/**
+ * shortcut: un retroceso mayor se toma como corregir un reloj que estaba adelantado, así que permite rescatar días de hace
+ * más de un mes. Distinguirlos de verdad exige una hora que no dependa del teléfono.
+ */
+const MAX_REWIND_DAYS = 31;
+
 export interface StreaksDeps {
   clock: Clock;
+  uow: UnitOfWork;
   streaks: StreakRepository;
   ledger: LedgerRepository;
   savings: SavingsRepository;
@@ -47,8 +55,16 @@ export interface StreakSummary {
   monthly: { current: number; best: number; lastMonth: MonthKey | null; lastOutcome: MonthOutcome | null };
 }
 
-export const makeStreaks = ({ clock, streaks, ledger, savings, budgetFor }: StreaksDeps) => {
+export const makeStreaks = ({ clock, uow, streaks, ledger, savings, budgetFor }: StreaksDeps) => {
   const today = () => limaToday(clock.now());
+
+  /** true si el teléfono marca un día anterior al último en que se usó la app. Si no, anota el de hoy. */
+  const wentBack = async (userId: number, date: LocalDate): Promise<boolean> => {
+    const seen = await streaks.lastSeen(userId);
+    if (seen !== null && seen > date && diffDays(date, seen) <= MAX_REWIND_DAYS) return true;
+    if (seen !== date) await streaks.markSeen(userId, date);
+    return false;
+  };
 
   /** Hechos de cada día en [from, to]. Solo los días con movimientos necesitan su presupuesto. */
   const factsBetween = async (userId: number, profile: FinancialProfile, from: LocalDate, to: LocalDate) => {
@@ -119,6 +135,8 @@ export const makeStreaks = ({ clock, streaks, ledger, savings, budgetFor }: Stre
     async summary(userId: number, profile: FinancialProfile): Promise<StreakSummary> {
       const date = today();
       const month = monthOf(date);
+      await wentBack(userId, date);
+      await streaks.discardFutureClosures(userId, month, clock.now());
       let closure = await streaks.lastClosure(userId);
       for (let m = closure ? addMonths(closure.month, 1) : monthOf(profile.openingDate); m < month; m = addMonths(m, 1)) {
         closure = await closeMonth(userId, profile, m, closure);
@@ -151,12 +169,14 @@ export const makeStreaks = ({ clock, streaks, ledger, savings, budgetFor }: Stre
     },
 
     /** "Hoy no gasté": solo para hoy (no se puede rescatar un día pasado) y sin gastos registrados. */
-    async confirmNoSpendToday(userId: number): Promise<void> {
-      const date = today();
-      if ((await ledger.spentOn(userId, date)) > 0) throw new DomainError('GASTO_REGISTRADO');
-      await streaks.confirmNoSpend(userId, date, clock.now());
-    },
+    confirmNoSpendToday: (userId: number): Promise<void> =>
+      uow.run(async () => {
+        const date = today();
+        if (await wentBack(userId, date)) throw new DomainError('FECHA_ATRASADA');
+        if ((await ledger.spentOn(userId, date)) > 0) throw new DomainError('GASTO_REGISTRADO');
+        await streaks.confirmNoSpend(userId, date, clock.now());
+      }),
 
-    undoConfirmToday: (userId: number) => streaks.removeConfirmation(userId, today()),
+    undoConfirmToday: (userId: number) => uow.run(() => streaks.removeConfirmation(userId, today())),
   };
 };
