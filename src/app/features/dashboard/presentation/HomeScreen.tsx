@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { BudgetBreakdown } from '@/app/features/budget/presentation/budget-breakdown';
@@ -10,7 +10,8 @@ import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
 import { monthOf } from '@/app/shared/domain/calendar';
 import { newRequestId } from '@/app/shared/domain/request-id';
 import { t } from '@/app/shared/i18n';
-import { EmptyState, LoadError, Sheet, Skeleton } from '@/app/shared/presentation/components/feedback';
+import { Loading } from '@/app/shared/presentation/components/brand-motion';
+import { EmptyState, LoadError, Sheet } from '@/app/shared/presentation/components/feedback';
 import { AppText, Button, Card, Screen, SectionTitle, TextLink } from '@/app/shared/presentation/components/primitives';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatMoney, monthLabel } from '@/app/shared/presentation/format/format';
@@ -32,7 +33,9 @@ export const HomeScreen = () => {
   const streakFailed = useAppStore((s) => s.streakFailed);
   const confirmNoSpend = useNoSpend();
   const [explaining, setExplaining] = useState(false);
-  const [paying, setPaying] = useState<FixedOccurrence | null>(null);
+  const [picked, setPicked] = useState<FixedOccurrence | null>(null);
+  // pagar: viene de un aviso de pago fijo y abre su hoja de pago.
+  const { pagar } = useLocalSearchParams<{ pagar?: string }>();
 
   const { data, error, reload } = useAsync(async () => {
     const today = budget.today();
@@ -49,6 +52,7 @@ export const HomeScreen = () => {
       // Clave nueva con cada recarga: un segundo toque sobre datos viejos no registra dos veces.
       requestId: newRequestId(),
       pending: occurrences.filter((o) => !o.paidDate && o.dueDate <= home.budget.windowEnd),
+      occurrences,
       payments,
       hasMovements,
       todayExpenses: page.items.filter((m) => m.date === today),
@@ -67,27 +71,28 @@ export const HomeScreen = () => {
       showToast({ message, ...(undo && { actionLabel: t('Deshacer'), onAction: () => void undo().then(invalidate) }) });
       return true;
     } catch (e) {
-      showToast({ message: describeError(e) });
+      showToast({ message: describeError(e), tone: 'bad' });
       return false;
     }
   };
 
-  const header = <TabHeader title="DailyWise" />;
+  const header = <TabHeader title="DailyWise" bell />;
   if (!data)
     return (
       <Screen header={header} fab>
         {error ? (
           <LoadError text={t('No pudimos cargar tu día.')} onRetry={reload} />
         ) : (
-          <>
-            <Skeleton height={300} />
-            <Skeleton height={130} />
-            <Skeleton height={66} />
-          </>
+          <Loading height={528} />
         )}
       </Screen>
     );
   const { home } = data;
+  const paying = picked ?? data.occurrences.find((o) => String(o.id) === pagar && !o.paidDate) ?? null;
+  const closePay = () => {
+    setPicked(null);
+    if (pagar) router.setParams({ pagar: undefined });
+  };
 
   const registerSalary = async () => {
     if (!home.salaryDue) return false;
@@ -126,7 +131,7 @@ export const HomeScreen = () => {
         ) : streakFailed ? (
           <LoadError text={t('No pudimos calcular tu racha.')} onRetry={invalidate} />
         ) : (
-          <Skeleton height={130} />
+          <Loading height={130} />
         )}
       </View>
 
@@ -158,7 +163,7 @@ export const HomeScreen = () => {
       {data.pending.length > 0 && (
         <View style={{ gap: space.md }}>
           <SectionTitle title={t('Por pagar')} right={<TextLink label={t('Ver todo')} onPress={() => router.push('/pagos-fijos')} />} />
-          <UpcomingPayments items={data.pending} today={home.today} onPay={setPaying} />
+          <UpcomingPayments items={data.pending} today={home.today} onPay={setPicked} />
         </View>
       )}
 
@@ -182,13 +187,13 @@ export const HomeScreen = () => {
       <PaySheet
         occurrence={paying}
         payment={data.payments.find((p) => p.id === paying?.fixedPaymentId)}
-        onClose={() => setPaying(null)}
+        onClose={closePay}
         onPay={async (o, p, cents, method) => {
           await movements.payOccurrence(userId, o, p, cents, method);
           invalidate();
         }}
         onSettle={(o) => {
-          setPaying(null);
+          closePay();
           void run(() => fixedPayments.markOccurrenceSettled(userId, o.id), t('{name}: marcado como pagado.', { name: o.name }));
         }}
       />

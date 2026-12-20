@@ -1,12 +1,18 @@
 import type { LocalDate } from '@/app/shared/domain/calendar';
 
 export interface Reminder {
+  /** `tipo-referencia`: dice qué es y a dónde lleva al tocarlo. */
   key: string;
   date: LocalDate;
   hour: number;
   title: string;
   body: string;
+  /** Solo para la bandeja: los montos no salen en la pantalla de bloqueo. */
+  amountCents?: number;
 }
+
+/** Botón "Hoy no gasté" del aviso diario. */
+export const NO_SPEND_ACTION = 'sin_gasto';
 
 /** Qué avisos quiere el usuario. Preferencia de este teléfono. */
 export interface ReminderChoices {
@@ -17,7 +23,11 @@ export interface ReminderChoices {
 }
 
 export interface Notifier {
+  /** Permiso actual, sin preguntar. */
+  granted(): Promise<boolean>;
   ensurePermission(): Promise<boolean>;
   /** Reemplaza todos los recordatorios programados por estos. */
   replaceAll(reminders: Reminder[]): Promise<void>;
+  /** Escucha cuando se toca un recordatorio o uno de sus botones, también el que abrió la app. Devuelve cómo dejar de escuchar. */
+  onOpen(listener: (key: string, action: string) => void): () => void;
 }

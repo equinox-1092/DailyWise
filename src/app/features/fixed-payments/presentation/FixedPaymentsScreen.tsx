@@ -8,7 +8,8 @@ import { FirstTimeHint } from '@/app/main/session/shell-ui';
 import { type LocalDate, monthOf } from '@/app/shared/domain/calendar';
 import { t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
-import { EmptyState, ErrorText, LoadError, Pill, Sheet, Skeleton } from '@/app/shared/presentation/components/feedback';
+import { Loading } from '@/app/shared/presentation/components/brand-motion';
+import { EmptyState, ErrorText, LoadError, Pill, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, Checkbox, Choice, TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, IconTile, PressCard, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
@@ -90,9 +91,9 @@ export const FixedPaymentsScreen = () => {
     try {
       await fixedPayments.deactivateFixedPayment(userId, id);
       invalidate();
-      showToast({ message: t('{name} eliminado.', { name }) });
+      showToast({ message: t('{name} eliminado.', { name }), tone: 'neutral' });
     } catch (e) {
-      showToast({ message: describeError(e) });
+      showToast({ message: describeError(e), tone: 'bad' });
     }
   };
 
@@ -103,11 +104,7 @@ export const FixedPaymentsScreen = () => {
       {loadError ? (
         <LoadError text={t('No pudimos cargar tus pagos fijos.')} onRetry={reload} />
       ) : !data ? (
-        <>
-          <Skeleton height={110} />
-          <Skeleton height={80} />
-          <Skeleton height={80} />
-        </>
+        <Loading height={302} />
       ) : (
         <>
           <FirstTimeHint hintKey="pagos-fijos" text={t('Guardamos su dinero hasta el vencimiento. Págalos desde Inicio.')} />

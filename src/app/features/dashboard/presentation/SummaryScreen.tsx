@@ -12,7 +12,8 @@ import { monthOf } from '@/app/shared/domain/calendar';
 import { basisPointsOf } from '@/app/shared/domain/money';
 import { t } from '@/app/shared/i18n';
 import { Donut, LegendDot } from '@/app/shared/presentation/components/charts';
-import { EmptyState, LoadError, ProgressBar, Skeleton, StatusPill } from '@/app/shared/presentation/components/feedback';
+import { Loading } from '@/app/shared/presentation/components/brand-motion';
+import { EmptyState, LoadError, ProgressBar, StatusPill } from '@/app/shared/presentation/components/feedback';
 import { MonthPicker } from '@/app/shared/presentation/components/month-picker';
 import { AppText, Button, Card, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
@@ -78,7 +79,7 @@ export const SummaryScreen = () => {
       {view === 'SEMANA' ? (
         <>
           <FirstTimeHint hintKey="resumen" text={t('Tu semana frente a la anterior. En Mes, cada categoría.')} />
-          {weekError ? <LoadError text={t('No pudimos calcular tu semana.')} onRetry={invalidate} /> : week ? <WeekCard data={week} /> : <Skeleton height={280} />}
+          {weekError ? <LoadError text={t('No pudimos calcular tu semana.')} onRetry={invalidate} /> : week ? <WeekCard data={week} /> : <Loading height={280} />}
         </>
       ) : (
         <>
@@ -86,7 +87,7 @@ export const SummaryScreen = () => {
           {error ? (
             <LoadError text={t('No pudimos calcular este mes.')} onRetry={invalidate} />
           ) : !totals ? (
-            <Skeleton height={280} />
+            <Loading height={280} />
           ) : empty ? (
             <EmptyState
               icon="chart-donut"

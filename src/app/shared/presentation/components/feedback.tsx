@@ -97,11 +97,6 @@ export const LoadError = ({ text, onRetry }: { text: string; onRetry: () => void
 );
 
 /** Hueco con la forma de la tarjeta mientras cargan los datos: nada salta al llegar. */
-export const Skeleton = ({ height }: { height: number }) => {
-  const c = useTheme();
-  return <View accessibilityLabel={t('Cargando')} style={{ height, borderRadius: radius.lg, backgroundColor: c.surfaceAlt }} />;
-};
-
 const DISMISS_DISTANCE = 90;
 const DISMISS_VELOCITY = 800;
 

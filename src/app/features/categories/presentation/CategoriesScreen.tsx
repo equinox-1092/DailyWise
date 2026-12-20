@@ -6,7 +6,8 @@ import { useAsync, useContainer } from '@/app/main/session/container-context';
 import { monthOf } from '@/app/shared/domain/calendar';
 import { msg, t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
-import { ErrorText, LoadError, Notice, ProgressBar, Sheet, Skeleton } from '@/app/shared/presentation/components/feedback';
+import { Loading } from '@/app/shared/presentation/components/brand-motion';
+import { ErrorText, LoadError, Notice, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, Chip, Icon, IconTile, PressCard, Row, Screen, Wrap } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
@@ -105,7 +106,7 @@ export const CategoriesScreen = () => {
         onAction: () => void categoryCatalog.setCategoryArchived(userId, cat.id, cat.archived).then(invalidate),
       });
     } catch (e) {
-      showToast({ message: describeError(e) });
+      showToast({ message: describeError(e), tone: 'bad' });
     }
   };
 
@@ -121,11 +122,7 @@ export const CategoriesScreen = () => {
       {loadError ? (
         <LoadError text={t('No pudimos cargar tus categorías.')} onRetry={reload} />
       ) : !data ? (
-        <>
-          <Skeleton height={120} />
-          <Skeleton height={92} />
-          <Skeleton height={92} />
-        </>
+        <Loading height={336} />
       ) : (
         <>
           {limit > 0 && (

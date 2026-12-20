@@ -36,7 +36,7 @@ export const setupApp = () => {
       verify: async (p, c) => c.hash === `h:${p}`,
     },
     session: { load: async () => null, save: async () => undefined, clear: async () => undefined },
-    notifier: { ensurePermission: async () => true, replaceAll: async (r) => void reminders.push(r) },
+    notifier: { granted: async () => true, onOpen: () => () => undefined, ensurePermission: async () => true, replaceAll: async (r) => void reminders.push(r) },
     reminderChoices: () => choices,
     uow: sqliteUnitOfWork(db),
     users: sqliteUserRepository(db),

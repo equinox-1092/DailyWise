@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useContainer } from '@/app/main/session/container-context';
 import { t } from '@/app/shared/i18n';
+import { LoadingOverlay } from '@/app/shared/presentation/components/brand-motion';
 import { ErrorText, Notice, Sheet } from '@/app/shared/presentation/components/feedback';
 import { TextField } from '@/app/shared/presentation/components/inputs';
 import { Button } from '@/app/shared/presentation/components/primitives';
@@ -20,6 +21,7 @@ export const RestoreBackup = ({ fresh }: { fresh?: boolean }) => {
   const [file, setFile] = useState<{ text: string; encrypted: boolean } | null>(null);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const pick = async () => {
@@ -63,7 +65,8 @@ export const RestoreBackup = ({ fresh }: { fresh?: boolean }) => {
               run={() => {
                 setBusy(true);
                 setError(null);
-                return backup.restore(userId, file.text, password);
+                setRestoring(true);
+                return backup.restore(userId, file.text, password).finally(() => setRestoring(false));
               }}
               onDone={(profile) => {
                 setBusy(false);
@@ -77,6 +80,7 @@ export const RestoreBackup = ({ fresh }: { fresh?: boolean }) => {
               }}
             />
             <Button label={t('Cancelar')} kind="ghost" disabled={busy} onPress={() => setFile(null)} />
+            <LoadingOverlay visible={restoring} label={t('Restaurando tus datos')} />
           </>
         )}
       </Sheet>

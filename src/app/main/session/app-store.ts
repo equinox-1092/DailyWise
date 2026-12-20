@@ -1,11 +1,18 @@
 import { create } from 'zustand';
 import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
+import type { Notice } from '@/app/features/onboarding/application/inbox';
 import type { StreakSummary } from '@/app/features/streaks/application/streaks';
 import type { User } from '@/app/features/auth/domain/user';
 
-interface Toast {
+/** El tono decide el icono y el color. */
+export type ToastTone = 'good' | 'primary' | 'accent' | 'warn' | 'bad' | 'neutral';
+
+export interface Toast {
   id: number;
   message: string;
+  detail?: string;
+  /** 'good' si no se indica. */
+  tone?: ToastTone;
   actionLabel?: string;
   onAction?: () => void;
 }
@@ -22,6 +29,9 @@ interface AppState {
   /** Racha al día: la carga la raíz una vez y la usan la cabecera, Inicio y Rachas. */
   streak: StreakSummary | null;
   streakFailed: boolean;
+  /** Bandeja de avisos. null: aún no se calcula. */
+  notices: Notice[] | null;
+  noticesFailed: boolean;
   /** Último usuario/perfil no nulos: evitan fallos en el último render tras cerrar sesión. */
   lastUserId: number;
   lastProfile: FinancialProfile | null;
@@ -44,6 +54,8 @@ export const useAppStore = create<AppState>((set) => ({
   toast: null,
   streak: null,
   streakFailed: false,
+  notices: null,
+  noticesFailed: false,
   lastUserId: 0,
   lastProfile: null,
   setSession: (s) =>
@@ -51,6 +63,8 @@ export const useAppStore = create<AppState>((set) => ({
       ...s,
       streak: null,
       streakFailed: false,
+      notices: null,
+      noticesFailed: false,
       lastUserId: s.user?.id ?? st.lastUserId,
       lastProfile: s.profile ?? st.lastProfile,
     })),
