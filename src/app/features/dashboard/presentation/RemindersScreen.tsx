@@ -45,7 +45,7 @@ export const RemindersScreen = () => {
         <>
           <ErrorText text={error} />
           <SaveButton
-            label={t('Guardar cambios')}
+            label={changed ? t('Guardar cambios') : t('Sin cambios')}
             savedLabel={t('Cambios guardados')}
             icon="check"
             disabled={!changed}

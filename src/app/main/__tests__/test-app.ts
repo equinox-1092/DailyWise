@@ -29,13 +29,21 @@ export const setupApp = () => {
   const shared: { name: string; content: string }[] = [];
   const choices: ReminderChoices = { gastos: false, pagos: true, sueldo: true, resumen: false };
   let picked: string | null = null;
+  const attempts = new Map<string, number>();
+  let up = 0;
   const deps: AppDeps = {
     clock: { now: () => now },
+    uptime: () => up,
     hasher: {
       hash: async (p) => ({ hash: `h:${p}`, salt: 's', iterations: 1, algorithm: 'test' }),
       verify: async (p, c) => c.hash === `h:${p}`,
     },
     session: { load: async () => null, save: async () => undefined, clear: async () => undefined },
+    attempts: {
+      load: async (u) => attempts.get(u) ?? 0,
+      save: async (u, a) => void attempts.set(u, a),
+      clear: async (u) => void attempts.delete(u),
+    },
     notifier: { granted: async () => true, onOpen: () => () => undefined, ensurePermission: async () => true, replaceAll: async (r) => void reminders.push(r) },
     reminderChoices: () => choices,
     uow: sqliteUnitOfWork(db),
@@ -74,6 +82,13 @@ export const setupApp = () => {
     setDay: (date: string) => {
       now = limaNoon(date);
     },
+    /** Pasa tiempo de verdad; `setDay` solo cambia la hora del teléfono. */
+    advance: (ms: number) => {
+      now += ms;
+      up += ms;
+    },
+    /** Cierra la app a la fuerza y la abre otra vez: queda lo guardado, no lo que había en memoria. */
+    reopen: () => createServices(deps),
     ...createServices(deps),
   };
 };

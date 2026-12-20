@@ -14,7 +14,8 @@ export interface Toast {
   /** 'good' si no se indica. */
   tone?: ToastTone;
   actionLabel?: string;
-  onAction?: () => void;
+  /** Si falla, la tarjeta muestra el motivo: quien la crea no tiene que hacerlo. */
+  onAction?: () => Promise<unknown>;
 }
 
 interface AppState {
@@ -61,6 +62,8 @@ export const useAppStore = create<AppState>((set) => ({
   setSession: (s) =>
     set((st) => ({
       ...s,
+      // Un aviso de la sesión anterior (y su "Deshacer") no pasa a la siguiente.
+      toast: null,
       streak: null,
       streakFailed: false,
       notices: null,

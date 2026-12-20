@@ -118,6 +118,10 @@ export const sqliteLedgerRepository = (db: Db): LedgerRepository => ({
     );
   },
 
+  async discardFutureSnapshots(userId, from, now) {
+    await db.runAsync('DELETE FROM daily_budget_snapshots WHERE user_id = ? AND local_date >= ? AND computed_at > ?', userId, from, now);
+  },
+
   async deleteSnapshot(userId, date) {
     await db.runAsync('DELETE FROM daily_budget_snapshots WHERE user_id = ? AND local_date = ?', userId, date);
   },
@@ -138,6 +142,8 @@ export const sqliteSavingsRepository = (db: Db): SavingsRepository => ({
 
   totalBefore: (userId, before) =>
     total(db, 'SELECT SUM(amount_cents) AS total FROM savings_entries WHERE user_id = ? AND local_date < ?', userId, before),
+
+  generalTotal: (userId) => total(db, 'SELECT SUM(amount_cents) AS total FROM savings_entries WHERE user_id = ? AND goal_id IS NULL', userId),
 
   monthlyBefore: (userId, month, before) =>
     total(

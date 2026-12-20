@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { categoryLabel } from '@/app/features/categories/presentation/category-label';
 import type { FixedPayment } from '@/app/features/fixed-payments/domain/fixed-payment';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
-import { useAsync, useContainer } from '@/app/main/session/container-context';
+import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
 import { FirstTimeHint } from '@/app/main/session/shell-ui';
 import { type LocalDate, monthOf } from '@/app/shared/domain/calendar';
 import { t } from '@/app/shared/i18n';
@@ -42,12 +42,12 @@ const StateBadge = ({ status }: { status: State['status'] }) =>
 export const FixedPaymentsScreen = () => {
   const c = useTheme();
   const userId = useUserId();
-  const { budget, categoryCatalog, fixedPayments, notifier } = useContainer();
+  const { categoryCatalog, fixedPayments, notifier } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
   const showToast = useAppStore((s) => s.showToast);
   const [form, setForm] = useState<Form | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const today = budget.today();
+  const today = useToday();
 
   const {
     data,

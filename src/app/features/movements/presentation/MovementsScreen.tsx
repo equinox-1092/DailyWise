@@ -17,7 +17,7 @@ import { AppText, Card, Chip, Row } from '@/app/shared/presentation/components/p
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { dayLabel, formatMoney } from '@/app/shared/presentation/format/format';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
-import { useAsync, useContainer } from '@/app/main/session/container-context';
+import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
 import { layout, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { MovementRow } from './MovementRow';
 
@@ -30,11 +30,11 @@ type ListItem = { kind: 'day'; date: string } | { kind: 'movement'; movement: Mo
 export const MovementsScreen = () => {
   const c = useTheme();
   const userId = useUserId();
-  const { movements, categoryCatalog, budget } = useContainer();
+  const { movements, categoryCatalog } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
   const showToast = useAppStore((s) => s.showToast);
   const dataVersion = useAppStore((s) => s.dataVersion);
-  const today = budget.today();
+  const today = useToday();
   const [month, setMonth] = useState(monthOf(today));
   const [filter, setFilter] = useState<Filter>(null);
   const [items, setItems] = useState<Movement[]>([]);
@@ -109,7 +109,7 @@ export const MovementsScreen = () => {
           message: t('Movimiento eliminado'),
           tone: 'neutral',
           actionLabel: t('Deshacer'),
-          onAction: () => void movements.undoRemove(userId, removed).then(invalidate),
+          onAction: () => movements.undoRemove(userId, removed).then(invalidate),
         });
       } catch (e) {
         showToast({ message: describeError(e), tone: 'bad' });

@@ -43,6 +43,9 @@ export interface HomeData {
   tomorrowBudgetCents: Cents | null;
 }
 
+/** Cuando el día de cobro cae en feriado o fin de semana, el sueldo llega antes. */
+const EARLY_PAY_DAYS = 3;
+
 export const makeBudget = (deps: BudgetDeps) => {
   const { clock, profiles, ledger, savings, fixedPayments, movements } = deps;
   const today = () => limaToday(clock.now());
@@ -76,6 +79,7 @@ export const makeBudget = (deps: BudgetDeps) => {
 
   /** Presupuesto de un día: se calcula una vez y queda fijo. Para un día pasado sin cálculo, se fija ahora. */
   const budgetFor = async (userId: number, profile: FinancialProfile, date: LocalDate): Promise<DailyBudget> => {
+    await ledger.discardFutureSnapshots(userId, date, clock.now());
     const stored = await ledger.getSnapshot(userId, date);
     if (stored) return stored;
     const computed = await computeAt(userId, profile, date);
@@ -106,8 +110,13 @@ export const makeBudget = (deps: BudgetDeps) => {
     const lastPay = payDatesBetween(profile.fixedIncome.schedule, addDays(date, -40), date).at(-1);
     // Si el cobro fue antes de configurar, ya está dentro del saldo inicial.
     if (!lastPay || lastPay <= profile.openingDate) return null;
-    const received = await ledger.incomeBetween(userId, lastPay, addDays(date, 1));
-    return received > 0 ? null : { date: lastPay, amountCents: profile.fixedIncome.amountCents };
+    const { amountCents } = profile.fixedIncome;
+    const [received, early] = await Promise.all([
+      ledger.incomeBetween(userId, lastPay, addDays(date, 1)),
+      ledger.incomeBetween(userId, addDays(lastPay, -EARLY_PAY_DAYS), lastPay),
+    ]);
+    // Antes del día de cobro solo cuenta un ingreso que parezca el sueldo: S/ 20 de un amigo no lo son.
+    return received > 0 || early * 2 >= amountCents ? null : { date: lastPay, amountCents };
   };
 
   return {

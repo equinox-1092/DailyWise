@@ -15,6 +15,8 @@ export interface FixedPayment {
   startMonth: MonthKey;
 }
 
+export const FIXED_NAME_MAX = 40;
+
 export type FixedPaymentDraft = Omit<FixedPayment, 'id' | 'active'>;
 
 /** Vencimiento concreto de un pago fijo en un periodo (mes). */
@@ -36,7 +38,7 @@ export const isPaid = (o: Pick<FixedOccurrence, 'paidDate'>): boolean => o.paidD
 export const validateFixedPayment = (draft: FixedPaymentDraft): FixedPaymentDraft => {
   const name = draft.name.trim();
   if (!name) throw new DomainError('NOMBRE_REQUERIDO', 'nombre');
-  if (name.length > 40) throw new DomainError('TEXTO_MUY_LARGO', 'nombre');
+  if (name.length > FIXED_NAME_MAX) throw new DomainError('TEXTO_MUY_LARGO', 'nombre');
   assertAmount(draft.amountCents);
   if (!Number.isInteger(draft.dueDay) || draft.dueDay < 1 || draft.dueDay > 31) {
     throw new DomainError('DIA_INVALIDO', 'vencimiento');

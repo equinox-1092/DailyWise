@@ -31,12 +31,17 @@ export type MovementDraft = Omit<Movement, 'id' | 'userId' | 'createdAt'>;
 
 export const DESCRIPTION_MAX = 80;
 export const NOTES_MAX = 500;
+/** Antes de esto es un año mal escrito ("1026"): el gasto se guardaría donde nadie lo ve. */
+const MIN_DATE: LocalDate = '2000-01-01';
 
 /** Valida y normaliza un movimiento antes de guardarlo. Lanza DomainError con el campo. */
 export const validateMovement = (draft: MovementDraft, today: LocalDate): MovementDraft => {
   assertAmount(draft.amountCents);
+  if (draft.type !== 'GASTO' && draft.type !== 'INGRESO') throw new DomainError('OPCION_INVALIDA', 'tipo');
+  if (!PAYMENT_METHODS.includes(draft.paymentMethod)) throw new DomainError('OPCION_INVALIDA', 'metodo');
   if (!isValidLocalDate(draft.date)) throw new DomainError('FECHA_INVALIDA', 'fecha');
   if (draft.date > today) throw new DomainError('FECHA_FUTURA', 'fecha');
+  if (draft.date < MIN_DATE) throw new DomainError('FECHA_ANTIGUA', 'fecha');
 
   const description = draft.description.trim();
   const notes = draft.notes.trim();
@@ -48,5 +53,6 @@ export const validateMovement = (draft: MovementDraft, today: LocalDate): Moveme
   }
   if (draft.categoryId === null) throw new DomainError('CATEGORIA_REQUERIDA', 'categoria');
   if (draft.necessity === null) throw new DomainError('NECESIDAD_REQUERIDA', 'necesidad');
+  if (!NECESSITIES.includes(draft.necessity)) throw new DomainError('OPCION_INVALIDA', 'necesidad');
   return { ...draft, description, notes };
 };

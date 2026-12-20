@@ -45,6 +45,7 @@ export const SavingsGoalScreen = () => {
 
   const save = async () => {
     setError(null);
+    if (!changed) return; // guardar recalcula el día: sin cambios no se toca
     const draft = profileToDraft(profile, budget.today());
     const next = await onboarding.changeProfile(
       userId,
@@ -64,7 +65,6 @@ export const SavingsGoalScreen = () => {
           <SaveButton
             label={t('Guardar')}
             icon="check"
-            disabled={!changed || goal.value < 0 || tooMuch}
             save={save}
             onSaved={() => router.back()}
             onError={(e) => setError(describeError(e))}

@@ -18,7 +18,7 @@ export const useNoSpend = () => {
       showToast({
         message: t('Hoy marcado sin gastos.'),
         actionLabel: t('Deshacer'),
-        onAction: () => void streaks.undoConfirmToday(userId).then(invalidate),
+        onAction: () => streaks.undoConfirmToday(userId).then(invalidate),
       });
     } catch (e) {
       showToast({ message: describeError(e), tone: 'bad' });

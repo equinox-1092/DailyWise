@@ -68,7 +68,7 @@ export const HomeScreen = () => {
     try {
       await action();
       invalidate();
-      showToast({ message, ...(undo && { actionLabel: t('Deshacer'), onAction: () => void undo().then(invalidate) }) });
+      showToast({ message, ...(undo && { actionLabel: t('Deshacer'), onAction: () => undo().then(invalidate) }) });
       return true;
     } catch (e) {
       showToast({ message: describeError(e), tone: 'bad' });

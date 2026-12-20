@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { isValidLocalDate } from '@/app/shared/domain/calendar';
+import { addDays, addMonths, daysInMonth, diffDays, endOfMonth, isValidLocalDate, type LocalDate, monthOf } from '@/app/shared/domain/calendar';
 import { DomainError } from '@/app/shared/domain/errors';
-import { MAX_AMOUNT_CENTS } from '@/app/shared/domain/money';
+import { MAX_STORED_CENTS } from '@/app/shared/domain/money';
 import { CATEGORY_NAME_MAX } from '@/app/features/categories/domain/category';
 import { DESCRIPTION_MAX, NECESSITIES, NOTES_MAX, PAYMENT_METHODS } from '@/app/features/movements/domain/movement';
+import { nextMonthlyStreak } from '@/app/features/streaks/domain/monthly-streak';
 
 /**
  * Respaldo JSON de un usuario. Los ids son referencias internas del archivo: al importar se crean ids nuevos.
@@ -18,10 +19,12 @@ const MAX_ROWS = 200_000;
 const id = z.number().int().positive();
 const date = z.string().refine(isValidLocalDate, 'fecha');
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
-const amount = z.number().int().positive().max(MAX_AMOUNT_CENTS);
-const nonNegative = z.number().int().min(0).max(MAX_AMOUNT_CENTS);
+// El mensaje llega a la pantalla ("Detalle: …"). El tope es el de lo guardado: un respaldo anterior al tope actual sigue sirviendo.
+const cents = (min: number) => z.number('monto inválido').refine((v) => Number.isInteger(v) && v >= min && v <= MAX_STORED_CENTS, 'monto inválido');
+const amount = cents(1);
+const nonNegative = cents(0);
 /** Puede ser negativo (saldos, faltantes, retiros). */
-const signed = z.number().int().min(-MAX_AMOUNT_CENTS).max(MAX_AMOUNT_CENTS);
+const signed = cents(-MAX_STORED_CENTS);
 const timestamp = z.number().int().min(0);
 const name = (max: number) => z.string().trim().min(1).max(max);
 const rows = <T extends z.ZodType>(item: T) => z.array(item).max(MAX_ROWS);
@@ -50,7 +53,7 @@ export const profileSchema = z
     const s = p.fixedIncome?.schedule;
     return !s || s.payDays.length === { MENSUAL: 1, QUINCENAL: 2, SEMANAL: s.payDays.length }[s.frequency];
   }, 'días de cobro')
-  .refine((p) => (p.savings.mode === 'PORCENTAJE' ? p.savings.value <= 10_000 : p.savings.value <= MAX_AMOUNT_CENTS), 'ahorro');
+  .refine((p) => (p.savings.mode === 'PORCENTAJE' ? p.savings.value <= 10_000 : p.savings.value <= MAX_STORED_CENTS), 'ahorro');
 
 export const backupSchema = z.strictObject({
   format: z.literal(BACKUP_FORMAT),
@@ -106,7 +109,8 @@ export const backupSchema = z.strictObject({
       pendingSavingsCents: nonNegative,
       pendingFixedCents: nonNegative,
       cushionCents: nonNegative,
-      daysToCover: z.number().int().min(1).max(400),
+      // Sin tope: antes se aceptaban cobros a años de distancia, y esos días ya están guardados.
+      daysToCover: z.number().int().min(1),
       windowEnd: date,
       windowReason: z.enum(['PROXIMO_COBRO', 'COBRO_ESTIMADO', 'FIN_DE_MES']),
       computedAt: timestamp,
@@ -127,6 +131,10 @@ export const backupSchema = z.strictObject({
 });
 
 export type Backup = z.infer<typeof backupSchema>;
+
+/** Un reloj mal puesto puede dejar fechas algo adelantadas en datos reales; más lejos, o antes del 2000, es un archivo alterado. */
+const MIN_DATE: LocalDate = '2000-01-01';
+const MAX_DAYS_AHEAD = 366;
 
 const unique = (values: readonly (string | number)[]) => new Set(values).size === values.length;
 
@@ -153,15 +161,67 @@ const checkReferences = (b: Backup): string | null => {
   return null;
 };
 
+const NO_STREAK = { dailyStreakEnd: 0, dailyBestEnd: 0, monthlyStreakEnd: 0, monthlyBestEnd: 0 };
+
+/** Cada mes cerrado sigue del anterior con las mismas cuentas que hace la app. */
+const followsFrom = (prev: typeof NO_STREAK, c: Backup['monthClosures'][number]): boolean => {
+  const reachable = prev.dailyStreakEnd + daysInMonth(c.month);
+  const monthly = c.savingsOutcome === null ? prev.monthlyStreakEnd : nextMonthlyStreak(prev.monthlyStreakEnd, c.savingsOutcome);
+  return (
+    c.dailyStreakEnd <= reachable &&
+    c.dailyBestEnd >= Math.max(prev.dailyBestEnd, c.dailyStreakEnd) &&
+    c.dailyBestEnd <= Math.max(prev.dailyBestEnd, reachable) &&
+    c.monthlyStreakEnd === monthly &&
+    c.monthlyBestEnd === Math.max(prev.monthlyBestEnd, monthly)
+  );
+};
+
+/** Lo que la app nunca deja pasar: un archivo editado a mano tampoco. Las fechas lejanas, además, harían lento el inicio. */
+const checkRules = (b: Backup, today: LocalDate): string | null => {
+  const limit = addDays(today, MAX_DAYS_AHEAD);
+  const { openingDate, fixedIncome, variableIncome } = b.profile;
+  if (openingDate < MIN_DATE || openingDate > limit) return 'fecha de inicio';
+  if (fixedIncome && (fixedIncome.schedule.anchorDate > limit || !unique(fixedIncome.schedule.payDays))) return 'días de cobro';
+  if (variableIncome?.nextEstimatedDate && variableIncome.nextEstimatedDate > limit) return 'próximo cobro';
+  if (!b.categories.some((c) => !c.archived)) return 'ninguna categoría activa';
+  // Ahorros y días confirmados no se revisan: el usuario no puede borrarlos, y un reloj mal puesto lo dejaría sin exportar.
+  if (b.movements.some((m) => m.date < MIN_DATE || m.date > limit)) return 'fecha de un movimiento';
+  const occs = new Map(b.fixedOccurrences.map((o) => [o.id, o]));
+  const movs = new Map(b.movements.map((m) => [m.id, m]));
+  if (b.movements.some((m) => m.fixedOccurrenceId !== null && occs.get(m.fixedOccurrenceId)?.paidMovementId !== m.id)) return 'gasto de un pago fijo pendiente';
+  for (const o of b.fixedOccurrences) {
+    if (o.paidMovementId === null) continue;
+    const m = movs.get(o.paidMovementId);
+    if (o.paidDate === null || m?.type !== 'GASTO' || m.fixedOccurrenceId !== o.id) return 'pago fijo pagado con otro movimiento';
+  }
+
+  const saved = new Map<number, number>();
+  for (const s of b.savingsEntries) if (s.goalId !== null) saved.set(s.goalId, (saved.get(s.goalId) ?? 0) + s.amountCents);
+  if ([...saved.values()].some((c) => c < 0)) return 'meta con ahorro negativo';
+
+  const closures = new Map(b.monthClosures.map((c) => [c.month, c]));
+  for (const c of b.monthClosures) {
+    // Uno algo adelantado viene de un reloj mal puesto: la app lo descarta al calcular la racha.
+    if (c.month > monthOf(limit)) return 'mes cerrado en el futuro';
+    // Una racha no puede tener más días que los que lleva la cuenta (ni más meses que días).
+    const days = diffDays(openingDate, endOfMonth(c.month)) + 1;
+    if (Math.max(c.dailyStreakEnd, c.dailyBestEnd, c.monthlyStreakEnd, c.monthlyBestEnd) > days) return 'racha imposible';
+    // Sin el mes anterior no hay con qué comparar: se acepta, para no dejar a nadie sin su respaldo.
+    const prev = closures.get(addMonths(c.month, -1)) ?? (c.month === monthOf(openingDate) ? NO_STREAK : null);
+    if (prev && !followsFrom(prev, c)) return 'racha que no sigue del mes anterior';
+  }
+  return null;
+};
+
 /** Valida un respaldo leído de un archivo. Lanza RESPALDO_INVALIDO con el motivo, sin tocar nada. */
-export const parseBackup = (raw: unknown, currentSchemaVersion: number): Backup => {
+export const parseBackup = (raw: unknown, currentSchemaVersion: number, today: LocalDate): Backup => {
   const parsed = backupSchema.safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     throw new DomainError('RESPALDO_INVALIDO', issue ? `${issue.path.join('.')}: ${issue.message}` : undefined);
   }
   if (parsed.data.schemaVersion > currentSchemaVersion) throw new DomainError('RESPALDO_INVALIDO', 'versión más nueva que la app');
-  const problem = checkReferences(parsed.data);
+  const problem = checkReferences(parsed.data) ?? checkRules(parsed.data, today);
   if (problem) throw new DomainError('RESPALDO_INVALIDO', problem);
   return parsed.data;
 };

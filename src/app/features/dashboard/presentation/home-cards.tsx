@@ -184,14 +184,16 @@ const PayForm = ({
         onCents={setAmount}
         hint={t('Reservado: {amount}. El exceso cuenta como gasto de hoy.', { amount: formatMoney(occurrence.amountCents) })}
       />
-      <Choice options={methodOptions()} value={method} onChange={setMethod} />
       <ErrorText text={error} />
+      <Choice options={methodOptions()} value={method} onChange={setMethod} />
       <SaveButton
         label={t('Pagar {amount}', { amount: formatMoney(Math.max(0, value)) })}
         savedLabel={t('Pagado')}
         icon="check"
-        disabled={value <= 0}
-        save={() => onPay(value, method)}
+        save={() => {
+          setError(null);
+          return onPay(value, method);
+        }}
         onSaved={onClose}
         onError={(e) => setError(describeError(e))}
       />

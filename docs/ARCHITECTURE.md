@@ -104,7 +104,7 @@ Rules that apply to every table:
 | `fixed_payments` | id, user_id, name, amount_cents, category_id, frequency, due_day, remind_days_before, active | |
 | `fixed_payment_occurrences` | id, user_id, fixed_payment_id, due_date, amount_cents, paid_movement_id NULL, paid_date NULL, paid_outside_app (bool) | UNIQUE(fixed_payment_id, due_date); index (user_id, due_date) |
 | `savings_entries` | id, user_id, local_date, amount_cents (+ sets aside / − withdraws), goal_id NULL (NULL = the month's savings), source_movement_id NULL | index (user_id, local_date). Holds both set-aside savings and goal contributions |
-| `goals` | id, user_id, name, target_cents, created_on, archived_at | Phase 2. The saved amount is summed from `savings_entries` (index `ix_sav_goal`) |
+| `goals` | id, user_id, name, target_cents CHECK > 0, created_on, archived_at | Phase 2. The saved amount is summed from `savings_entries` (index `ix_sav_goal`) |
 | `daily_budget_snapshots` | PK(user_id, local_date), budget_cents, shortfall_cents, available_cents, pending_savings_cents, pending_fixed_cents, cushion_cents, days_to_cover, computed_at | `WITHOUT ROWID`. **This is what keeps the budget from changing during the day.** It also backs the "?" button |
 | `day_confirmations` | PK(user_id, local_date), created_at | "Hoy no gasté" (I didn't spend today), only for today |
 | `month_closures` | PK(user_id, month 'YYYY-MM'), daily_streak_end, daily_best_end, savings_outcome, monthly_streak_end, monthly_best_end, closed_at | Phase 2. Never modified once written. There is no per-day table: the current month is recomputed |
@@ -272,7 +272,7 @@ Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 
 | Totals and groupings with `SUM`/`GROUP BY` in SQL, never in JS | Same | `EXPLAIN QUERY PLAN`: must use the index (no `SCAN movements`); a test that times queries over 10,000 rows |
 | Async expo-sqlite API, transactions for batch writes | Does not block the UI | Same |
 | React Compiler on + zustand with selectors + static Context DI | No unnecessary renders | React DevTools Profiler: registering an expense re-renders only Home and the list |
-| `seed` script (Ajustes → Preguntas frecuentes, long-press the version) that inserts 10,000 movements in one transaction | Makes the scenario reproducible | Measure the values above with that data |
+| `seed` script (Ajustes → Preguntas frecuentes, long-press the version; release builds need `EXPO_PUBLIC_PERF=1`) that inserts 10,000 movements in one transaction | Makes the scenario reproducible | Measure the values above with that data |
 
 ---
 
@@ -365,6 +365,7 @@ Domain tests (jest):
 - The due-date table is called `fixed_occurrences`.
 - "Paid outside the app" is represented as `paid_date` with `paid_movement_id = NULL`. Those occurrences are never reserved, because they do not touch the balance.
 - Streaks (`day_confirmations`, `month_closures`) and goals (`goals`) arrive with migration 002 (Phase 2). No row is stored per day: the current month is recomputed and closed months store only their result.
+- Migration 005 adds `user_settings.last_seen_date` (last day the app was used, to notice a phone clock moved back) and removes unpaid occurrences duplicated in a month that was already paid.
 - The dependency rule between layers is checked by ESLint with `no-restricted-imports` (`eslint.config.js`).
 
 ### How it is verified
@@ -453,6 +454,8 @@ The visual direction is in [DESIGN.md](DESIGN.md).
 
 ### Account
 - **Change password:** checks the current one, then stores a new Argon2id hash.
+- **Wrong passwords:** after 5 in a row for a username, login and change password wait 30 s, then 1 min after each further failure. Sign up waits the same way after 5 taken usernames. The count lives in secure-store, so closing the app does not reset it. The wait uses a clock that only moves forward, so changing the phone's time does not skip it; reopening the app starts the wait again.
+- **Android copies:** `plugins/with-no-device-copy.js` excludes all app data from cloud backup and phone-to-phone transfer. It replaces the expo-secure-store rules, so do not remove it alone. To move to another phone, use the app backup.
 - **Delete my data** (Ajustes → Borrar mis datos): the user types BORRAR (DELETE in English). Every table of that user and the account are deleted in one transaction, then the session and the scheduled reminders are cleared.
 
 ### Encrypted backup

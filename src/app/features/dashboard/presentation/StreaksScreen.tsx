@@ -5,7 +5,7 @@ import { PROTECTORS_PER_MONTH } from '@/app/features/streaks/domain/daily-streak
 import type { MonthOutcome } from '@/app/features/streaks/domain/monthly-streak';
 import { StreakCalendar, StreakLegend, StreakRules } from '@/app/features/streaks/presentation/streak-calendar';
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
-import { useAsync, useContainer } from '@/app/main/session/container-context';
+import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
 import { monthOf } from '@/app/shared/domain/calendar';
 import { msg, t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
@@ -51,7 +51,7 @@ export const StreaksScreen = () => {
   const failed = useAppStore((s) => s.streakFailed);
   const invalidate = useAppStore((s) => s.invalidate);
   const confirmNoSpend = useNoSpend();
-  const current = monthOf(budget.today());
+  const current = monthOf(useToday());
   const [month, setMonth] = useState(current);
   const [rules, setRules] = useState(false);
   const { data: home } = useAsync(() => budget.home(userId, profile), [userId, profile]);

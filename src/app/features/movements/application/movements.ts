@@ -2,6 +2,8 @@ import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
 import { endOfMonth, limaToday, startOfMonth } from '@/app/shared/domain/calendar';
 import { DomainError } from '@/app/shared/domain/errors';
 import { assertAmount, type Cents } from '@/app/shared/domain/money';
+import { assertCategory } from '@/app/features/categories/application/assert-category';
+import type { CategoryRepository } from '@/app/features/categories/domain/category-repository';
 import type { FixedOccurrence, FixedPayment } from '@/app/features/fixed-payments/domain/fixed-payment';
 import type { FixedPaymentRepository } from '@/app/features/fixed-payments/domain/fixed-payment-repository';
 import { type Movement, type MovementDraft, type PaymentMethod, validateMovement } from '@/app/features/movements/domain/movement';
@@ -20,10 +22,11 @@ export interface MovementsDeps {
   clock: Clock;
   uow: UnitOfWork;
   movements: MovementRepository;
+  categories: CategoryRepository;
   fixedPayments: FixedPaymentRepository;
 }
 
-export const makeMovements = ({ clock, movements, fixedPayments, uow }: MovementsDeps) => {
+export const makeMovements = ({ clock, movements, categories, fixedPayments, uow }: MovementsDeps) => {
   const today = () => limaToday(clock.now());
 
   const getOwned = async (userId: number, id: number): Promise<Movement> => {
@@ -42,20 +45,25 @@ export const makeMovements = ({ clock, movements, fixedPayments, uow }: Movement
     /** `requestId` identifica el intento: repetirlo devuelve el mismo movimiento. */
     async add(userId: number, draft: MovementDraft, requestId?: string): Promise<Movement> {
       const valid = validateMovement(draft, today());
+      await assertCategory(categories, userId, valid.categoryId);
       return uow.run(async () => {
         const created = await movements.add(userId, valid, clock.now(), requestId);
-        if (valid.fixedOccurrenceId !== null) {
-          await fixedPayments.markPaid(userId, valid.fixedOccurrenceId, valid.date, created.id);
+        if (valid.fixedOccurrenceId !== null && !(await fixedPayments.markPaidIfPending(userId, valid.fixedOccurrenceId, valid.date, created.id))) {
+          throw new DomainError('NO_ENCONTRADO');
         }
         return created;
       });
     },
 
     async update(userId: number, id: number, draft: MovementDraft): Promise<void> {
-      const existing = await getOwned(userId, id);
-      // El enlace con un pago fijo no se edita desde el formulario.
-      const valid = validateMovement({ ...draft, fixedOccurrenceId: existing.fixedOccurrenceId }, today());
+      // Se lee dentro de la transacción: pudo eliminarse en otra pantalla.
       await uow.run(async () => {
+        const existing = await getOwned(userId, id);
+        // Como ingreso, el vencimiento seguiría pagado y además sumaría dinero.
+        if (existing.fixedOccurrenceId !== null && draft.type !== 'GASTO') throw new DomainError('PAGO_FIJO_ES_GASTO', 'tipo');
+        // El enlace con un pago fijo no se edita desde el formulario.
+        const valid = validateMovement({ ...draft, fixedOccurrenceId: existing.fixedOccurrenceId }, today());
+        await assertCategory(categories, userId, valid.categoryId, existing.categoryId);
         await movements.update(userId, id, valid);
         if (valid.fixedOccurrenceId !== null) {
           await fixedPayments.markPaid(userId, valid.fixedOccurrenceId, valid.date, id);
@@ -64,25 +72,25 @@ export const makeMovements = ({ clock, movements, fixedPayments, uow }: Movement
     },
 
     /** Borrado lógico; devuelve el movimiento para poder deshacer. */
-    async remove(userId: number, id: number): Promise<Movement> {
-      const existing = await getOwned(userId, id);
-      await uow.run(async () => {
+    remove: (userId: number, id: number): Promise<Movement> =>
+      uow.run(async () => {
+        const existing = await getOwned(userId, id);
         await movements.softDelete(userId, id, clock.now());
         if (existing.fixedOccurrenceId !== null) await fixedPayments.markUnpaid(userId, existing.fixedOccurrenceId);
-      });
-      return existing;
-    },
+        return existing;
+      }),
 
     async undoRemove(userId: number, movement: Movement): Promise<void> {
       await uow.run(async () => {
-        await movements.restore(userId, movement.id);
-        if (movement.fixedOccurrenceId !== null) {
-          await fixedPayments.markPaid(userId, movement.fixedOccurrenceId, movement.date, movement.id);
+        if (!(await movements.restore(userId, movement.id))) throw new DomainError('NO_ENCONTRADO');
+        // Si entretanto se pagó otra vez, restaurarlo lo dejaría pagado dos veces. El error deshace la restauración.
+        if (movement.fixedOccurrenceId !== null && !(await fixedPayments.markPaidIfPending(userId, movement.fixedOccurrenceId, movement.date, movement.id))) {
+          throw new DomainError('PAGO_FIJO_CAMBIO');
         }
       });
     },
 
-    purgeDeleted: () => movements.purgeDeletedBefore(clock.now() - PURGE_AFTER_MS),
+    purgeDeleted: () => uow.run(() => movements.purgeDeletedBefore(clock.now() - PURGE_AFTER_MS)),
     get: getOwned,
     page: (userId: number, query: MovementQuery) => movements.page(userId, query),
     monthTotals: (userId: number, month: string) => movements.totalsBetween(userId, startOfMonth(month), endOfMonth(month)),
@@ -100,6 +108,8 @@ export const makeMovements = ({ clock, movements, fixedPayments, uow }: Movement
       if (occurrence.paidDate) throw new DomainError('NO_ENCONTRADO');
       const date = today();
       return uow.run(async () => {
+        const stored = (await fixedPayments.list(userId)).find((p) => p.id === occurrence.fixedPaymentId);
+        await assertCategory(categories, userId, payment.categoryId, stored?.categoryId);
         const movement = await movements.add(
           userId,
           {

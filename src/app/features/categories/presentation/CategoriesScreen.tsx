@@ -103,7 +103,7 @@ export const CategoriesScreen = () => {
       showToast({
         message: cat.archived ? t('{name} restaurada.', { name }) : t('{name} archivada.', { name }),
         actionLabel: t('Deshacer'),
-        onAction: () => void categoryCatalog.setCategoryArchived(userId, cat.id, cat.archived).then(invalidate),
+        onAction: () => categoryCatalog.setCategoryArchived(userId, cat.id, cat.archived).then(invalidate),
       });
     } catch (e) {
       showToast({ message: describeError(e), tone: 'bad' });

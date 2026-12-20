@@ -4,7 +4,7 @@ import { KeyboardAvoidingView } from 'react-native';
 import { profileToDraft } from '@/app/features/onboarding/application/onboarding';
 import { profileEditSteps, type SetupDraft, type StepErrors, validateStep } from '@/app/features/onboarding/domain/setup-draft';
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
-import { useContainer } from '@/app/main/session/container-context';
+import { useContainer, useToday } from '@/app/main/session/container-context';
 import { t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
 import { ErrorText, Notice } from '@/app/shared/presentation/components/feedback';
@@ -15,7 +15,7 @@ import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { CushionField } from './expense-steps';
 import { FixedIncomeFields, VariableIncomeFields } from './income-steps';
-import type { StepProps } from './step-kit';
+import { errorFor, type StepProps } from './step-kit';
 
 /** Cambiar el perfil financiero en una sola pantalla. El historial no se toca. */
 export const ProfileEditScreen = () => {
@@ -23,8 +23,8 @@ export const ProfileEditScreen = () => {
   const userId = useUserId();
   const profile = useProfile();
   const setProfile = useAppStore((s) => s.setProfile);
-  const { budget, onboarding } = useContainer();
-  const today = budget.today();
+  const { onboarding } = useContainer();
+  const today = useToday();
   const [draft, setDraft] = useState<SetupDraft>(() => profileToDraft(profile, today));
   const [errors, setErrors] = useState<StepErrors>({});
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -53,7 +53,7 @@ export const ProfileEditScreen = () => {
         edges={['top', 'bottom']}
         footer={
           <>
-            <ErrorText text={saveError ?? (Object.keys(errors).length > 0 ? t('Revisa los campos marcados.') : null)} />
+            <ErrorText text={saveError ?? errorFor(errors, 'meta') ?? (Object.keys(errors).length > 0 ? t('Revisa los campos marcados.') : null)} />
             <SaveButton
               label={t('Guardar cambios')}
               savedLabel={t('Cambios guardados')}
