@@ -19,6 +19,7 @@ const LOOK: Record<string, { icon: string; tone: Tone }> = {
   pago: { icon: 'receipt-text-outline', tone: 'bad' },
   sueldo: { icon: 'cash-plus', tone: 'good' },
   resumen: { icon: 'chart-box-outline', tone: 'primary' },
+  detectado: { icon: 'cellphone-check', tone: 'primary' },
   respaldo: { icon: 'cloud-alert-outline', tone: 'warn' },
 };
 

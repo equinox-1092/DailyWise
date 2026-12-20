@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useEffectEvent, useMemo } from 'react';
+import { AppState } from 'react-native';
 import { useNoSpend } from '@/app/features/dashboard/presentation/use-no-spend';
 import { NO_SPEND_ACTION } from '@/app/features/onboarding/application/ports';
 import { t } from '@/app/shared/i18n';
@@ -36,13 +37,15 @@ export const openNotice = (key: string) => {
   if (kind === 'gastos') router.navigate('/registrar');
   else if (kind === 'respaldo') router.navigate('/respaldo');
   else if (kind === 'resumen') goToTab('/resumen');
+  else if (kind === 'detectado') router.navigate({ pathname: '/completar', params: { id: ref } });
+  else if (kind === 'detectados') goToTab({ pathname: '/movimientos', params: { pendientes: String(Date.now()) } });
   else if (kind === 'pago') goToTab({ pathname: '/', params: { pagar: ref } });
   else goToTab('/');
 };
 
 /** Lo que pasa fuera de las pantallas: avisos tocados en el sistema, la bandeja y la racha que sube. No dibuja nada. */
 export const SessionEffects = () => {
-  const { budget, inbox, notifier } = useContainer();
+  const { budget, detections, inbox, notifier } = useContainer();
   const userId = useAppStore((s) => s.user?.id);
   const profile = useAppStore((s) => s.profile);
   const introDone = useAppStore((s) => s.introDone);
@@ -65,6 +68,21 @@ export const SessionEffects = () => {
       alive = false;
     };
   }, [inbox, userId, profile, lastBackup, dataVersion, lang, reminders]);
+
+  // Al abrir y al cerrar la sesión: el teléfono solo lee lo que permitió quien la tiene abierta.
+  useEffect(() => void detections.sync(userId ?? null).catch(() => undefined), [detections, userId]);
+
+  // Al volver a la app se recupera lo que no se pudo guardar en segundo plano. El aviso del sistema ya cumplió.
+  useEffect(() => {
+    if (!userId) return;
+    const catchUp = async () => {
+      void notifier.showDetected(0).catch(() => undefined);
+      if ((await detections.catchUp(userId)) > 0) useAppStore.getState().invalidate();
+    };
+    void catchUp().catch(() => undefined);
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && void catchUp().catch(() => undefined));
+    return () => sub.remove();
+  }, [detections, notifier, userId]);
 
   const onOpen = useEffectEvent((key: string, action: string) => {
     if (action !== NO_SPEND_ACTION) return openNotice(key);

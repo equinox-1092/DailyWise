@@ -6,6 +6,7 @@ const int = (v: boolean) => (v ? 1 : 0);
 
 /** Tablas del usuario en orden de borrado (hijas antes que padres). */
 const USER_TABLES = [
+  'pending_movements',
   'day_confirmations',
   'month_closures',
   'daily_budget_snapshots',

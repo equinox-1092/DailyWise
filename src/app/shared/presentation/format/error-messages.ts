@@ -35,6 +35,8 @@ const MESSAGES: Record<DomainErrorCode, string> = {
   RESPALDO_NO_EXPORTABLE: msg('No pudimos crear el respaldo. Nada cambió.'),
   RESPALDO_CLAVE: msg('No se pudo abrir con esa contraseña.'),
   CONTRASENA_ACTUAL: msg('Esa no es tu contraseña actual.'),
+  FALTAN_DATOS: msg('Completa los datos que faltan.'),
+  DETECCION_NO_DISPONIBLE: msg('Este teléfono no permite detectar movimientos.'),
   ARCHIVO_MUY_GRANDE: msg('Archivo demasiado grande. Nada cambió.'),
 };
 

@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { BudgetBreakdown } from '@/app/features/budget/presentation/budget-breakdown';
+import { PendingBanner } from '@/app/features/detections/presentation/PendingBanner';
 import type { FixedOccurrence } from '@/app/features/fixed-payments/domain/fixed-payment';
 import { MovementRow } from '@/app/features/movements/presentation/MovementRow';
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
@@ -123,6 +124,7 @@ export const HomeScreen = () => {
       <FirstTimeHint hintKey="inicio" text={t('Esto puedes gastar hoy. Registra cada gasto con +.')} />
       {home.salaryDue && <SalaryDueCard due={home.salaryDue} onRegister={registerSalary} />}
       <TodayCard data={home} onExplain={() => setExplaining(true)} />
+      <PendingBanner />
 
       <View style={{ gap: space.md }}>
         <SectionTitle title={t('Racha activa')} right={<TextLink label={monthLabel(monthOf(home.today)).split(' ')[0]} onPress={() => router.push('/rachas')} />} />

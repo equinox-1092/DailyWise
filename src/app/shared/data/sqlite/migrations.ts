@@ -204,4 +204,34 @@ export const MIGRATIONS: readonly string[] = [
       AND substr(paid.due_date, 1, 7) = substr(fixed_occurrences.due_date, 1, 7)
   );
   `,
+  // 006: pagos detectados en notificaciones, a la espera de que el usuario los complete. Nunca guarda el texto del aviso.
+  // Uno resuelto pierde sus textos y deja la huella: sin ella, su aviso se detectaría otra vez.
+  // AUTOINCREMENT: el id forma parte de la clave de idempotencia del movimiento, así que no se puede reutilizar.
+  `
+  CREATE TABLE pending_movements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source TEXT NOT NULL CHECK (source IN ('YAPE', 'PLIN', 'BANCO')),
+    type TEXT CHECK (type IN ('INGRESO', 'GASTO')),
+    amount_cents INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents BETWEEN 1 AND 100000000),
+    notified_at INTEGER NOT NULL CHECK (typeof(notified_at) = 'integer' AND notified_at > 0),
+    counterparty TEXT CHECK (length(counterparty) BETWEEN 1 AND 60),
+    reason TEXT CHECK (length(reason) BETWEEN 1 AND 80),
+    fingerprint TEXT NOT NULL CHECK (length(fingerprint) = 64),
+    possible_duplicate INTEGER NOT NULL DEFAULT 0 CHECK (possible_duplicate IN (0, 1)),
+    attempt INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'PENDIENTE' CHECK (status IN ('PENDIENTE', 'CONFIRMADO', 'DESCARTADO')),
+    resolved_at INTEGER,
+    CHECK ((status = 'PENDIENTE') = (resolved_at IS NULL)),
+    UNIQUE (user_id, fingerprint, notified_at)
+  );
+  CREATE INDEX ix_pend_list ON pending_movements (user_id, notified_at DESC) WHERE status = 'PENDIENTE';
+  CREATE INDEX ix_pend_amount ON pending_movements (user_id, amount_cents, notified_at);
+
+  CREATE TABLE detection_settings (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    enabled_at INTEGER,
+    apps_json TEXT NOT NULL DEFAULT '[]'
+  );
+  `,
 ];

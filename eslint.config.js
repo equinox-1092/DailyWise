@@ -13,13 +13,14 @@ const FEATURE_DEPS = {
   categories: [],
   'fixed-payments': ['categories'],
   movements: ['categories', 'fixed-payments'],
+  detections: ['movements', 'categories'],
   budget: ['movements', 'fixed-payments'],
   onboarding: ['budget', 'categories', 'fixed-payments'],
   streaks: ['budget'],
   goals: ['budget'],
   insights: ['movements', 'categories'],
   backup: ['budget', 'categories', 'fixed-payments', 'movements', 'goals', 'streaks'],
-  dashboard: ['auth', 'budget', 'categories', 'fixed-payments', 'movements', 'onboarding', 'streaks', 'goals', 'insights', 'backup'],
+  dashboard: ['auth', 'budget', 'categories', 'fixed-payments', 'movements', 'onboarding', 'streaks', 'goals', 'insights', 'backup', 'detections'],
 };
 
 const FRAMEWORKS = ['react', 'react-native', 'expo-*', '@expo/*', 'expo-router', 'react-native-*', '@shopify/*', 'zustand'];

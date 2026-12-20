@@ -1,4 +1,7 @@
 /** App completa para pruebas: casos de uso + repositorios SQL reales + migraciones, con reloj controlado. */
+import { createHash } from 'node:crypto';
+import { sqliteDetectionRepository } from '@/app/features/detections/data/sqlite-detection-repository';
+import type { RawNotification } from '@/app/features/detections/domain/notification-reader';
 import { sqliteUserRepository } from '@/app/features/auth/data/sqlite-user-repository';
 import { sqliteLedgerRepository, sqliteSavingsRepository } from '@/app/features/budget/data/sqlite-budget-repositories';
 import { sqliteProfileRepository } from '@/app/features/budget/data/sqlite-profile-repository';
@@ -27,7 +30,8 @@ export const setupApp = () => {
   let now = limaNoon('2026-12-16');
   const reminders: Reminder[][] = [];
   const shared: { name: string; content: string }[] = [];
-  const choices: ReminderChoices = { gastos: false, pagos: true, sueldo: true, resumen: false };
+  const choices: ReminderChoices = { gastos: false, pagos: true, sueldo: true, resumen: false, detectados: true };
+  const phone = { session: null as number | null, available: true, granted: true, allowed: [] as readonly string[], active: [] as RawNotification[], detected: [] as number[] };
   let picked: string | null = null;
   const attempts = new Map<string, number>();
   let up = 0;
@@ -38,13 +42,33 @@ export const setupApp = () => {
       hash: async (p) => ({ hash: `h:${p}`, salt: 's', iterations: 1, algorithm: 'test' }),
       verify: async (p, c) => c.hash === `h:${p}`,
     },
-    session: { load: async () => null, save: async () => undefined, clear: async () => undefined },
+    session: {
+      load: async () => phone.session,
+      save: async (id) => {
+        phone.session = id;
+      },
+      clear: async () => {
+        phone.session = null;
+      },
+    },
+    currentUser: async () => phone.session,
     attempts: {
       load: async (u) => attempts.get(u) ?? 0,
       save: async (u, a) => void attempts.set(u, a),
       clear: async (u) => void attempts.delete(u),
     },
-    notifier: { granted: async () => true, onOpen: () => () => undefined, ensurePermission: async () => true, replaceAll: async (r) => void reminders.push(r) },
+    notifier: { granted: async () => true, onOpen: () => () => undefined, ensurePermission: async () => true, replaceAll: async (r) => void reminders.push(r), showDetected: async (n) => void phone.detected.push(n) },
+    detections: sqliteDetectionRepository(db),
+    reader: {
+      available: () => phone.available,
+      granted: () => phone.granted,
+      openPermission: () => undefined,
+      allow: (p) => {
+        phone.allowed = p;
+      },
+      active: async () => phone.active,
+    },
+    hash: (text) => createHash('sha256').update(text).digest('hex'),
     reminderChoices: () => choices,
     uow: sqliteUnitOfWork(db),
     users: sqliteUserRepository(db),
@@ -73,6 +97,7 @@ export const setupApp = () => {
   };
   return {
     db,
+    phone,
     choices,
     reminders,
     shared,

@@ -17,12 +17,14 @@ const ROWS: { key: Key; icon: string; title: string; detail: string }[] = [
   { key: 'pagos', icon: 'calendar-clock', title: msg('Pagos fijos'), detail: msg('Antes de cada vencimiento') },
   { key: 'sueldo', icon: 'cash-plus', title: msg('Día de cobro'), detail: msg('Para registrar tu sueldo') },
   { key: 'resumen', icon: 'chart-box-outline', title: msg('Resumen semanal'), detail: msg('Domingos a las 7:00 p. m.') },
+  { key: 'detectados', icon: 'cellphone-check', title: msg('Movimientos detectados'), detail: msg('Un solo aviso, sin montos') },
 ];
 
 /** Qué avisos enviar. El permiso del sistema se pide al guardar, y solo si hay algo activado. */
 export const RemindersScreen = () => {
   const userId = useUserId();
-  const { notifier, onboarding } = useContainer();
+  const { detections, notifier, onboarding } = useContainer();
+  const rows = ROWS.filter((r) => r.key !== 'detectados' || detections.available());
   const saved = usePrefs((p) => p.reminders);
   const [draft, setDraft] = useState(saved);
   const [blocked, setBlocked] = useState(false);
@@ -32,7 +34,7 @@ export const RemindersScreen = () => {
   const save = async () => {
     setError(null);
     setPrefs({ reminders: draft });
-    const wanted = Object.values(draft).some(Boolean);
+    const wanted = rows.some((r) => draft[r.key]);
     setBlocked(wanted && !(await notifier.ensurePermission()));
     await onboarding.refreshReminders(userId);
   };
@@ -56,7 +58,7 @@ export const RemindersScreen = () => {
       }
     >
       <ListGroup>
-        {ROWS.map((r) => (
+        {rows.map((r) => (
           <ToggleRow key={r.key} icon={r.icon} title={t(r.title)} detail={t(r.detail)} value={draft[r.key]} onChange={(v) => setDraft({ ...draft, [r.key]: v })} />
         ))}
       </ListGroup>

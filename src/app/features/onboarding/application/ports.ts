@@ -20,6 +20,8 @@ export interface ReminderChoices {
   pagos: boolean;
   sueldo: boolean;
   resumen: boolean;
+  /** Pagos detectados por confirmar. */
+  detectados: boolean;
 }
 
 export interface Notifier {
@@ -28,6 +30,8 @@ export interface Notifier {
   ensurePermission(): Promise<boolean>;
   /** Reemplaza todos los recordatorios programados por estos. */
   replaceAll(reminders: Reminder[]): Promise<void>;
+  /** Un solo aviso que se actualiza con cuántos pagos detectados hay por confirmar. Con 0 se quita. */
+  showDetected(count: number): Promise<void>;
   /** Escucha cuando se toca un recordatorio o uno de sus botones, también el que abrió la app. Devuelve cómo dejar de escuchar. */
   onOpen(listener: (key: string, action: string) => void): () => void;
 }

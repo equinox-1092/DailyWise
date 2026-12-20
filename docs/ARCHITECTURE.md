@@ -472,3 +472,37 @@ The visual direction is in [DESIGN.md](DESIGN.md).
 - `backup/data/__tests__/aes-backup-cipher.test.ts`: the encrypted backup.
 - `shared/i18n/__tests__/i18n.test.ts`: every text has an English version.
 - `theme/__tests__/contrast.test.ts`: AA contrast in both themes.
+
+## 13. Detected transactions (Android)
+
+Reads notifications from payment apps and keeps each payment as **pending** until the user confirms it. Nothing becomes a movement on its own, and pending items do not enter the budget, totals, streaks or goals: they live in their own table.
+
+### Path of a notification
+
+1. `PaymentListenerService` (`modules/payment-notifications`) receives it. If the app is not in the allowed list, it stops there, before opening the content.
+2. `PaymentTaskService` runs the `DetectarMovimiento` task registered in `index.ts`, also with the app closed.
+3. `detections.process` checks the app again, then the security filter (`domain/security-filter.ts`), and only then parses the text. The filter drops anything with a word from `domain/security-words.ts` or an isolated number of 4 to 8 digits that is not an amount in soles, a date or a time. When in doubt, it drops. It stores nothing if there is no open session, detection is off, the notification is older than the activation, or it is not a clear payment.
+4. When the app opens or comes back, `detections.catchUp` reads again what is still in the notification bar, in case Android stopped step 2.
+
+### What is stored
+
+`pending_movements` (migration 006) has the amount, type, source, time, counterparty, reason and a SHA-256 fingerprint. The notification text is never stored or logged. Once an item is confirmed or discarded, its counterparty and reason are erased; the fingerprint stays 30 days so the same notification does not come back. Pending items are not part of the backup.
+
+### Rules
+
+- **Duplicates:** the same fingerprint within a minute is ignored. The same amount within 10 minutes is kept and marked as a possible duplicate, unless one is income and the other an expense.
+- **Confirm** uses the movements use case, with an idempotency key per item and attempt: if the app dies halfway, confirming again returns the same movement.
+- **Whitelist and templates:** `features/detections/domain/parsers`. Package names and phrases are marked `SUPUESTO` until they are checked against real notifications.
+- **Builds:** `plugins/with-payment-notifications.js` removes the listener service when `SIN_DETECCION=1`. The app then hides the feature.
+- **Simulator:** `routes/simulador.tsx` only loads its screen in development.
+
+### Why our own native module
+
+Reviewed on 2026-12-20, reading each package's source without installing it. None was adopted.
+
+| | `expo-notification-listener` | `expo-android-notification-listener-service` | `react-native-android-notification-listener` |
+|---|---|---|---|
+| Version, date | 0.1.3, 2026-07-10 | 1.1.0, 2025-01-20 | 5.0.1, 2022-12-22 |
+| Reason to reject | Passes the text of every app to JavaScript | Loses notifications when JavaScript is not running | No release since 2022; asks for `READ_PHONE_STATE`, boot and foreground service permissions |
+
+`modules/payment-notifications` has no third-party dependency and no network code.

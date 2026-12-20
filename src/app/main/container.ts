@@ -1,4 +1,6 @@
 import { openDatabase, sqliteUnitOfWork } from '@/app/shared/data/sqlite/open-database';
+import { androidNotificationReader, sha256 } from '@/app/features/detections/data/android-notification-reader';
+import { sqliteDetectionRepository } from '@/app/features/detections/data/sqlite-detection-repository';
 import { argon2PasswordHasher } from '@/app/features/auth/data/argon2-password-hasher';
 import { secureAttemptStore } from '@/app/features/auth/data/secure-attempt-store';
 import { secureSessionStore } from '@/app/features/auth/data/secure-session-store';
@@ -18,9 +20,10 @@ import { aesBackupCipher } from '@/app/features/backup/data/aes-backup-cipher';
 import { expoFileSharer, purgeTempFiles } from '@/app/features/backup/data/expo-file-sharer';
 import { usePrefs } from '@/app/shared/presentation/prefs';
 import { createServices } from './services';
+import { useAppStore } from './session/app-store';
 
 /** Raíz de composición: el único lugar que conoce las implementaciones concretas. */
-export const createContainer = async () => {
+const createContainer = async () => {
   purgeTempFiles();
   const db = await openDatabase();
   const services = createServices({
@@ -29,6 +32,7 @@ export const createContainer = async () => {
     uow: sqliteUnitOfWork(db),
     hasher: argon2PasswordHasher,
     session: secureSessionStore,
+    currentUser: async () => useAppStore.getState().user?.id ?? secureSessionStore.load(),
     attempts: secureAttemptStore,
     notifier: expoNotifier,
     reminderChoices: () => usePrefs.getState().reminders,
@@ -45,6 +49,9 @@ export const createContainer = async () => {
     backups: sqliteBackupRepository(db),
     files: expoFileSharer(),
     cipher: aesBackupCipher,
+    detections: sqliteDetectionRepository(db),
+    reader: androidNotificationReader,
+    hash: sha256,
   });
   return {
     ...services,
@@ -53,3 +60,15 @@ export const createContainer = async () => {
 };
 
 export type Container = Awaited<ReturnType<typeof createContainer>>;
+
+let current: Promise<Container> | null = null;
+
+/**
+ * Uno por proceso: la app y la tarea de segundo plano corren en el mismo JavaScript y comparten la conexión y su turno
+ * de transacciones. Si falla, el siguiente intento empieza de cero.
+ */
+export const getContainer = (): Promise<Container> =>
+  (current ??= createContainer().catch((e: unknown) => {
+    current = null;
+    throw e;
+  }));

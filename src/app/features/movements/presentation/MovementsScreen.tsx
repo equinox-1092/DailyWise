@@ -1,6 +1,6 @@
 import { FlashList } from '@shopify/flash-list';
-import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { addDays, monthOf } from '@/app/shared/domain/calendar';
@@ -22,12 +22,18 @@ import { layout, space, useTheme } from '@/app/shared/presentation/theme/tokens'
 import { MovementRow } from './MovementRow';
 
 const PAGE_SIZE = 50;
-/** Todo, solo ingresos o una categoría. */
-type Filter = null | 'INGRESO' | number;
+/** Todo, pagos detectados por confirmar, solo ingresos o una categoría. */
+type Filter = null | 'PENDIENTES' | 'INGRESO' | number;
 type ListItem = { kind: 'day'; date: string } | { kind: 'movement'; movement: Movement };
 
+interface Props {
+  pendingCount: number;
+  /** Los pendientes: todos con su filtro (`full`), o los más recientes sobre la lista. */
+  renderPending: (full: boolean, onSeeAll: () => void) => ReactNode;
+}
+
 /** Lista virtualizada (FlashList) con paginación por keyset: fluida con 10 000 movimientos. */
-export const MovementsScreen = () => {
+export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
   const c = useTheme();
   const userId = useUserId();
   const { movements, categoryCatalog } = useContainer();
@@ -37,6 +43,14 @@ export const MovementsScreen = () => {
   const today = useToday();
   const [month, setMonth] = useState(monthOf(today));
   const [filter, setFilter] = useState<Filter>(null);
+  // pendientes: viene de Inicio o de un aviso. Su valor cambia cada vez, para que vuelva a aplicar el filtro.
+  const { pendientes } = useLocalSearchParams<{ pendientes?: string }>();
+  const [opened, setOpened] = useState<string>();
+  if (pendientes !== opened) {
+    setOpened(pendientes);
+    if (pendientes) setFilter('PENDIENTES');
+  }
+  const showPending = filter === 'PENDIENTES';
   const [items, setItems] = useState<Movement[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -55,7 +69,7 @@ export const MovementsScreen = () => {
     (after: MovementCursor | null) =>
       movements.page(userId, {
         month,
-        ...(filter === 'INGRESO' ? { type: filter } : filter !== null && { categoryId: filter }),
+        ...(filter === 'INGRESO' ? { type: filter } : typeof filter === 'number' && { categoryId: filter }),
         after,
         limit: PAGE_SIZE,
       }),
@@ -90,6 +104,7 @@ export const MovementsScreen = () => {
 
   const rows = useMemo(() => {
     const out: ListItem[] = [];
+    if (showPending) return out;
     let lastDate = '';
     for (const m of items) {
       if (m.date !== lastDate) out.push({ kind: 'day', date: m.date });
@@ -97,7 +112,7 @@ export const MovementsScreen = () => {
       out.push({ kind: 'movement', movement: m });
     }
     return out;
-  }, [items]);
+  }, [items, showPending]);
 
   const openMovement = useCallback((id: number) => router.push(`/registrar?id=${id}`), []);
   const remove = useCallback(
@@ -146,12 +161,20 @@ export const MovementsScreen = () => {
       </Card>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.page }} contentContainerStyle={{ paddingHorizontal: space.page, gap: space.sm }}>
         <Chip label={t('Todos')} selected={filter === null} onPress={() => setFilter(null)} />
+        {(pendingCount > 0 || showPending) && (
+          <Chip label={t('Pendientes ({n})', { n: pendingCount })} icon="cellphone-check" selected={showPending} onPress={() => setFilter('PENDIENTES')} />
+        )}
         <Chip label={t('Ingresos')} icon="arrow-down" selected={filter === 'INGRESO'} onPress={() => setFilter('INGRESO')} />
         {categories.map((x) => (
           <Chip key={x.id} label={categoryLabel(x.name)} icon={x.icon} selected={filter === x.id} onPress={() => setFilter(x.id)} />
         ))}
       </ScrollView>
-      <FirstTimeHint hintKey="movimientos" text={t('Toca un movimiento para editarlo o deslízalo para eliminarlo.')} />
+      {showPending ? (
+        <FirstTimeHint hintKey="pendientes" text={t('Desliza a la izquierda para descartar. A la derecha, para confirmar si no falta nada.')} />
+      ) : (
+        <FirstTimeHint hintKey="movimientos" text={t('Toca un movimiento para editarlo o deslízalo para eliminarlo.')} />
+      )}
+      {(filter === null || showPending) && renderPending(showPending, () => setFilter('PENDIENTES'))}
     </View>
   );
 
@@ -173,13 +196,13 @@ export const MovementsScreen = () => {
             </View>
           )
         }
-        onEndReached={loadMore}
+        onEndReached={showPending ? undefined : loadMore}
         onEndReachedThreshold={0.5}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: space.page, paddingBottom: layout.fab + space.xxl + space.md }}
         ListHeaderComponent={header}
         ListEmptyComponent={
-          failed ? (
+          showPending ? null : failed ? (
             <LoadError text={t('No pudimos cargar tus movimientos.')} onRetry={invalidate} />
           ) : !loaded ? (
             <View style={{ gap: space.sm, paddingTop: space.md }}>
