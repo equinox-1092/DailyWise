@@ -376,7 +376,10 @@ Domain tests (jest):
 ### Reminders
 - When reminders are scheduled, the occurrences for the next 45 days are created first, so they exist as soon as setup ends.
 - They are rescheduled when the profile is finished or changed, when the app opens and 1 s after any data change (paying or settling an occurrence, creating or deleting a fixed payment, deleting or restoring an expense…). The root route does this by listening to `dataVersion`, so screens do not have to remember.
-- Notification permission (Android 13+) is requested when setup closes only if there is fixed income or fixed payments, when a fixed payment is created, and when saving Recordatorios with any reminder on. The Android channel is also created on Android < 13.
+- Notification permission (Android 13+) is requested when setup closes only if there is fixed income or fixed payments, when a fixed payment is created, when saving Recordatorios with any reminder on, and from the card in Avisos, which explains what the reminders are for first and is offered once. The Android channel is also created on Android < 13.
+- Reminder keys are `kind-reference` (`pago-12`, `gastos-2026-12-16`). The same key names the system notification, its buttons and where a tap leads (`openNotice` in `src/app/main/session/notices.tsx`).
+- Every notification button opens the app. There is no background task, so nothing is saved while the app is closed. "Hoy no gasté" only counts if the notification is from today. Amounts are left out of system notifications because they show on the lock screen.
+- Avisos (the bell in Inicio) stores no notices: `inbox.ts` derives them from the reminders of the last 7 days that already fired and still apply, plus a backup older than 7 days. Read marks and the last streak shown are phone preferences (`prefs.ts`), so they are not in the backup.
 
 ## 10. Phase 2: implementation status
 

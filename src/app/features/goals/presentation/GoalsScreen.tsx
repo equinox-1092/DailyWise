@@ -8,7 +8,8 @@ import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
 import { t } from '@/app/shared/i18n';
 import { AmountText } from '@/app/shared/presentation/components/amount-text';
 import { ProgressRing } from '@/app/shared/presentation/components/charts';
-import { EmptyState, ErrorText, LoadError, Sheet, Skeleton } from '@/app/shared/presentation/components/feedback';
+import { Loading } from '@/app/shared/presentation/components/brand-motion';
+import { EmptyState, ErrorText, LoadError, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, Icon, Press, Row, Screen, SmallButton } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
@@ -97,13 +98,21 @@ export const GoalsScreen = () => {
     else await goals.withdraw(userId, goal.id, amount);
     invalidate();
     const vars = { amount: formatMoney(amount), name: goal.name };
+    const saved = goal.savedCents + amount;
+    let text: { message: string; detail?: string } = { message: t('Retiraste {amount} de {name}.', vars) };
+    if (kind === 'APORTAR') {
+      text =
+        goal.savedCents < goal.targetCents && saved >= goal.targetCents
+          ? { message: t('¡Meta cumplida: {name}!', { name: goal.name }), detail: t('Ahorraste {amount}', { amount: formatMoney(saved) }) }
+          : { message: t('Apartaste {amount} para {name}', vars), detail: t('Cuenta desde mañana') };
+    }
     showToast({
-      message: kind === 'APORTAR' ? t('Apartaste {amount} para {name}. Cuenta desde mañana.', vars) : t('Retiraste {amount} de {name}.', vars),
+      ...text,
       actionLabel: t('Deshacer'),
       onAction: () =>
         void (kind === 'APORTAR' ? goals.withdraw(userId, goal.id, amount) : goals.contribute(userId, profile, goal.id, amount)).then(
           invalidate,
-          (e: unknown) => showToast({ message: describeError(e) }),
+          (e: unknown) => showToast({ message: describeError(e), tone: 'bad' }),
         ),
     });
   };
@@ -114,15 +123,14 @@ export const GoalsScreen = () => {
       const removed = await goals.remove(userId, goal.id);
       invalidate();
       showToast({
-        message:
-          removed.savedCents > 0
-            ? t('{name} eliminada. {amount} vuelven a tu disponible.', { name: goal.name, amount: formatMoney(removed.savedCents) })
-            : t('{name} eliminada.', { name: goal.name }),
+        message: t('{name} eliminada', { name: goal.name }),
+        detail: removed.savedCents > 0 ? t('{amount} vuelven a tu disponible', { amount: formatMoney(removed.savedCents) }) : undefined,
+        tone: 'neutral',
         actionLabel: t('Deshacer'),
         onAction: () => void goals.undoRemove(userId, removed).then(invalidate),
       });
     } catch (e) {
-      showToast({ message: describeError(e) });
+      showToast({ message: describeError(e), tone: 'bad' });
     }
   };
 
@@ -135,11 +143,7 @@ export const GoalsScreen = () => {
       {loadError ? (
         <LoadError text={t('No pudimos cargar tus metas.')} onRetry={reload} />
       ) : !data ? (
-        <>
-          <Skeleton height={180} />
-          <Skeleton height={96} />
-          <Skeleton height={96} />
-        </>
+        <Loading height={404} />
       ) : (
         <>
           <FirstTimeHint hintKey="metas" text={t('Lo que aportas se aparta. Puedes retirarlo cuando quieras.')} />

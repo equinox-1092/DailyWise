@@ -26,6 +26,9 @@ export const isValidLocalDate = (value: string): boolean => {
 
 export const limaToday = (nowMs: number): LocalDate => fromUtcMs(nowMs + LIMA_OFFSET_MS);
 
+/** Fecha y hora de Lima → instante absoluto (ms). */
+export const limaInstant = (date: LocalDate, hour: number): number => toUtcMs(date) + hour * 60 * 60 * 1000 - LIMA_OFFSET_MS;
+
 export const addDays = (date: LocalDate, days: number): LocalDate =>
   fromUtcMs(toUtcMs(date) + days * DAY_MS);
 

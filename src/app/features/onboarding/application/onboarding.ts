@@ -29,6 +29,8 @@ export interface OnboardingDeps {
   categories: CategoryRepository;
   fixedPayments: FixedPaymentRepository;
   ledger: LedgerRepository;
+  /** Días marcados con "Hoy no gasté". Lo provee el contexto streaks. */
+  noSpendDays: (userId: number, from: LocalDate, to: LocalDate) => Promise<LocalDate[]>;
 }
 
 const REMINDER_DAYS_AHEAD = 45;
@@ -37,6 +39,8 @@ const REMINDER_HOUR = 9;
 const DAILY_DAYS = 14;
 const DAILY_HOUR = 21;
 const WEEKLY_HOUR = 19;
+
+const dateText = (d: LocalDate) => d.split('-').reverse().join('/');
 
 const assertSteps = (steps: SetupStep[], draft: SetupDraft, today: LocalDate) => {
   for (const step of steps) {
@@ -73,7 +77,7 @@ export const profileToDraft = (p: FinancialProfile, today: LocalDate): SetupDraf
 
 /** Registro inicial: tutorial, configuración guiada, cambio de perfil, ayudas y recordatorios. */
 export const makeOnboarding = (deps: OnboardingDeps) => {
-  const { clock, profiles, setup, categories, fixedPayments, ledger, notifier, reminderChoices, uow } = deps;
+  const { clock, profiles, setup, categories, fixedPayments, ledger, noSpendDays, notifier, reminderChoices, uow } = deps;
   const today = () => limaToday(clock.now());
 
   const createCategoriesAndPayments = async (userId: number, draft: SetupDraft, date: LocalDate) => {
@@ -106,10 +110,9 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
     }
   };
 
-  /** Reprograma todos los recordatorios del usuario (pagos fijos sin pagar y cobros de sueldo). */
-  const refreshReminders = async (userId: number): Promise<void> => {
+  /** Recordatorios elegidos, desde `date` y hasta 45 días después. Los usan el teléfono y la bandeja de avisos. */
+  const remindersFrom = async (userId: number, date: LocalDate): Promise<Reminder[]> => {
     const profile = (await profiles.get(userId)).profile;
-    const date = today();
     const until = addDays(date, REMINDER_DAYS_AHEAD);
     const choices = reminderChoices();
     await ensureOccurrences(fixedPayments, userId, monthOf(date), monthOf(until));
@@ -122,7 +125,11 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
         date: addDays(o.dueDate, -(payments.get(o.fixedPaymentId)?.remindDaysBefore ?? 0)),
         hour: REMINDER_HOUR,
         title: t('Pago fijo: {name}', { name: o.name }),
-        body: t('Vence el {date}. Regístralo al pagarlo.', { date: o.dueDate.split('-').reverse().join('/') }),
+        body:
+          o.dueDate < today()
+            ? t('Venció el {date}. Regístralo al pagarlo.', { date: dateText(o.dueDate) })
+            : t('Vence el {date}. Regístralo al pagarlo.', { date: dateText(o.dueDate) }),
+        amountCents: o.amountCents,
       }));
     if (choices.sueldo && profile?.fixedIncome) {
       for (const payDate of payDatesBetween(profile.fixedIncome.schedule, date, until)) {
@@ -136,8 +143,12 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
       }
     }
     if (choices.gastos && profile) {
+      const now = today();
+      const [spent, confirmed] = await Promise.all([ledger.spentOn(userId, now), noSpendDays(userId, now, now)]);
+      const todayDone = spent > 0 || confirmed.length > 0;
       for (let i = 0; i < DAILY_DAYS; i++) {
         const day = addDays(date, i);
+        if (day === now && todayDone) continue;
         reminders.push({ key: `gastos-${day}`, date: day, hour: DAILY_HOUR, title: t('¿Gastaste algo hoy?'), body: t('Anótalo antes de dormir para cuidar tu racha.') });
       }
     }
@@ -146,8 +157,11 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
         reminders.push({ key: `resumen-${sunday}`, date: sunday, hour: WEEKLY_HOUR, title: t('Tu semana está lista'), body: t('Mira en qué gastaste y qué puedes recortar.') });
       }
     }
-    await notifier.replaceAll(reminders.filter((r) => r.date >= date));
+    return reminders.filter((r) => r.date >= date);
   };
+
+  /** Reprograma todos los recordatorios del usuario en el teléfono. */
+  const refreshReminders = async (userId: number): Promise<void> => notifier.replaceAll(await remindersFrom(userId, today()));
 
   return {
     state: (userId: number) => profiles.get(userId),
@@ -157,6 +171,7 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
     helpSeen: (userId: number) => setup.helpSeen(userId),
     markHelpSeen: (userId: number, key: string) => setup.markHelpSeen(userId, key),
     refreshReminders,
+    remindersFrom,
 
     /** Cierra la configuración inicial: perfil, categorías, pagos fijos y recordatorios. */
     async completeSetup(userId: number, draft: SetupDraft): Promise<FinancialProfile> {

@@ -11,13 +11,14 @@ export const useTheme = (): Palette => (useColorScheme() === 'dark' ? dark : lig
 export const brand = {
   teal: '#0F766E',
   tealDeep: '#0A524C',
+  tealBright: '#11847B', // extremo claro del botón de acceso: 4.5:1 con blanco
   flame: '#F59E0B',
   glow: '#FCD34D',
   paper: '#FFFFFF',
 } as const;
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, page: 20, xl: 24, xxl: 32 } as const;
-export const radius = { sm: 8, md: 12, lg: 16, sheet: 24, pill: 999 } as const;
+export const radius = { sm: 8, md: 12, lg: 16, sheet: 24, hero: 32, pill: 999 } as const;
 
 /** Área táctil mínima (Material: 48 dp). */
 export const TOUCH = 48;
@@ -25,10 +26,11 @@ export const TOUCH = 48;
 /** Anchos y alturas de pantalla que no son espaciado. */
 export const layout = {
   formMax: 440,
-  // Cabecera de acceso: ~26 % del alto, acotada para pantallas pequeñas y en horizontal.
-  headerRatio: 0.26,
-  headerMin: 168,
-  headerMax: 240,
+  // Ilustración de acceso: ~18 % del alto, acotada para pantallas pequeñas y en horizontal.
+  artRatio: 0.18,
+  artMin: 88,
+  artMax: 168,
+  field: 56, // campos y botón de acceso
   tabBar: 64,
   tabBarGap: 12, // margen de la barra flotante a los lados y abajo
   fab: 56,
@@ -49,6 +51,7 @@ export const motion = {
   shake: 8, // amplitud de la sacudida (dp)
   shakeStep: 50,
   pressScale: 0.97,
+  toast: 5000, // lo que dura una tarjeta de aviso
   savedHold: 600, // lo que se ve "Guardado" antes de salir de la pantalla
 } as const;
 
@@ -60,16 +63,25 @@ export const motion = {
 export const intro = {
   markSize: 96,
   startScale: 0.8,
-  springMs: 700,
-  flameAt: 600,
-  flameMs: 600,
-  flamePeak: 1.12,
-  textAt: 900,
-  wiseDelay: 150,
-  textMs: 450,
+  lockupScale: 0.6, // tamaño del símbolo junto al nombre
+  lockupGap: 12,
+  wordWidth: 185, // "DailyWise" en type.wordmark, sin escalar
+  flameAt: 480,
+  slideAt: 950,
+  textAt: 1150,
+  wiseAt: 1450,
+  total: 2350,
   hold: 2600,
   exitMs: 400,
   reducedHold: 900,
+} as const;
+
+/** Animación de carga (ms). Sale de escena entre `rest` y `total`, y vuelve a empezar. */
+export const loader = {
+  size: 112,
+  rest: 1900,
+  total: 2150,
+  showAfter: 300, // las esperas más cortas no la muestran
 } as const;
 
 /** En Android cada peso de una fuente propia es una familia: nunca se usa `fontWeight`. */
@@ -83,6 +95,7 @@ export const font = {
 export const type = {
   wordmark: { fontSize: 36, lineHeight: 46, fontFamily: font.bold, letterSpacing: -0.5 },
   display: { fontSize: 36, lineHeight: 46, fontFamily: font.bold, letterSpacing: -0.5 },
+  hero: { fontSize: 30, lineHeight: 38, fontFamily: font.bold, letterSpacing: -0.5 },
   headline: { fontSize: 24, lineHeight: 32, fontFamily: font.semibold },
   title: { fontSize: 20, lineHeight: 28, fontFamily: font.semibold },
   heading: { fontSize: 16, lineHeight: 22, fontFamily: font.semibold },

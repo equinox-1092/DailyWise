@@ -9,7 +9,8 @@ import type { Movement } from '@/app/features/movements/domain/movement';
 import type { MovementCursor } from '@/app/features/movements/domain/movement-repository';
 import { t } from '@/app/shared/i18n';
 import { AmountText } from '@/app/shared/presentation/components/amount-text';
-import { EmptyState, LoadError, Skeleton } from '@/app/shared/presentation/components/feedback';
+import { Loading } from '@/app/shared/presentation/components/brand-motion';
+import { EmptyState, LoadError } from '@/app/shared/presentation/components/feedback';
 import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
 import { MonthPicker } from '@/app/shared/presentation/components/month-picker';
 import { AppText, Card, Chip, Row } from '@/app/shared/presentation/components/primitives';
@@ -105,12 +106,13 @@ export const MovementsScreen = () => {
         const removed = await movements.remove(userId, m.id);
         invalidate();
         showToast({
-          message: t('Movimiento eliminado.'),
+          message: t('Movimiento eliminado'),
+          tone: 'neutral',
           actionLabel: t('Deshacer'),
           onAction: () => void movements.undoRemove(userId, removed).then(invalidate),
         });
       } catch (e) {
-        showToast({ message: describeError(e) });
+        showToast({ message: describeError(e), tone: 'bad' });
       }
     },
     [invalidate, movements, showToast, userId],
@@ -181,9 +183,7 @@ export const MovementsScreen = () => {
             <LoadError text={t('No pudimos cargar tus movimientos.')} onRetry={invalidate} />
           ) : !loaded ? (
             <View style={{ gap: space.sm, paddingTop: space.md }}>
-              <Skeleton height={66} />
-              <Skeleton height={66} />
-              <Skeleton height={66} />
+              <Loading height={230} />
             </View>
           ) : filter !== null ? (
             <EmptyState icon="filter-outline" title={t('Nada con este filtro')} body={t('Prueba otra categoría u otro mes.')} />

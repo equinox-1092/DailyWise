@@ -78,6 +78,22 @@ describe('recordatorios', () => {
     const weekly = app.reminders.at(-1)!.filter((r) => r.key.startsWith('resumen'));
     expect(weekly[0]).toMatchObject({ date: '2026-12-20', hour: 19 }); // domingo
   });
+
+  it('no pregunta por los gastos de hoy si ya se registró uno o se marcó "Hoy no gasté"', async () => {
+    const { app, ana, food } = await withProfile();
+    Object.assign(app.choices, { gastos: true });
+    const firstDaily = async () => {
+      await app.onboarding.refreshReminders(ana.id);
+      return app.reminders.at(-1)!.find((r) => r.key.startsWith('gastos'))?.date;
+    };
+    expect(await firstDaily()).toBe('2026-12-16');
+    await app.streaks.confirmNoSpendToday(ana.id);
+    expect(await firstDaily()).toBe('2026-12-17');
+    await app.streaks.undoConfirmToday(ana.id);
+    expect(await firstDaily()).toBe('2026-12-16');
+    await app.movements.add(ana.id, expense(1_000, food.id));
+    expect(await firstDaily()).toBe('2026-12-17');
+  });
 });
 
 describe('datos para las pantallas nuevas', () => {

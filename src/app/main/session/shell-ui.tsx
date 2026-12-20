@@ -1,16 +1,30 @@
-import { router, useSegments } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeOut, FadeOutDown } from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  FadeIn,
+  FadeInUp,
+  FadeOut,
+  FadeOutUp,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 import { t } from '@/app/shared/i18n';
 import { BrandLogo } from '@/app/shared/presentation/components/brand-mark';
-import { AppText, Card, Icon, Press, Row, TextLink } from '@/app/shared/presentation/components/primitives';
-import { daysText } from '@/app/shared/presentation/format/format';
+import { AppText, Card, Icon, IconButton, IconTile, Press, Row, TextLink } from '@/app/shared/presentation/components/primitives';
+import { daysText, plural } from '@/app/shared/presentation/format/format';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
 import { easeOut, layout, motion, radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
-import { useAppStore } from './app-store';
+import { type Toast, type ToastTone, useAppStore } from './app-store';
 import { useContainer } from './container-context';
+import { useNotices } from './notices';
 
 /** Racha al día. Se toca para abrir Rachas. */
 export const StreakPill = () => {
@@ -28,15 +42,29 @@ export const StreakPill = () => {
   );
 };
 
-/** Cabecera de las pestañas: logo, título y racha. */
-export const TabHeader = ({ title }: { title: string }) => {
+/** Abre Avisos. El punto dice que hay algo sin leer. */
+const Bell = () => {
+  const c = useTheme();
+  const { unread } = useNotices();
+  const label = unread.size > 0 ? `${t('Avisos')}, ${plural(unread.size, t('nuevo'), t('nuevos'))}` : t('Avisos');
+  return (
+    <Press accessibilityLabel={label} onPress={() => router.push('/avisos')} style={s.bell}>
+      <Icon name="bell-outline" size={24} />
+      {unread.size > 0 && <View style={[s.bellDot, { backgroundColor: c.bad, borderColor: c.bg }]} />}
+    </Press>
+  );
+};
+
+/** Cabecera de las pestañas: logo, título y racha. Inicio añade la campana. */
+export const TabHeader = ({ title, bell }: { title: string; bell?: boolean }) => {
   const c = useTheme();
   return (
     <Row style={s.header}>
-      <BrandLogo size={32} color={c.primary} hole={c.bg} />
+      <BrandLogo size={32} color={c.primary} />
       <AppText variant="title" accessibilityRole="header" numberOfLines={1} style={{ flex: 1 }}>
         {title}
       </AppText>
+      {bell && <Bell />}
       <StreakPill />
     </Row>
   );
@@ -75,59 +103,113 @@ export const FirstTimeHint = ({ hintKey, text }: { hintKey: string; text: string
   );
 };
 
-const TOAST_MS = 5000;
+const TOAST_ICON: Record<ToastTone, string> = {
+  good: 'check-circle-outline',
+  primary: 'trending-up',
+  accent: 'fire',
+  warn: 'alert-outline',
+  bad: 'alert-circle-outline',
+  neutral: 'trash-can-outline',
+};
+const SWIPE_DISTANCE = 24;
+const SWIPE_VELOCITY = 400;
 
-/** Aviso inferior con acción opcional ("Deshacer"). Sube al entrar, baja al salir y desaparece a los 5 s. */
-export const ToastHost = () => {
+const ToastCard = ({ toast }: { toast: Toast }) => {
   const c = useTheme();
+  const reduce = useReduceMotion();
+  const tone = toast.tone ?? 'good';
+  const color = tone === 'neutral' ? c.primary : c[tone];
+  const left = useSharedValue(1);
+  const drag = useSharedValue(0);
+
+  /** Cierra solo si sigue siendo esta tarjeta, y dice si la cerró: un segundo toque no repite la acción. */
+  const close = useCallback(() => {
+    if (useAppStore.getState().toast?.id !== toast.id) return false;
+    useAppStore.getState().hideToast();
+    return true;
+  }, [toast.id]);
+
+  // La barra es el reloj: si se detiene, la tarjeta espera. Mide tiempo, así que no se salta con animaciones reducidas.
+  const run = useCallback(() => {
+    'worklet';
+    left.set(
+      withTiming(0, { duration: left.get() * motion.toast, easing: Easing.linear, reduceMotion: ReduceMotion.Never }, (ended) => {
+        if (ended) scheduleOnRN(close);
+      }),
+    );
+  }, [left, close]);
+  useEffect(() => run(), [run]);
+
+  const pan = Gesture.Pan()
+    .activeOffsetY([-8, 8])
+    .failOffsetX([-24, 24])
+    .onBegin(() => cancelAnimation(left))
+    .onUpdate((e) => {
+      // Hacia abajo ofrece resistencia: la tarjeta solo se va por donde vino.
+      drag.set(e.translationY < 0 ? e.translationY : e.translationY * 0.15);
+    })
+    .onFinalize((e) => {
+      if (drag.get() < -SWIPE_DISTANCE || (drag.get() < 0 && e.velocityY < -SWIPE_VELOCITY)) {
+        scheduleOnRN(close);
+        return;
+      }
+      drag.set(withTiming(0, { duration: motion.base, easing: easeOut }));
+      run();
+    });
+
+  const dragStyle = useAnimatedStyle(() => ({ transform: [{ translateY: drag.get() }] }));
+  const barStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: left.get() }] }));
+  return (
+    <GestureDetector gesture={pan}>
+      <Animated.View style={[s.toast, { backgroundColor: c.surface, borderColor: c.cardBorder, boxShadow: c.floatShadow }, dragStyle]}>
+        <IconTile icon={TOAST_ICON[tone]} tone={tone} size={36} round />
+        <View accessible accessibilityLiveRegion="polite" style={s.toastText}>
+          <AppText variant={toast.detail ? 'heading' : 'label'}>{toast.message}</AppText>
+          {toast.detail && (
+            <AppText variant="caption" muted money>
+              {toast.detail}
+            </AppText>
+          )}
+        </View>
+        {toast.actionLabel ? (
+          <Press
+            onPress={() => {
+              if (close()) toast.onAction?.();
+            }}
+            style={s.toastAction}
+          >
+            <AppText variant="label" color={color}>
+              {toast.actionLabel}
+            </AppText>
+          </Press>
+        ) : (
+          <IconButton icon="close" label={t('Cerrar')} color={c.textMuted} onPress={close} />
+        )}
+        {!reduce && <Animated.View style={[s.toastBar, { backgroundColor: color }, barStyle]} />}
+      </Animated.View>
+    </GestureDetector>
+  );
+};
+
+/** Tarjeta de aviso: baja desde arriba y se va sola a los 5 s o al deslizarla hacia arriba. Tocarla la pausa. */
+export const ToastHost = () => {
   const insets = useSafeAreaInsets();
   const reduce = useReduceMotion();
   const toast = useAppStore((st) => st.toast);
-  const hide = useAppStore((st) => st.hideToast);
-  // En las pestañas deja libre el botón "+".
-  const inTabs = useSegments()[0] === '(tabs)';
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(hide, TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [toast, hide]);
-
   return (
-    <View
-      pointerEvents="box-none"
-      style={[s.toastBox, { bottom: insets.bottom + (inTabs ? layout.tabBar + layout.tabBarGap : 0) + space.lg, right: space.page + (inTabs ? layout.fab + space.md : 0) }]}
-    >
+    <View pointerEvents="box-none" style={[s.toastBox, { top: insets.top + space.sm }]}>
       {toast && (
         <Animated.View
           key={toast.id}
-          accessibilityLiveRegion="polite"
+          style={s.toastSlot}
           entering={
             reduce
               ? FadeIn.duration(motion.fast)
-              : FadeInDown.duration(motion.enter).easing(easeOut).withInitialValues({ opacity: 0, transform: [{ translateY: 24 }] })
+              : FadeInUp.duration(motion.enter).easing(easeOut).withInitialValues({ opacity: 0, transform: [{ translateY: -72 }] })
           }
-          exiting={reduce ? FadeOut.duration(motion.fast) : FadeOutDown.duration(motion.fast)}
-          style={[s.toast, { backgroundColor: c.toast, boxShadow: c.floatShadow }]}
+          exiting={reduce ? FadeOut.duration(motion.fast) : FadeOutUp.duration(motion.fast)}
         >
-          <AppText color={c.onToast} style={s.toastText}>
-            {toast.message}
-          </AppText>
-          {toast.actionLabel && (
-            <Press
-              onPress={() => {
-                // Un segundo toque durante la salida no repite la acción.
-                if (useAppStore.getState().toast?.id !== toast.id) return;
-                hide();
-                toast.onAction?.();
-              }}
-              style={s.toastAction}
-            >
-              <AppText variant="label" color={c.toastAction}>
-                {toast.actionLabel}
-              </AppText>
-            </Press>
-          )}
+          <ToastCard toast={toast} />
         </Animated.View>
       )}
     </View>
@@ -138,8 +220,22 @@ const s = StyleSheet.create({
   header: { minHeight: 56, paddingHorizontal: space.page },
   pill: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 32, paddingHorizontal: space.md, borderRadius: radius.pill },
   hint: { flexDirection: 'row', alignItems: 'center', paddingVertical: space.md },
-  toastBox: { position: 'absolute', left: space.page },
-  toast: { borderRadius: radius.md, paddingLeft: space.lg, minHeight: TOUCH + 8, flexDirection: 'row', alignItems: 'center' },
-  toastText: { flex: 1, paddingVertical: space.sm, paddingRight: space.md },
-  toastAction: { minHeight: TOUCH, minWidth: TOUCH, paddingHorizontal: space.lg, justifyContent: 'center' },
+  bell: { width: TOUCH, height: TOUCH, marginHorizontal: -space.sm, alignItems: 'center', justifyContent: 'center' },
+  bellDot: { position: 'absolute', top: 11, right: 11, width: 12, height: 12, borderRadius: radius.pill, borderWidth: 2 },
+  // Alto real para que Android entregue los toques: los hijos absolutos fuera del padre no los reciben.
+  toastBox: { position: 'absolute', left: space.md, right: space.md, height: 160, alignItems: 'center' },
+  // La que entra y la que sale comparten el sitio: no se empujan.
+  toastSlot: { position: 'absolute', top: 0, width: '100%', maxWidth: layout.formMax },
+  toast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 64,
+    paddingLeft: space.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  toastText: { flex: 1, padding: space.md },
+  toastAction: { minHeight: TOUCH, minWidth: TOUCH, paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center' },
+  toastBar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, transformOrigin: 'left' },
 });

@@ -4,13 +4,12 @@ import { RestoreBackup } from '@/app/features/backup/presentation/restore-backup
 import { useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer } from '@/app/main/session/container-context';
 import { t } from '@/app/shared/i18n';
-import { BrandLogo } from '@/app/shared/presentation/components/brand-mark';
+import { BrandDraw } from '@/app/shared/presentation/components/brand-motion';
 import { AppText, Button, Card, IconTile, Row, Screen } from '@/app/shared/presentation/components/primitives';
-import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { space } from '@/app/shared/presentation/theme/tokens';
 
 /** Cuenta nueva: empezar la configuración (o seguirla) o traer los datos de un respaldo. */
 export const WelcomeScreen = () => {
-  const c = useTheme();
   const userId = useUserId();
   const { onboarding } = useContainer();
   const { data: draft } = useAsync(async () => ({ saved: (await onboarding.getDraft(userId)) !== null }), [userId]);
@@ -18,7 +17,7 @@ export const WelcomeScreen = () => {
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={{ alignItems: 'center', gap: space.md, paddingTop: space.xxl, paddingBottom: space.lg }}>
-        <BrandLogo size={72} color={c.primary} hole={c.bg} />
+        <BrandDraw />
         <AppText variant="headline" accessibilityRole="header" style={{ textAlign: 'center' }}>
           {t('Tu cuenta está lista')}
         </AppText>

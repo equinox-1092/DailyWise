@@ -11,6 +11,7 @@ import { makeFixedPayments } from '@/app/features/fixed-payments/application/fix
 import type { FixedPaymentRepository } from '@/app/features/fixed-payments/domain/fixed-payment-repository';
 import { makeMovements } from '@/app/features/movements/application/movements';
 import type { MovementRepository } from '@/app/features/movements/domain/movement-repository';
+import { makeInbox } from '@/app/features/onboarding/application/inbox';
 import { makeOnboarding } from '@/app/features/onboarding/application/onboarding';
 import type { Notifier, ReminderChoices } from '@/app/features/onboarding/application/ports';
 import type { SetupRepository } from '@/app/features/onboarding/domain/setup-repository';
@@ -50,9 +51,15 @@ export interface AppDeps {
 export const createServices = (deps: AppDeps) => {
   const budget = makeBudget(deps);
   const savings = makeSavings(deps);
+  const onboarding = makeOnboarding({ ...deps, noSpendDays: deps.streaks.confirmationsBetween });
   return {
     auth: makeAuth({ ...deps, clearUserData: deps.backups.clear }),
-    onboarding: makeOnboarding(deps),
+    onboarding,
+    inbox: makeInbox({
+      ...deps,
+      remindersFrom: onboarding.remindersFrom,
+      pendingSalary: budget.pendingSalary,
+    }),
     budget,
     movements: makeMovements(deps),
     categoryCatalog: makeCategories(deps),

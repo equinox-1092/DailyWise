@@ -18,6 +18,7 @@ import { markJsStart } from '@/app/shared/presentation/perf';
 import { usePrefs } from '@/app/shared/presentation/prefs';
 import { useAppStore } from '@/app/main/session/app-store';
 import { ContainerProvider } from '@/app/main/session/container-context';
+import { SessionEffects } from '@/app/main/session/notices';
 import { ToastHost } from '@/app/main/session/shell-ui';
 import { palettes } from '@/app/shared/presentation/theme/tokens';
 
@@ -125,6 +126,7 @@ export default function RootLayout() {
               <Stack.Screen name="categorias" />
               <Stack.Screen name="pagos-fijos" />
               <Stack.Screen name="rachas" />
+              <Stack.Screen name="avisos" />
               <Stack.Screen name="ajustes" />
               <Stack.Screen name="apariencia" />
               <Stack.Screen name="idioma" />
@@ -147,6 +149,7 @@ export default function RootLayout() {
               <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
             </Stack.Protected>
           </Stack>
+          <SessionEffects />
           <ToastHost />
         </ContainerProvider>
       </ThemeProvider>

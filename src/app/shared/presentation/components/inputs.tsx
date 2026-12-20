@@ -6,12 +6,13 @@ import { parseAmountInput } from '@/app/shared/domain/money';
 import { t } from '@/app/shared/i18n';
 import { centsToInput, formatDate, parseDateInput } from '@/app/shared/presentation/format/format';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
-import { easeOut, motion, radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { easeOut, layout, motion, radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { AppText, Chip, Icon, type IconName, IconTile, Press, type Tone, useCardStyle, useTextStyle, Wrap } from './primitives';
 
 /**
  * Campo de texto con etiqueta visible y error debajo (no solo color: icono + texto).
  * Estados: normal, enfocado (anillo de acento), error (fondo rojo suave) y deshabilitado (`editable={false}`).
+ * `floating`: más alto y con la etiqueta sobre el borde, para la hoja de acceso.
  * Con `secureTextEntry` muestra el botón para ver u ocultar la contraseña.
  */
 export const TextField = ({
@@ -19,6 +20,7 @@ export const TextField = ({
   error,
   hint,
   icon,
+  floating,
   ref,
   secureTextEntry,
   editable = true,
@@ -30,6 +32,7 @@ export const TextField = ({
   error?: string;
   hint?: string;
   icon?: IconName;
+  floating?: boolean;
   ref?: Ref<TextInputInstance>;
 }) => {
   const c = useTheme();
@@ -44,12 +47,21 @@ export const TextField = ({
     ring.set(withTiming(on ? 1 : 0, { duration: motion.fast, easing: easeOut }));
   };
   const accent = error ? c.bad : c.primary;
+  const labelText = (
+    <AppText variant="caption" color={error || focused ? accent : c.textMuted} maxFontSizeMultiplier={floating ? 1.3 : undefined}>
+      {label}
+    </AppText>
+  );
   return (
     <View style={{ gap: space.xs, opacity: editable ? 1 : 0.5 }}>
-      <AppText variant="caption" color={error || focused ? accent : c.textMuted}>
-        {label}
-      </AppText>
-      <View style={[s.field, { backgroundColor: error ? c.badSoft : c.surfaceAlt, borderColor: error ? c.bad : c.borderStrong }]}>
+      {!floating && labelText}
+      <View
+        style={[
+          s.field,
+          floating && s.tall,
+          { backgroundColor: floating ? c.sheet : error ? c.badSoft : c.surfaceAlt, borderColor: error ? c.bad : c.borderStrong },
+        ]}
+      >
         {icon && <Icon name={icon} size={20} color={error ? c.bad : focused ? c.primary : c.textMuted} />}
         <TextInput
           {...rest}
@@ -69,7 +81,7 @@ export const TextField = ({
           placeholderTextColor={c.textMuted}
           selectionColor={accent}
           cursorColor={accent}
-          style={[s.input, text, { lineHeight: undefined, color: error ? c.onBadSoft : c.text }]}
+          style={[s.input, text, { lineHeight: undefined, color: error && !floating ? c.onBadSoft : c.text }]}
         />
         {secureTextEntry && (
           <Pressable
@@ -83,6 +95,12 @@ export const TextField = ({
           </Pressable>
         )}
         <Animated.View pointerEvents="none" style={[s.ring, { borderColor: accent }, ringStyle]} />
+        {/* Tapa un tramo del borde, también el del anillo de foco. */}
+        {floating && (
+          <View pointerEvents="none" style={[s.floatingLabel, { backgroundColor: c.sheet }]}>
+            {labelText}
+          </View>
+        )}
       </View>
       {error ? (
         <View style={s.errorRow} accessibilityLiveRegion="polite">
@@ -293,6 +311,8 @@ const s = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: space.md,
   },
+  tall: { minHeight: layout.field, paddingHorizontal: space.lg },
+  floatingLabel: { position: 'absolute', top: -10, left: space.md, paddingHorizontal: 6 },
   input: { flex: 1, minHeight: TOUCH, paddingHorizontal: 0, paddingVertical: space.sm },
   check: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: TOUCH, alignSelf: 'flex-start' },
   box: { width: 22, height: 22, borderRadius: radius.sm - 2, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
