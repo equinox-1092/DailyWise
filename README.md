@@ -88,6 +88,7 @@ You need:
 pnpm install
 pnpm android            # builds and installs the development build, then opens Metro
 pnpm android:release    # release build on the device, for performance checks
+pnpm android:apk        # small APK to share (Windows), in android/app/build/outputs/apk/release
 ```
 
 ## Test it

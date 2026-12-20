@@ -32,8 +32,8 @@ export interface LedgerRepository {
 }
 
 export interface SavingsRepository {
-  /** Monto positivo aparta; negativo retira. goalId null = ahorro del mes. */
-  add(userId: number, date: LocalDate, amountCents: Cents, goalId: number | null): Promise<void>;
+  /** Monto positivo aparta; negativo retira. goalId null = ahorro del mes. Un `requestId` ya usado no inserta. */
+  add(userId: number, date: LocalDate, amountCents: Cents, goalId: number | null, requestId?: string): Promise<void>;
   /** Todo lo apartado (ahorro + metas) con fecha < before. */
   totalBefore(userId: number, before: LocalDate): Promise<Cents>;
   /** Ahorro del mes (sin metas) con fecha < before. */

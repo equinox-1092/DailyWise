@@ -124,14 +124,15 @@ export const sqliteLedgerRepository = (db: Db): LedgerRepository => ({
 });
 
 export const sqliteSavingsRepository = (db: Db): SavingsRepository => ({
-  async add(userId, date, amountCents, goalId) {
+  async add(userId, date, amountCents, goalId, requestId) {
     await db.runAsync(
-      'INSERT INTO savings_entries (user_id, local_date, amount_cents, goal_id, created_at) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO savings_entries (user_id, local_date, amount_cents, goal_id, created_at, request_id) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
       userId,
       date,
       amountCents,
       goalId,
       Date.now(),
+      requestId ?? null,
     );
   },
 

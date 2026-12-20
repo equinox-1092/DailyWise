@@ -8,6 +8,7 @@ import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store
 import { useAsync, useContainer } from '@/app/main/session/container-context';
 import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
 import { monthOf } from '@/app/shared/domain/calendar';
+import { newRequestId } from '@/app/shared/domain/request-id';
 import { t } from '@/app/shared/i18n';
 import { EmptyState, LoadError, Sheet, Skeleton } from '@/app/shared/presentation/components/feedback';
 import { AppText, Button, Card, Screen, SectionTitle, TextLink } from '@/app/shared/presentation/components/primitives';
@@ -45,6 +46,8 @@ export const HomeScreen = () => {
     ]);
     return {
       home,
+      // Clave nueva con cada recarga: un segundo toque sobre datos viejos no registra dos veces.
+      requestId: newRequestId(),
       pending: occurrences.filter((o) => !o.paidDate && o.dueDate <= home.budget.windowEnd),
       payments,
       hasMovements,
@@ -62,8 +65,10 @@ export const HomeScreen = () => {
       await action();
       invalidate();
       showToast({ message, ...(undo && { actionLabel: t('Deshacer'), onAction: () => void undo().then(invalidate) }) });
+      return true;
     } catch (e) {
       showToast({ message: describeError(e) });
+      return false;
     }
   };
 
@@ -84,10 +89,10 @@ export const HomeScreen = () => {
     );
   const { home } = data;
 
-  const registerSalary = () => {
-    if (!home.salaryDue) return;
+  const registerSalary = async () => {
+    if (!home.salaryDue) return false;
     let createdId = 0;
-    void run(
+    return run(
       async () => {
         createdId = (
           await movements.add(userId, {
@@ -100,7 +105,7 @@ export const HomeScreen = () => {
             necessity: null,
             notes: '',
             fixedOccurrenceId: null,
-          })
+          }, data.requestId)
         ).id;
       },
       t('Sueldo registrado. Cuenta desde mañana.'),
@@ -162,8 +167,8 @@ export const HomeScreen = () => {
         <MoneyCard
           data={home}
           onSetAside={(cents) =>
-            void run(
-              () => savings.setAside(userId, profile, cents),
+            run(
+              () => savings.setAside(userId, profile, cents, data.requestId),
               t('Apartaste {amount}.', { amount: formatMoney(cents) }),
               () => savings.withdraw(userId, cents),
             )

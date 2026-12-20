@@ -9,6 +9,7 @@ import type { MovementType, Necessity } from '@/app/features/movements/domain/mo
 import { t } from '@/app/shared/i18n';
 import { isDomainError } from '@/app/shared/domain/errors';
 import { parseAmountInput } from '@/app/shared/domain/money';
+import { newRequestId } from '@/app/shared/domain/request-id';
 import { AmountKeypad, applyKey } from '@/app/shared/presentation/components/amount-keypad';
 import { FirstTimeHint } from '@/app/main/session/shell-ui';
 import { Choice } from '@/app/shared/presentation/components/inputs';
@@ -38,6 +39,8 @@ export const RegisterScreen = () => {
   const editingId = id ? Number(id) : null;
   const today = budget.today();
 
+  // Una clave por pantalla abierta: si "Guardar" se repite, es el mismo gasto.
+  const [requestId] = useState(newRequestId);
   const [ready, setReady] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [type, setType] = useState<MovementType>('GASTO');
@@ -86,7 +89,7 @@ export const RegisterScreen = () => {
     };
     if (editingId !== null) await movements.update(userId, editingId, draft);
     else {
-      const created = await movements.add(userId, draft);
+      const created = await movements.add(userId, draft, requestId);
       const amountText = formatMoney(cents);
       showToast({
         message:

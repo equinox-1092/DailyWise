@@ -14,5 +14,7 @@ export interface FixedPaymentRepository {
   /** Vencimientos ≤ until que estaban sin pagar al inicio de `asOf`. */
   pendingTotal(userId: number, until: LocalDate, asOf: LocalDate): Promise<Cents>;
   markPaid(userId: number, occurrenceId: number, paidDate: LocalDate, movementId: number | null): Promise<void>;
+  /** Como `markPaid`, pero solo si sigue sin pagar. Devuelve false si ya estaba pagado. */
+  markPaidIfPending(userId: number, occurrenceId: number, paidDate: LocalDate, movementId: number | null): Promise<boolean>;
   markUnpaid(userId: number, occurrenceId: number): Promise<void>;
 }

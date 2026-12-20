@@ -149,4 +149,11 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (user_id, month)
   ) WITHOUT ROWID;
   `,
+  // 003: idempotencia. Repetir un guardado con la misma clave no crea otra fila.
+  `
+  ALTER TABLE movements ADD COLUMN request_id TEXT;
+  CREATE UNIQUE INDEX ux_mov_request ON movements (user_id, request_id) WHERE request_id IS NOT NULL;
+  ALTER TABLE savings_entries ADD COLUMN request_id TEXT;
+  CREATE UNIQUE INDEX ux_sav_request ON savings_entries (user_id, request_id) WHERE request_id IS NOT NULL;
+  `,
 ];
