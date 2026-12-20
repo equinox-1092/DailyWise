@@ -7,6 +7,7 @@ import type { Category } from '@/app/features/categories/domain/category';
 import { categoryLabel } from '@/app/features/categories/presentation/category-label';
 import type { MovementType, Necessity } from '@/app/features/movements/domain/movement';
 import { t } from '@/app/shared/i18n';
+import { monthOf } from '@/app/shared/domain/calendar';
 import { isDomainError } from '@/app/shared/domain/errors';
 import { parseAmountInput } from '@/app/shared/domain/money';
 import { newRequestId } from '@/app/shared/domain/request-id';
@@ -19,10 +20,11 @@ import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { centsToInput, formatMoney } from '@/app/shared/presentation/format/format';
-import { useAppStore, useUserId } from '@/app/main/session/app-store';
+import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
 import { useContainer } from '@/app/main/session/container-context';
 import { motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { type Details, MovementDetails, necessityOptions } from './movement-details';
+import { savedExpenseToast } from './saved-expense-toast';
 
 /**
  * Registro rápido: + (toque 1) → monto → categoría (toque 2, si no es la de siempre) → Guardar (toque 3).
@@ -31,6 +33,7 @@ import { type Details, MovementDetails, necessityOptions } from './movement-deta
 export const RegisterScreen = () => {
   const c = useTheme();
   const userId = useUserId();
+  const profile = useProfile();
   const { movements, categoryCatalog, budget } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
   const showToast = useAppStore((s) => s.showToast);
@@ -74,6 +77,21 @@ export const RegisterScreen = () => {
 
   const cents = parseAmountInput(amount) ?? 0;
 
+  /** Cómo quedó el día. Si no se puede calcular, el aviso sale sin ese dato: el gasto ya está guardado. */
+  const afterExpense = async () => {
+    if (details.date !== today) return null;
+    try {
+      const [home, month] = await Promise.all([budget.home(userId, profile), movements.monthTotals(userId, monthOf(today))]);
+      return {
+        remainingCents: home.remainingCents,
+        nearLimit: home.status.reason === 'CERCA_DEL_LIMITE',
+        categorySpentCents: month.byCategory.find((x) => x.categoryId === categoryId)?.spentCents ?? 0,
+      };
+    } catch {
+      return null;
+    }
+  };
+
   const save = async () => {
     setError(null);
     const draft = {
@@ -90,12 +108,11 @@ export const RegisterScreen = () => {
     if (editingId !== null) await movements.update(userId, editingId, draft);
     else {
       const created = await movements.add(userId, draft, requestId);
-      const amountText = formatMoney(cents);
+      const after = type === 'GASTO' ? await afterExpense() : null;
       showToast({
-        message:
-          type === 'INGRESO'
-            ? t('Ingreso de {amount} registrado. Cuenta desde mañana.', { amount: amountText })
-            : t('Gasto de {amount} registrado.', { amount: amountText }),
+        ...(type === 'INGRESO'
+          ? { message: t('Ingreso registrado'), detail: t('+ {amount}. Cuenta desde mañana.', { amount: formatMoney(cents) }), tone: 'primary' as const }
+          : savedExpenseToast(cents, categories.find((x) => x.id === categoryId), after)),
         actionLabel: t('Deshacer'),
         onAction: () => void movements.remove(userId, created.id).then(invalidate),
       });
@@ -115,7 +132,8 @@ export const RegisterScreen = () => {
       invalidate();
       router.back();
       showToast({
-        message: t('Movimiento eliminado.'),
+        message: t('Movimiento eliminado'),
+        tone: 'neutral',
         actionLabel: t('Deshacer'),
         onAction: () =>
           void movements.undoRemove(userId, removed).then(invalidate),

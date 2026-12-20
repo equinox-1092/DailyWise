@@ -21,7 +21,7 @@ export const useNoSpend = () => {
         onAction: () => void streaks.undoConfirmToday(userId).then(invalidate),
       });
     } catch (e) {
-      showToast({ message: describeError(e) });
+      showToast({ message: describeError(e), tone: 'bad' });
     }
   };
 };

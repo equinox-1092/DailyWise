@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { msg, t } from '@/app/shared/i18n';
 import { AppText, Icon, type IconName, Press, useCardStyle } from '@/app/shared/presentation/components/primitives';
-import { easeOut, font, layout, motion, radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { easeOut, layout, motion, radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
 
 const TABS: Record<string, { label: string; icon: IconName; activeIcon: IconName }> = {
   index: { label: msg('Inicio'), icon: 'home-outline', activeIcon: 'home' },
@@ -38,19 +38,33 @@ export const TabBar = ({ state, navigateToTab, hidden }: BottomTabBarProps & { h
   const slideAway = useSlideAway(hidden);
   const tabs = state.routes.filter((r) => TABS[r.name]);
   const active = tabs.findIndex((r) => r.key === state.routes[state.index]?.key);
-  // Empieza en la pestaña activa: la primera vez no se desliza.
-  const position = useSharedValue(active);
+  // Cada pestaña mide según su texto, así que la pastilla copia la posición y el ancho medidos de la activa.
+  const [slots, setSlots] = useState<Record<string, { x: number; width: number }>>({});
+  const slot = slots[tabs[active]?.key];
+  const x = useSharedValue(0);
+  const width = useSharedValue(0);
+  const placed = useRef(false);
   useEffect(() => {
-    position.set(withTiming(active, { duration: motion.enter, easing: easeOut }));
-  }, [active, position]);
-  // La pastilla mide lo mismo que una pestaña: 100 % es una pestaña de distancia.
-  const pill = useAnimatedStyle(() => ({ transform: [{ translateX: `${position.get() * 100}%` }] }));
+    if (!slot) return;
+    // La primera vez se coloca sin deslizarse.
+    if (!placed.current) {
+      placed.current = true;
+      x.set(slot.x);
+      width.set(slot.width);
+      return;
+    }
+    const timing = { duration: motion.enter, easing: easeOut };
+    x.set(withTiming(slot.x, timing));
+    width.set(withTiming(slot.width, timing));
+  }, [slot, x, width]);
+  // Se anima el ancho y no scaleX, que deformaría las puntas redondas. No mueve a nadie: es absoluta y sin hijos.
+  const pill = useAnimatedStyle(() => ({ width: width.get(), transform: [{ translateX: x.get() }] }));
 
   return (
     <Animated.View style={[s.dock, { paddingBottom: insets.bottom + layout.tabBarGap }, slideAway]}>
       <View style={[s.bar, surface]}>
         <View accessibilityRole="tablist" style={s.tabs}>
-          <Animated.View style={[s.pill, { width: `${100 / tabs.length}%`, backgroundColor: c.primarySoft }, pill]} />
+          <Animated.View style={[s.pill, { backgroundColor: c.primarySoft }, pill]} />
           {tabs.map((route, i) => {
             const focused = i === active;
             const tab = TABS[route.name];
@@ -62,18 +76,12 @@ export const TabBar = ({ state, navigateToTab, hidden }: BottomTabBarProps & { h
                 accessibilityState={{ selected: focused }}
                 accessibilityLabel={t(tab.label)}
                 onPress={() => !focused && navigateToTab(route.key)}
+                onLayout={({ nativeEvent: { layout: l } }) => setSlots((prev) => ({ ...prev, [route.key]: { x: l.x, width: l.width } }))}
                 style={s.tab}
               >
                 <Icon name={focused ? tab.activeIcon : tab.icon} size={20} color={color} />
-                {/* Una línea que se ajusta al ancho: con texto grande, "Movimientos" no cabe en un quinto de pantalla. */}
-                <AppText
-                  variant="caption"
-                  color={color}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  maxFontSizeMultiplier={1.2}
-                  style={[s.label, focused && { fontFamily: font.semibold }]}
-                >
+                {/* Mismo peso en todas: cambiarlo en la activa movería a las demás. Con 1.15 caben las cinco en 320 dp. */}
+                <AppText variant="caption" color={color} numberOfLines={1} maxFontSizeMultiplier={1.15} style={s.label}>
                   {t(tab.label)}
                 </AppText>
               </Pressable>
@@ -111,8 +119,8 @@ const s = StyleSheet.create({
   bar: { height: layout.tabBar, borderRadius: radius.sheet, borderWidth: 1, paddingHorizontal: 6 },
   tabs: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   pill: { position: 'absolute', left: 0, height: TOUCH, borderRadius: radius.pill },
-  tab: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 2 },
-  label: { fontSize: 10, lineHeight: 13, paddingHorizontal: space.xs },
+  tab: { flexGrow: 1, flexShrink: 1, minWidth: TOUCH, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  label: { fontSize: 10, lineHeight: 13 },
   fabBox: { position: 'absolute', right: space.page },
   fab: { width: layout.fab, height: layout.fab, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
 });

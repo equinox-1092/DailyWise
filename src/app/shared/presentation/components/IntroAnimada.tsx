@@ -1,34 +1,53 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  ReduceMotion,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withSequence,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { Easing, ReduceMotion, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
 import { t } from '@/app/shared/i18n';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
-import { brand, easeOut, intro, motion, space, type, useTheme } from '@/app/shared/presentation/theme/tokens';
-import { FLAME_ORIGIN, MarkFlame, MarkStack, MarkTile } from './brand-mark';
+import { brand, easeOut, intro, type, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { FRAME, MarkD, MarkFlame } from './brand-mark';
+import { bump, Burst, Ignite, pop, seg } from './brand-motion';
+
+/** Logo horizontal centrado: símbolo, espacio y palabra. */
+const MARK_X = -(intro.lockupGap + intro.wordWidth) / 2;
+const WORD_X = (intro.markSize * intro.lockupScale + intro.lockupGap) / 2;
+
+/** Una letra del nombre. "Daily" se descubre de izquierda a derecha; las de "Wise" entran saltando. */
+const Letter = ({ char, at, hop, color, now }: { char: string; at: number; hop: boolean; color: string; now: SharedValue<number> }) => {
+  const style = useAnimatedStyle(() => {
+    const shown = seg(now.get(), at, at + 200);
+    return {
+      opacity: shown,
+      transform: [{ translateX: hop ? 0 : -6 * (1 - shown) }, { translateY: hop ? -12 * bump(now.get(), at, at + 360) : 0 }],
+    };
+  });
+  return (
+    <Animated.View style={style}>
+      <Text allowFontScaling={false} style={[type.wordmark, { color }]}>
+        {char}
+      </Text>
+    </Animated.View>
+  );
+};
+
+const LETTERS = [...'DailyWise'].map((char, i) => ({
+  char,
+  hop: i >= 5,
+  at: i < 5 ? intro.textAt + i * 50 : intro.wiseAt + (i - 5) * 60,
+}));
 
 /**
  * Introducción de marca, solo de presentación: no sabe qué se carga ni adónde se va.
  * - `ready`: la carga (base de datos y sesión) terminó. Se espera sin bucles: el logo queda quieto.
  * - `onShown`: el primer cuadro ya está en pantalla; momento de ocultar el splash nativo.
  * - `onDone`: el fundido de salida terminó; la pantalla de debajo ya es la siguiente.
- * Todo se anima con opacity y transform en el hilo de UI. Tocar la salta.
+ * La D crece, se enciende la llama, se corre a la izquierda y aparece el nombre. Todo con opacity y
+ * transform en el hilo de UI, desde una sola línea de tiempo (`now`, en ms). Tocar la salta.
  */
 export const IntroAnimada = ({ ready, onShown, onDone }: { ready: boolean; onShown: () => void; onDone: () => void }) => {
   const c = useTheme();
   const reduceMotion = useReduceMotion();
-  const mark = useSharedValue<number>(intro.startScale); // igual que el splash nativo: sin salto
-  const flame = useSharedValue(1);
-  const glow = useSharedValue(0);
-  const daily = useSharedValue(0);
-  const wise = useSharedValue(0);
+  const now = useSharedValue<number>(reduceMotion ? intro.total : 0);
   const fade = useSharedValue(1);
   const [played, setPlayed] = useState(false);
   const leaving = useRef(false);
@@ -37,30 +56,10 @@ export const IntroAnimada = ({ ready, onShown, onDone }: { ready: boolean; onSho
     done.current = onDone;
   }, [onDone]);
 
-  const settle = () => {
-    // Asignar un valor fijo cancela la animación en curso: queda el logo final, quieto.
-    mark.set(1);
-    flame.set(1);
-    glow.set(0);
-    daily.set(1);
-    wise.set(1);
-  };
-
   useEffect(() => {
-    if (reduceMotion) {
-      settle();
-      const t = setTimeout(() => setPlayed(true), intro.reducedHold);
-      return () => clearTimeout(t);
-    }
-    const half = { duration: intro.flameMs / 2, easing: easeOut };
-    const rise = { duration: intro.textMs, easing: easeOut };
-    mark.set(withSpring(1, { duration: intro.springMs, dampingRatio: 0.85 }));
-    flame.set(withDelay(intro.flameAt, withSequence(withTiming(intro.flamePeak, half), withTiming(1, half))));
-    glow.set(withDelay(intro.flameAt, withSequence(withTiming(1, half), withTiming(0, half))));
-    daily.set(withDelay(intro.textAt, withTiming(1, rise)));
-    wise.set(withDelay(intro.textAt + intro.wiseDelay, withTiming(1, rise)));
-    const t = setTimeout(() => setPlayed(true), intro.hold);
-    return () => clearTimeout(t);
+    if (!reduceMotion) now.set(withTiming(intro.total, { duration: intro.total, easing: Easing.linear }));
+    const timer = setTimeout(() => setPlayed(true), reduceMotion ? intro.reducedHold : intro.hold);
+    return () => clearTimeout(timer);
     // Solo al montar: la secuencia se reproduce una vez.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -76,29 +75,31 @@ export const IntroAnimada = ({ ready, onShown, onDone }: { ready: boolean; onSho
   }, [played, ready, fade]);
 
   const skip = () => {
-    settle();
+    // Asignar un valor fijo cancela la animación en curso: queda el logo final, quieto.
+    now.set(intro.total);
     setPlayed(true);
   };
 
   const rootStyle = useAnimatedStyle(() => ({ opacity: fade.get() }));
-  const markStyle = useAnimatedStyle(() => ({ transform: [{ scale: mark.get() }] }));
-  const flameStyle = useAnimatedStyle(() => ({ transform: [{ scale: flame.get() }] }));
-  const glowStyle = useAnimatedStyle(() => ({ opacity: glow.get() }));
-  const dailyStyle = useAnimatedStyle(() => ({
-    opacity: daily.get(),
-    transform: [{ translateY: (1 - daily.get()) * motion.shift }],
-  }));
-  const wiseStyle = useAnimatedStyle(() => ({
-    opacity: wise.get(),
-    transform: [{ translateY: (1 - wise.get()) * motion.shift }],
-  }));
+  const markStyle = useAnimatedStyle(() => {
+    const slide = seg(now.get(), intro.slideAt, intro.slideAt + 450);
+    // Empieza al tamaño del splash nativo: sin salto.
+    const grown = intro.startScale + (1 - intro.startScale) * pop(now.get(), 0, 450);
+    return { transform: [{ translateX: MARK_X * slide }, { scale: grown + (intro.lockupScale - grown) * slide }] };
+  });
+  // La llama del splash se apaga y vuelve a encenderse.
+  const splashFlame = useAnimatedStyle(() => {
+    const out = seg(now.get(), 120, 320);
+    return { opacity: 1 - out, transform: [{ scale: 1 - 0.75 * out }] };
+  });
+  const glint = useAnimatedStyle(() => {
+    const p = bump(now.get(), intro.total - 350, intro.total);
+    return { opacity: p, transform: [{ scale: 0.5 + 0.5 * p }] };
+  });
 
   const size = intro.markSize;
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }, rootStyle]}
-      onLayout={onShown}
-      accessibilityViewIsModal
-    >
+    <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }, rootStyle]} onLayout={onShown} accessibilityViewIsModal>
       <Pressable
         style={s.fill}
         onPress={skip}
@@ -108,25 +109,26 @@ export const IntroAnimada = ({ ready, onShown, onDone }: { ready: boolean; onSho
       >
         {/* Centrado en la pantalla completa, igual que el splash nativo. */}
         <Animated.View style={[{ width: size, height: size }, markStyle]}>
-          <MarkTile size={size} />
-          <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: FLAME_ORIGIN }, flameStyle]}>
+          <Burst now={now} from={0} to={520} size={size} kind="arcs" color={c.primary} />
+          <MarkD size={size} color={c.primary} />
+          <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: FRAME.symbol.flameOrigin }, splashFlame]}>
             <MarkFlame size={size} />
-            <Animated.View style={[StyleSheet.absoluteFill, glowStyle]}>
-              <MarkFlame size={size} glow />
-            </Animated.View>
           </Animated.View>
-          <View style={StyleSheet.absoluteFill}>
-            <MarkStack size={size} />
-          </View>
+          <Ignite now={now} from={intro.flameAt} to={intro.flameAt + 350} size={size} />
+          <Burst now={now} from={intro.flameAt + 50} to={intro.flameAt + 450} size={size} kind="rays" color={brand.flame} />
         </Animated.View>
 
-        <View style={[s.wordmark, { marginTop: size / 2 + space.lg }]} importantForAccessibility="no-hide-descendants">
-          <Animated.View style={dailyStyle}>
-            <Text style={[type.wordmark, { color: c.primary }]}>Daily</Text>
-          </Animated.View>
-          <Animated.View style={wiseStyle}>
-            <Text style={[type.wordmark, { color: brand.flame }]}>Wise</Text>
-          </Animated.View>
+        <View style={[StyleSheet.absoluteFill, s.word]} pointerEvents="none" importantForAccessibility="no-hide-descendants">
+          <View style={s.letters}>
+            {LETTERS.map((l, i) => (
+              <Letter key={i} {...l} color={l.hop ? brand.flame : c.primary} now={now} />
+            ))}
+            <Animated.View style={[s.glint, glint]}>
+              <Svg width={14} height={14} viewBox="0 0 14 14">
+                <Path d="M7 0L8.8 5.2L14 7L8.8 8.8L7 14L5.2 8.8L0 7L5.2 5.2Z" fill={c.primary} />
+              </Svg>
+            </Animated.View>
+          </View>
         </View>
       </Pressable>
     </Animated.View>
@@ -135,5 +137,7 @@ export const IntroAnimada = ({ ready, onShown, onDone }: { ready: boolean; onSho
 
 const s = StyleSheet.create({
   fill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  wordmark: { position: 'absolute', top: '50%', left: 0, right: 0, flexDirection: 'row', justifyContent: 'center' },
+  word: { alignItems: 'center', justifyContent: 'center', transform: [{ translateX: WORD_X }] },
+  letters: { flexDirection: 'row' },
+  glint: { position: 'absolute', top: -8, right: 40 },
 });

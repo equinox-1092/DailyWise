@@ -25,7 +25,7 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { t } from '@/app/shared/i18n';
 import { useReduceMotion, useTextScale } from '@/app/shared/presentation/prefs';
-import { easeOut, layout, motion, type Palette, radius, space, TOUCH, type, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { brand, easeOut, layout, motion, type Palette, radius, space, TOUCH, type, useTheme } from '@/app/shared/presentation/theme/tokens';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -192,10 +192,12 @@ export const PressCard = ({
   </Press>
 );
 
-export type ButtonKind = 'primary' | 'secondary' | 'neutral' | 'ghost' | 'danger' | 'dangerSoft';
+/** `brand`: verde del logo, igual en los dos temas. Solo en la pantalla de acceso. */
+export type ButtonKind = 'brand' | 'primary' | 'secondary' | 'neutral' | 'ghost' | 'danger' | 'dangerSoft';
 
 export const buttonColors = (c: Palette, kind: ButtonKind) =>
   ({
+    brand: { bg: brand.teal, fg: brand.paper },
     primary: { bg: c.primary, fg: c.onPrimary },
     secondary: { bg: c.primarySoft, fg: c.onPrimarySoft },
     neutral: { bg: c.surfaceAlt, fg: c.text },

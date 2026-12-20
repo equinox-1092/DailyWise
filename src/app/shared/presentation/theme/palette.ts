@@ -2,6 +2,7 @@
 export const light = {
   bg: '#F8F9FA',
   surface: '#FFFFFF',
+  sheet: '#FFFFFF', // hoja del formulario de acceso
   surfaceAlt: '#EEF1F0',
   text: '#202124',
   textMuted: '#5B5F5E',
@@ -28,9 +29,6 @@ export const light = {
   badSoft: '#FCE8E6',
   onBadSoft: '#690005',
   scrim: 'rgba(0,0,0,0.4)',
-  toast: '#202124',
-  onToast: '#FFFFFF',
-  toastAction: '#FFB95F',
   // Elevación: sombra en claro, borde en oscuro. Nunca las dos.
   cardBorder: 'transparent',
   cardShadow: '0 4px 16px rgba(32,33,36,0.06)',
@@ -42,6 +40,7 @@ export type Palette = typeof light;
 export const dark: Palette = {
   bg: '#121515',
   surface: '#181C1C',
+  sheet: '#1E2326',
   surfaceAlt: '#222726',
   text: '#EEF1F0',
   textMuted: '#A8ACAA',
@@ -68,9 +67,6 @@ export const dark: Palette = {
   badSoft: '#410002',
   onBadSoft: '#FFDAD6',
   scrim: 'rgba(0,0,0,0.6)',
-  toast: '#2D3130',
-  onToast: '#EEF1F0',
-  toastAction: '#FFB95F',
   cardBorder: '#2D3130',
   cardShadow: 'none',
   floatShadow: 'none',

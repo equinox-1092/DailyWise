@@ -16,6 +16,12 @@ export interface Prefs {
   reminders: { gastos: boolean; pagos: boolean; sueldo: boolean; resumen: boolean };
   /** Último respaldo creado por usuario (ms). */
   lastBackup: Record<number, number>;
+  /** Ya se ofreció activar las notificaciones en Avisos. */
+  askedNotices: boolean;
+  /** Avisos leídos por usuario. */
+  readNotices: Record<number, string[]>;
+  /** Última racha mostrada por usuario: se celebra solo cuando sube. */
+  streakSeen: Record<number, number>;
 }
 
 const KEY = 'dailywise.prefs';
@@ -26,6 +32,9 @@ const DEFAULTS: Prefs = {
   textSize: 'normal',
   reminders: { gastos: false, pagos: true, sueldo: true, resumen: false },
   lastBackup: {},
+  askedNotices: false,
+  readNotices: {},
+  streakSeen: {},
 };
 
 const read = (): Prefs => {

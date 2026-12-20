@@ -15,12 +15,13 @@ const TEXT: Pair[] = [
   ['text', 'bg'], ['text', 'surface'], ['text', 'surfaceAlt'],
   ['textMuted', 'bg'], ['textMuted', 'surface'], ['textMuted', 'surfaceAlt'],
   ['primary', 'bg'], ['primary', 'surface'], ['onPrimary', 'primary'], ['onPrimarySoft', 'primarySoft'], ['tabActive', 'primarySoft'],
+  ['text', 'sheet'], ['textMuted', 'sheet'], ['primary', 'sheet'], ['bad', 'sheet'],
   ['onAccentSoft', 'accentSoft'], ['good', 'surface'], ['onGood', 'good'], ['onGoodSoft', 'goodSoft'],
   ['warn', 'surface'], ['onWarnSoft', 'warnSoft'], ['bad', 'bg'], ['bad', 'surface'], ['onBad', 'bad'],
-  ['onBadSoft', 'badSoft'], ['onToast', 'toast'], ['toastAction', 'toast'],
+  ['onBadSoft', 'badSoft'],
 ];
 /** Contornos de controles e iconos: 3:1. */
-const GRAPHIC: Pair[] = [['borderStrong', 'surface'], ['borderStrong', 'bg'], ['primary', 'surfaceAlt']];
+const GRAPHIC: Pair[] = [['borderStrong', 'surface'], ['borderStrong', 'bg'], ['borderStrong', 'sheet'], ['primary', 'surfaceAlt']];
 
 describe.each([['claro', light], ['oscuro', dark]] as const)('contraste en modo %s', (_name, p) => {
   it.each(TEXT)('%s sobre %s llega a 4.5:1', (fg, bg) => expect(ratio(p[fg], p[bg])).toBeGreaterThanOrEqual(4.5));

@@ -68,7 +68,7 @@ export const ProfileScreen = () => {
       leave();
     } catch (e) {
       setBusy(false);
-      showToast({ message: describeError(e) });
+      showToast({ message: describeError(e), tone: 'bad' });
     }
   };
 

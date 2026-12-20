@@ -1,6 +1,6 @@
 # DailyWise: visual direction
 
-The direction comes from the mockups in `docs/nuevo_estilo/` (one folder per screen, light and dark). The values below come from `src/app/shared/presentation/theme/palette.ts` and `tokens.ts`; if they disagree, the code wins and this file gets updated.
+The direction comes from the mockups in `docs/nuevo_estilo/` (one folder per screen, light and dark). The sign-in screen, the logo and the brand animations come from `docs/propuesta de mejora/`. The values below come from `src/app/shared/presentation/theme/palette.ts` and `tokens.ts`; if they disagree, the code wins and this file gets updated.
 
 ## Character
 
@@ -23,6 +23,7 @@ The direction comes from the mockups in `docs/nuevo_estilo/` (one folder per scr
 |---|---|---|---|
 | `bg` | `#F8F9FA` | `#121515` | Screen background |
 | `surface` | `#FFFFFF` | `#181C1C` | Cards and sheets |
+| `sheet` | `#FFFFFF` | `#1E2326` | Sign-in form sheet |
 | `surfaceAlt` | `#EEF1F0` | `#222726` | Tracks, filled fields |
 | `text` | `#202124` | `#EEF1F0` | Body text and amounts |
 | `textMuted` | `#5B5F5E` | `#A8ACAA` | Captions and secondary text |
@@ -40,8 +41,10 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 
 ## Brand
 
-- The mark (a D with a flame over a stack of coins) and the wordmark use **fixed brand colors** (`brand`): teal `#0F766E`, deep teal `#0A524C`, flame `#F59E0B`, glow `#FCD34D`. They do not change with the theme.
-- The mark appears on the icon, the splash, the intro (3 s, once per cold start, skipped on tap), the sign-in header, the tutorial and the welcome screen.
+- The mark is a D with a flame inside. On a tile it uses **fixed brand colors** (`brand`): teal `#0F766E`, deep teal `#0A524C`, flame `#F59E0B`, glow `#FCD34D` (the light core, only in animations). Without a tile the D uses `primary`, because the brand teal is too dark on the dark background.
+- The mark appears on the icon, the notification icon, the splash, the intro (3 s, once per cold start, skipped on tap), the loading animation, the headers and the welcome screen.
+- **Brand animations are vectors, not video files** (`brand-motion.tsx`, `IntroAnimada.tsx`): sharp at any size, correct in both themes, and they respect reduced motion.
+- The 3D illustration (`savings-illustration.webp`) is only for sign-in and the first tutorial page.
 - The PNGs are generated from the vector mark with `python assets/brand/generate-icons.py`.
 
 ## Typography
@@ -54,6 +57,7 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 |---|---|---|---|
 | `wordmark` | 36 / 46 | 700 | "DailyWise" in the intro and sign-in |
 | `display` | 36 / 46 | 700 | Today's amount |
+| `hero` | 30 / 38 | 700 | Sign-in headline |
 | `headline` | 24 / 32 | 600 | One main figure or question per screen |
 | `title` | 20 / 28 | 600 | Screen and sheet titles |
 | `heading` | 16 / 22 | 600 | Card headings, amounts in rows |
@@ -64,32 +68,38 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 ## Shape and surfaces
 
 - **Depth is a soft shadow in light and a thin border in dark.** Never both.
-- **Radii** 8 / 12 / 16 (`sm` / `md` / `lg`), 24 for sheets; pills only for status, the streak and the active tab. Spacing steps 4 / 8 / 12 / 16 / 20 / 24 / 32.
+- **Radii** 8 / 12 / 16 (`sm` / `md` / `lg`), 24 for sheets, 32 for the sign-in sheet; pills only for status, the streak and the active tab. Spacing steps 4 / 8 / 12 / 16 / 20 / 24 / 32.
 - **Touch areas of at least 48 dp**, and the app's own number pad for amounts.
-- The tab bar floats: 64 dp high, 12 dp from the sides and bottom, with a `primarySoft` pill behind the active tab (`tabActive` text). It only shows on the five sections.
+- The tab bar floats: 64 dp high, 12 dp from the sides and bottom, with a `primarySoft` pill behind the active tab (`tabActive` text). Each tab is as wide as its label needs, so long names are never cut. It only shows on the five sections.
 - Settings are grouped rows (`ListGroup` / `ListRow`) that show their current value.
 
 ## Buttons
 
+- `brand` (teal gradient, the same in both themes) is only for the sign-in button.
 - `primary` (solid teal), `secondary` (soft teal), `neutral`, `ghost`, `danger` and `dangerSoft`. One primary per screen, in the footer when it saves.
 - **Anything that saves uses `SaveButton`**: the icon turns into a spinner, then the button turns green while the check draws itself and the phone vibrates. If validation fails it shakes. The data is already stored when the check appears; only leaving the screen waits (600 ms). Taps after the first one are ignored.
 
 ## Motion
 
-Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with one ease-out curve; exits are faster than entrances. Only transform and opacity move.
+Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with one ease-out curve; exits are faster than entrances. Only transform and opacity move, except the tab bar pill, which also changes width, and the sign-in sheet, which changes its margin.
 
 | Where | What moves | Why |
 |---|---|---|
 | Buttons, cards, chips | Scale to 0.97 while pressed | The touch was heard |
 | `SaveButton` | Spinner, green fill, drawn check | Confirms the save |
+| Notice card (`ToastHost`) | Drops from the top (240 ms), leaves upward (160 ms) on its own after 5 s or when swiped up. The bottom bar shrinks with the time left; touching the card pauses it | Confirms an action, gives time to undo |
 | Sheets | Rise from the bottom, can be dragged down | Shows where they leave to |
 | Segmented control, switches | The thumb slides | Shows the change |
 | Bars, rings, charts | Fill once (500 ms) | Draws a figure |
-| Tab bar | The pill slides to the active tab (240 ms) | Shows the change |
+| Tab bar | The pill slides to the active tab and takes its width (240 ms) | Shows the change |
 | Tab bar and "+" | Slide down when another screen opens, back up on return | Inner screens have no bar |
 | Tab sections | The old one fades out, the new one fades in with a 24 dp slide from its tab's side (240 ms) | Softens the change, shows direction |
 | Setup and tutorial steps | The new step slides over the old one; header and footer stay still | Forward or back, never an empty screen |
 | Movement rows | Swipe to delete, with undo | Shortcut; editing also deletes |
+| Intro | The D grows, the flame lights, the mark slides left and the name appears | Presents the brand while data loads |
+| `Loading`, `LoadingOverlay` | The tile grows, the D appears and the flame lights, in a loop | Something is taking a while; hidden for the first 300 ms so short waits do not flash |
+| Welcome screen | The logo draws itself once | The account was created |
+| Sign-in sheet | Slides up over the header while the keyboard is open (240 ms); the headline and illustration fade | Leaves room for the form |
 | Streak flame | One spring on opening Rachas | The one celebration |
 
 - The number pad has no motion: it is used many times a day.

@@ -1,10 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, type TextInputInstance, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
+import { Image, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, type TextInputInstance, useWindowDimensions, View } from 'react-native';
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  LinearTransition,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { USERNAME_RE } from '@/app/features/auth/domain/user';
 import { msg, t } from '@/app/shared/i18n';
 import { isDomainError } from '@/app/shared/domain/errors';
 import { BrandHeader } from '@/app/shared/presentation/components/brand-header';
+import { LoadingOverlay } from '@/app/shared/presentation/components/brand-motion';
 import { ErrorText, Notice } from '@/app/shared/presentation/components/feedback';
 import { Checkbox, TextField } from '@/app/shared/presentation/components/inputs';
 import { PasswordStrength } from '@/app/shared/presentation/components/password-strength';
@@ -14,7 +24,12 @@ import { SegmentedControl } from '@/app/shared/presentation/components/segmented
 import { useAppStore } from '@/app/main/session/app-store';
 import { useContainer } from '@/app/main/session/container-context';
 import { passwordChecks } from './password-checks';
-import { easeOut, layout, motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { brand, easeOut, layout, motion, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+
+const ART = require('../../../../../assets/images/savings-illustration.webp') as number;
+const ART_RATIO = 640 / 623;
+/** Lo que la ilustración baja sobre la hoja, sin llegar al interruptor. */
+const ART_OVERLAP = 20;
 
 type Mode = 'login' | 'register';
 type Field = 'username' | 'password' | 'confirm' | 'form';
@@ -72,7 +87,31 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
   const passwordRef = useRef<TextInputInstance>(null);
   const confirmRef = useRef<TextInputInstance>(null);
   const isRegister = mode === 'register';
-  const headerHeight = Math.round(Math.min(layout.headerMax, Math.max(layout.headerMin, height * layout.headerRatio)));
+  const artHeight = Math.round(Math.min(layout.artMax, Math.max(layout.artMin, height * layout.artRatio)));
+  const [typing, setTyping] = useState(false);
+
+  useEffect(() => {
+    // iOS avisa antes de mover el teclado, así van juntos; Android solo tiene el aviso "Did".
+    const ios = Platform.OS === 'ios';
+    const subs = [
+      Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setTyping(true)),
+      Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setTyping(false)),
+    ];
+    return () => subs.forEach((sub) => sub.remove());
+  }, []);
+
+  // Con el teclado, la hoja sube sobre la cabecera y el título y la ilustración se desvanecen.
+  const collapse = useSharedValue(0);
+  const lift = useSharedValue(0);
+  const visible = useSharedValue(1);
+  useEffect(() => {
+    lift.set(withTiming(typing ? 1 : 0, { duration: motion.enter, easing: easeOut }));
+    // El fundido se conserva con "reducir movimiento": la opacidad no desplaza nada.
+    visible.set(withTiming(typing ? 0 : 1, { duration: typing ? motion.fast : motion.enter, easing: easeOut, reduceMotion: ReduceMotion.Never }));
+  }, [typing, lift, visible]);
+  // Margen y no transform: el alto que se puede desplazar debe encogerse con la hoja.
+  const sheetStyle = useAnimatedStyle(() => ({ marginTop: -radius.hero - collapse.get() * lift.get() }));
+  const artStyle = useAnimatedStyle(() => ({ opacity: visible.get() }));
 
   // Tras la cascada inicial, los cambios de modo usan un fundido corto en vez de repetirla.
   useEffect(() => {
@@ -139,13 +178,30 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
   };
 
   return (
-    <View style={[s.root, { backgroundColor: c.bg }]}>
+    <View style={[s.root, { backgroundColor: c.sheet }]}>
       {introDone && (
         <KeyboardAvoidingView behavior="padding" style={s.root}>
           <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" bounces={false}>
-            <BrandHeader height={headerHeight} phrase={t('Domina tus gastos cada día')} />
+            <BrandHeader
+              compact={typing}
+              mode={isRegister ? t('Crear cuenta') : t('Ingresar')}
+              room={artHeight - ART_OVERLAP + radius.hero}
+              visible={visible}
+              onCollapse={(distance) => collapse.set(distance)}
+            />
 
-            <View style={s.sheet}>
+            <Animated.View style={[s.sheet, { backgroundColor: c.sheet }, sheetStyle]}>
+              {/* Va en la hoja y no en la cabecera, para quedar por encima de su borde. */}
+              <Animated.View
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={[s.art, { top: ART_OVERLAP - artHeight }, artStyle]}
+              >
+                <Animated.View entering={enter(1)}>
+                  <Image source={ART} style={{ height: artHeight, width: artHeight * ART_RATIO }} />
+                </Animated.View>
+              </Animated.View>
               <Animated.View style={[s.form, shakeStyle]}>
                 <Animated.View entering={enter(0)}>
                   <SegmentedControl
@@ -155,11 +211,13 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
                     ]}
                     value={mode}
                     onChange={switchMode}
+                    solid
                   />
                 </Animated.View>
 
                 <Animated.View entering={enter(2)} layout={morph}>
                   <TextField
+                    floating
                     label={t('Usuario')}
                     placeholder={t('ej. ana.rojas')}
                     icon="account-outline"
@@ -180,6 +238,7 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
                 <Animated.View entering={enter(3)} layout={morph}>
                   <TextField
                     ref={passwordRef}
+                    floating
                     label={t('Contraseña')}
                     icon="lock-outline"
                     value={password}
@@ -203,6 +262,7 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
                     <PasswordStrength checks={passwordChecks(password)} empty={password.length === 0} />
                     <TextField
                       ref={confirmRef}
+                      floating
                       label={t('Repite la contraseña')}
                       icon="lock-check-outline"
                       value={confirm}
@@ -232,6 +292,8 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
 
                 <Animated.View entering={enter(5)} layout={morph} style={s.actions}>
                   <Button
+                    kind="brand"
+                    style={s.submit}
                     label={isRegister ? t('Crear cuenta') : t('Ingresar')}
                     icon={isRegister ? 'account-plus-outline' : 'login'}
                     onPress={() => void submit()}
@@ -239,10 +301,11 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
                   />
                 </Animated.View>
               </Animated.View>
-            </View>
+            </Animated.View>
           </ScrollView>
         </KeyboardAvoidingView>
       )}
+      <LoadingOverlay visible={busy} label={isRegister ? t('Creando tu cuenta') : t('Entrando')} />
     </View>
   );
 };
@@ -252,9 +315,17 @@ const s = StyleSheet.create({
   scroll: { flexGrow: 1 },
   sheet: {
     flexGrow: 1,
-    paddingHorizontal: space.xl,
-    paddingTop: space.sm,
+    borderTopLeftRadius: radius.hero,
+    borderTopRightRadius: radius.hero,
+    paddingHorizontal: space.page,
+    paddingTop: space.xxl,
     paddingBottom: space.xxl,
+  },
+  art: { position: 'absolute', right: space.page },
+  submit: {
+    minHeight: layout.field,
+    backgroundImage: `linear-gradient(135deg, ${brand.tealDeep} 0%, ${brand.teal} 55%, ${brand.tealBright} 100%)`,
+    boxShadow: '0 10px 24px -4px rgba(15,118,110,0.34)',
   },
   form: {
     width: '100%',

@@ -115,6 +115,7 @@ export const makeBudget = (deps: BudgetDeps) => {
     todayBudget,
     budgetFor,
     savingsStatus,
+    pendingSalary: (userId: number, profile: FinancialProfile) => salaryDue(userId, profile, today()),
 
     async home(userId: number, profile: FinancialProfile): Promise<HomeData> {
       const date = today();
