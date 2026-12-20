@@ -5,6 +5,24 @@ import * as Sharing from 'expo-sharing';
 import { DomainError } from '@/app/shared/domain/errors';
 import type { FileSharer } from '@/app/features/backup/application/ports';
 
+/** Tiempo para que la app elegida (Drive, Gmail…) termine de leer el archivo: puede hacerlo después de cerrarse la hoja. */
+const KEEP_MS = 60 * 60 * 1000;
+/** Carpetas donde el selector de archivos y la impresión dejan sus copias. */
+const LEFTOVER_DIRS = ['DocumentPicker', 'Print'];
+
+/** Borra de la caché los respaldos y reportes ya compartidos: llevan todos los movimientos sin cifrar. */
+export const purgeTempFiles = (): void => {
+  try {
+    const limit = Date.now() - KEEP_MS;
+    for (const item of Paths.cache.list()) {
+      const stale = item instanceof File ? item.name.startsWith('dailywise-') && (item.lastModified ?? 0) < limit : LEFTOVER_DIRS.includes(item.name);
+      if (stale) item.delete();
+    }
+  } catch {
+    // Es limpieza: si falla, la app abre y comparte igual, y se reintenta la próxima vez.
+  }
+};
+
 const share = async (file: File, mimeType: string) => {
   if (!(await Sharing.isAvailableAsync())) throw new Error('compartir no disponible');
   // Si el usuario cierra la hoja de compartir, la promesa se resuelve igual: no es un error.
@@ -13,6 +31,7 @@ const share = async (file: File, mimeType: string) => {
 
 export const expoFileSharer = (): FileSharer => ({
   async shareText(fileName, mimeType, content) {
+    purgeTempFiles();
     const file = new File(Paths.cache, fileName);
     file.create({ overwrite: true });
     await file.write(content);
@@ -20,6 +39,7 @@ export const expoFileSharer = (): FileSharer => ({
   },
 
   async sharePdf(fileName, html) {
+    purgeTempFiles();
     const { uri } = await Print.printToFileAsync({ html });
     // printToFileAsync usa un nombre al azar; se renombra para que el archivo compartido se entienda.
     const target = new File(Paths.cache, fileName);
@@ -30,10 +50,13 @@ export const expoFileSharer = (): FileSharer => ({
   async pickText(maxBytes) {
     const result = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'text/plain', '*/*'], copyToCacheDirectory: true });
     if (result.canceled) return null;
-    const asset = result.assets[0];
-    const file = new File(asset.uri);
-    const size = asset.size ?? file.size;
-    if (size > maxBytes) throw new DomainError('ARCHIVO_MUY_GRANDE');
-    return file.text();
+    const copy = new File(result.assets[0].uri);
+    try {
+      // El tamaño de la copia, no el que declara la app de origen: ese puede ser falso.
+      if (copy.size > maxBytes) throw new DomainError('ARCHIVO_MUY_GRANDE');
+      return await copy.text();
+    } finally {
+      purgeTempFiles(); // la copia no hace falta una vez leída
+    }
   },
 });

@@ -454,6 +454,7 @@ The visual direction is in [DESIGN.md](DESIGN.md).
 
 ### Account
 - **Change password:** checks the current one, then stores a new Argon2id hash.
+- **Wrong passwords:** after 5 in a row for a username, login and change password wait 30 s, doubling up to 15 min. The count lives in secure-store, so closing the app does not reset it.
 - **Delete my data** (Ajustes → Borrar mis datos): the user types BORRAR (DELETE in English). Every table of that user and the account are deleted in one transaction, then the session and the scheduled reminders are cleared.
 
 ### Encrypted backup

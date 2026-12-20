@@ -691,6 +691,7 @@ export const en: Record<string, string> = {
   'Ese usuario ya existe. Inicia sesión o elige otro.': 'That username exists. Log in or pick another.',
   'Mínimo 8 caracteres, con letras y números.': 'At least 8 characters, with letters and numbers.',
   'Usuario o contraseña incorrectos.': 'Wrong username or password.',
+  'Demasiados intentos. Espera unos minutos.': 'Too many attempts. Wait a few minutes.',
   'Ingresa un porcentaje entre 0 % y 90 %.': 'Enter a percentage between 0 % and 90 %.',
   'Elige un día válido.': 'Choose a valid day.',
   'No encontramos ese registro.': 'We could not find that record.',

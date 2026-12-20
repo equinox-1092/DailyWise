@@ -1,5 +1,6 @@
 /** App completa para pruebas: casos de uso + repositorios SQL reales + migraciones, con reloj controlado. */
 import { sqliteUserRepository } from '@/app/features/auth/data/sqlite-user-repository';
+import type { Attempts } from '@/app/features/auth/domain/attempts';
 import { sqliteLedgerRepository, sqliteSavingsRepository } from '@/app/features/budget/data/sqlite-budget-repositories';
 import { sqliteProfileRepository } from '@/app/features/budget/data/sqlite-profile-repository';
 import { sqliteCategoryRepository } from '@/app/features/categories/data/sqlite-category-repository';
@@ -29,6 +30,7 @@ export const setupApp = () => {
   const shared: { name: string; content: string }[] = [];
   const choices: ReminderChoices = { gastos: false, pagos: true, sueldo: true, resumen: false };
   let picked: string | null = null;
+  const attempts = new Map<string, Attempts>();
   const deps: AppDeps = {
     clock: { now: () => now },
     hasher: {
@@ -36,6 +38,11 @@ export const setupApp = () => {
       verify: async (p, c) => c.hash === `h:${p}`,
     },
     session: { load: async () => null, save: async () => undefined, clear: async () => undefined },
+    attempts: {
+      load: async (u) => attempts.get(u) ?? null,
+      save: async (u, a) => void attempts.set(u, a),
+      clear: async (u) => void attempts.delete(u),
+    },
     notifier: { granted: async () => true, onOpen: () => () => undefined, ensurePermission: async () => true, replaceAll: async (r) => void reminders.push(r) },
     reminderChoices: () => choices,
     uow: sqliteUnitOfWork(db),
@@ -73,6 +80,9 @@ export const setupApp = () => {
     },
     setDay: (date: string) => {
       now = limaNoon(date);
+    },
+    advance: (ms: number) => {
+      now += ms;
     },
     ...createServices(deps),
   };
