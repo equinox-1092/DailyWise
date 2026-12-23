@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
 import ReanimatedSwipeable, { SwipeDirection, type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { Category } from '@/app/features/categories/domain/category';
 import { categoryLabel } from '@/app/features/categories/presentation/category-label';
@@ -9,23 +10,32 @@ import { useToday } from '@/app/main/session/container-context';
 import { addDays, limaToday } from '@/app/shared/domain/calendar';
 import { t } from '@/app/shared/i18n';
 import { Pill } from '@/app/shared/presentation/components/feedback';
-import { AppText, Icon, type IconName, IconTile, PressCard, Wrap } from '@/app/shared/presentation/components/primitives';
+import { AppText, Icon, type IconName, IconTile, PressCard, SwipeAction, Wrap } from '@/app/shared/presentation/components/primitives';
 import { dayLabel, formatMoney, timeLabel } from '@/app/shared/presentation/format/format';
 import { radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { missingText, SOURCE } from './labels';
 
 const SIGN = { INGRESO: '+', GASTO: '−' };
 
+interface HintProps {
+  x: SharedValue<number>;
+  side: 'left' | 'right';
+  icon: IconName;
+  label: string;
+  bg: string;
+  fg: string;
+}
+
 /** Lo que aparece detrás de la tarjeta al deslizarla. */
-const SwipeHint = ({ icon, label, bg, fg, end }: { icon: IconName; label: string; bg: string; fg: string; end?: boolean }) => (
-  <View style={[s.hint, { backgroundColor: bg, alignItems: end ? 'flex-end' : 'flex-start' }]}>
+const SwipeHint = ({ x, side, icon, label, bg, fg }: HintProps) => (
+  <SwipeAction x={x} side={side} style={[s.hint, { backgroundColor: bg, alignItems: side === 'right' ? 'flex-end' : 'flex-start' }]}>
     <View style={s.hintBody}>
       <Icon name={icon} size={20} color={fg} />
       <AppText variant="caption" color={fg}>
         {label}
       </AppText>
     </View>
-  </View>
+  </SwipeAction>
 );
 
 interface Props {
@@ -99,8 +109,8 @@ export const PendingCard = ({ item, category, selected, onPress, onLongPress, on
       leftThreshold={72}
       rightThreshold={72}
       containerStyle={s.swipe}
-      renderLeftActions={ready ? () => <SwipeHint icon="check" label={t('Confirmar')} bg={c.good} fg={c.onGood} /> : undefined}
-      renderRightActions={() => <SwipeHint icon="trash-can-outline" label={t('Descartar')} bg={c.bad} fg={c.onBad} end />}
+      renderLeftActions={ready ? (_, x) => <SwipeHint x={x} side="left" icon="check" label={t('Confirmar')} bg={c.good} fg={c.onGood} /> : undefined}
+      renderRightActions={(_, x) => <SwipeHint x={x} side="right" icon="trash-can-outline" label={t('Descartar')} bg={c.bad} fg={c.onBad} />}
       onSwipeableOpen={(direction) => {
         // Vuelve a su sitio: si la acción falla o pide revisar, la tarjeta sigue ahí.
         swipe.current?.close();
