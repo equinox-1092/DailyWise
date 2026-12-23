@@ -6,6 +6,8 @@ import { sqliteUserRepository } from '@/app/features/auth/data/sqlite-user-repos
 import { sqliteLedgerRepository, sqliteSavingsRepository } from '@/app/features/budget/data/sqlite-budget-repositories';
 import { sqliteProfileRepository } from '@/app/features/budget/data/sqlite-profile-repository';
 import { sqliteCategoryRepository } from '@/app/features/categories/data/sqlite-category-repository';
+import { sqliteCardRepository } from '@/app/features/cards/data/sqlite-card-repository';
+import { sqliteDebtRepository } from '@/app/features/debts/data/sqlite-debt-repository';
 import { sqliteFixedPaymentRepository } from '@/app/features/fixed-payments/data/sqlite-fixed-payment-repository';
 import type { MovementDraft } from '@/app/features/movements/domain/movement';
 import { sqliteMovementRepository } from '@/app/features/movements/data/sqlite-movement-repository';
@@ -30,10 +32,14 @@ export const setupApp = () => {
   let now = limaNoon('2026-12-16');
   const reminders: Reminder[][] = [];
   const shared: { name: string; content: string }[] = [];
-  const choices: ReminderChoices = { gastos: false, pagos: true, sueldo: true, resumen: false, detectados: true };
+  const choices: ReminderChoices = { gastos: false, pagos: true, sueldo: true, resumen: false, detectados: true, respaldo: false };
+  const lastBackup = new Map<number, number>();
   const phone = { session: null as number | null, available: true, granted: true, allowed: [] as readonly string[], active: [] as RawNotification[], detected: [] as number[] };
   let picked: string | null = null;
   const attempts = new Map<string, number>();
+  /** Fotos guardadas: nombre y contenido en base64. */
+  const photos = new Map<string, string>();
+  let photoId = 0;
   let up = 0;
   const deps: AppDeps = {
     clock: { now: () => now },
@@ -57,6 +63,19 @@ export const setupApp = () => {
       save: async (u, a) => void attempts.set(u, a),
       clear: async (u) => void attempts.delete(u),
     },
+    widget: { show: () => undefined, clear: () => undefined },
+    biometrics: { available: async () => true, confirm: async () => true },
+    receipts: {
+      pick: async () => null,
+      uri: (name) => name,
+      read: async (name) => photos.get(name) ?? null,
+      write: async (base64) => {
+        const name = `foto-${(photoId += 1)}.jpg`;
+        photos.set(name, base64);
+        return name;
+      },
+      keepOnly: (used) => [...photos.keys()].forEach((name) => used.has(name) || photos.delete(name)),
+    },
     notifier: { granted: async () => true, onOpen: () => () => undefined, ensurePermission: async () => true, replaceAll: async (r) => void reminders.push(r), showDetected: async (n) => void phone.detected.push(n) },
     detections: sqliteDetectionRepository(db),
     reader: {
@@ -70,6 +89,7 @@ export const setupApp = () => {
     },
     hash: (text) => createHash('sha256').update(text).digest('hex'),
     reminderChoices: () => choices,
+    lastBackup: (id) => lastBackup.get(id),
     uow: sqliteUnitOfWork(db),
     users: sqliteUserRepository(db),
     profiles: sqliteProfileRepository(db),
@@ -79,6 +99,8 @@ export const setupApp = () => {
     ledger: sqliteLedgerRepository(db),
     savings: sqliteSavingsRepository(db),
     fixedPayments: sqliteFixedPaymentRepository(db),
+    cards: sqliteCardRepository(db),
+    debts: sqliteDebtRepository(db),
     streaks: sqliteStreakRepository(db),
     goals: sqliteGoalRepository(db),
     backups: sqliteBackupRepository(db),
@@ -100,6 +122,8 @@ export const setupApp = () => {
     phone,
     choices,
     reminders,
+    lastBackup,
+    photos,
     shared,
     pick: (text: string | null) => {
       picked = text;

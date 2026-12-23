@@ -1,7 +1,6 @@
-import type { FixedOccurrence, FixedPayment } from '@/app/features/fixed-payments/domain/fixed-payment';
+import { type FixedFrequency, type FixedOccurrence, type FixedPayment, MONTHLY } from '@/app/features/fixed-payments/domain/fixed-payment';
 import type { FixedPaymentRepository } from '@/app/features/fixed-payments/domain/fixed-payment-repository';
 import type { Db } from '@/app/shared/data/sqlite/open-database';
-import { endOfMonth, monthOf, startOfMonth } from '@/app/shared/domain/calendar';
 
 interface PaymentRow {
   id: number;
@@ -11,6 +10,9 @@ interface PaymentRow {
   due_day: number;
   remind_days_before: number;
   start_month: string;
+  frequency: FixedFrequency;
+  anchor_date: string | null;
+  end_date: string | null;
   active: number;
 }
 
@@ -32,6 +34,9 @@ const toPayment = (r: PaymentRow): FixedPayment => ({
   dueDay: r.due_day,
   remindDaysBefore: r.remind_days_before,
   startMonth: r.start_month,
+  frequency: r.frequency,
+  anchorDate: r.anchor_date,
+  endDate: r.end_date,
   active: r.active === 1,
 });
 
@@ -55,10 +60,11 @@ export const sqliteFixedPaymentRepository = (db: Db): FixedPaymentRepository => 
     return rows.map(toPayment);
   },
 
-  async create(userId, d) {
+  async create(userId, draft) {
+    const d = { ...MONTHLY, ...draft };
     const r = await db.runAsync(
-      `INSERT INTO fixed_payments (user_id, name, amount_cents, category_id, due_day, remind_days_before, start_month)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO fixed_payments (user_id, name, amount_cents, category_id, due_day, remind_days_before, start_month, frequency, anchor_date, end_date)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       userId,
       d.name,
       d.amountCents,
@@ -66,20 +72,30 @@ export const sqliteFixedPaymentRepository = (db: Db): FixedPaymentRepository => 
       d.dueDay,
       d.remindDaysBefore,
       d.startMonth,
+      d.frequency,
+      d.anchorDate,
+      d.endDate,
     );
     return { ...d, id: r.lastInsertRowId, active: true };
   },
 
   // Los vencimientos futuros sin pagar toman el monto nuevo; los pasados no cambian.
-  async update(userId, id, d) {
+  // `start_month` avanza: con otra frecuencia u otro fin, los meses anteriores aparecerían como deudas.
+  async update(userId, id, draft) {
+    const d = { ...MONTHLY, ...draft };
     await db.runAsync(
-      `UPDATE fixed_payments SET name = ?, amount_cents = ?, category_id = ?, due_day = ?, remind_days_before = ?
+      `UPDATE fixed_payments SET name = ?, amount_cents = ?, category_id = ?, due_day = ?, remind_days_before = ?,
+         frequency = ?, anchor_date = ?, end_date = ?, start_month = ?
        WHERE id = ? AND user_id = ?`,
       d.name,
       d.amountCents,
       d.categoryId,
       d.dueDay,
       d.remindDaysBefore,
+      d.frequency,
+      d.anchorDate,
+      d.endDate,
+      d.startMonth,
       id,
       userId,
     );
@@ -101,7 +117,6 @@ export const sqliteFixedPaymentRepository = (db: Db): FixedPaymentRepository => 
     );
   },
 
-  // Uno por mes: si cambia el día de un pago que ya tiene vencimiento ese mes, no se cobra otra vez.
   async ensureOccurrences(userId, items) {
     for (const item of items) {
       await db.runAsync(
@@ -113,8 +128,8 @@ export const sqliteFixedPaymentRepository = (db: Db): FixedPaymentRepository => 
         item.dueDate,
         item.amountCents,
         item.fixedPaymentId,
-        startOfMonth(monthOf(item.dueDate)),
-        endOfMonth(monthOf(item.dueDate)),
+        item.from,
+        item.to,
       );
     }
   },

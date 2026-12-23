@@ -25,6 +25,7 @@ import { useContainer, useToday } from '@/app/main/session/container-context';
 import { motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { type Details, MovementDetails, necessityOptions } from './movement-details';
 import { savedExpenseToast } from './saved-expense-toast';
+import { useRepeat } from './use-repeat';
 
 /**
  * Registro rápido: + (toque 1) → monto → categoría (toque 2, si no es la de siempre) → Guardar (toque 3).
@@ -45,12 +46,14 @@ export const RegisterScreen = () => {
   // Una clave por pantalla abierta: si "Guardar" se repite, es el mismo gasto.
   const [requestId] = useState(newRequestId);
   const [ready, setReady] = useState(false);
+  const repeat = useRepeat();
+  const [canRepeat, setCanRepeat] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [type, setType] = useState<MovementType>('GASTO');
   const [amount, setAmount] = useState(monto && parseAmountInput(monto) !== null ? monto : '');
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [necessity, setNecessity] = useState<Necessity>('NECESARIO');
-  const [details, setDetails] = useState<Details>({ date: today, paymentMethod: 'EFECTIVO', description: '', notes: '' });
+  const [details, setDetails] = useState<Details>({ date: today, paymentMethod: 'EFECTIVO', description: '', notes: '', cardId: null, installments: 1, receipt: null });
   const [showDetails, setShowDetails] = useState(false);
   // Si pasó la medianoche con la pantalla abierta, la fecha por defecto avanza; una elegida a mano se respeta.
   const [openedOn, setOpenedOn] = useState(today);
@@ -67,14 +70,15 @@ export const RegisterScreen = () => {
       if (editingId === null) {
         const d = await movements.defaults(userId);
         setCategoryId(d.categoryId && cats.some((x) => x.id === d.categoryId) ? d.categoryId : (cats[0]?.id ?? null));
-        setDetails((x) => ({ ...x, paymentMethod: d.paymentMethod }));
+        setDetails((x) => ({ ...x, paymentMethod: d.paymentMethod, cardId: d.cardId }));
       } else {
         const m = await movements.get(userId, editingId);
+        setCanRepeat(m.fixedOccurrenceId === null);
         setType(m.type);
         setAmount(centsToInput(m.amountCents));
         setCategoryId(m.categoryId);
         setNecessity(m.necessity ?? 'NECESARIO');
-        setDetails({ date: m.date, paymentMethod: m.paymentMethod, description: m.description, notes: m.notes });
+        setDetails({ date: m.date, paymentMethod: m.paymentMethod, description: m.description, notes: m.notes, cardId: m.cardId, installments: m.installments, receipt: m.receipt });
       }
       setReady(true);
     };
@@ -82,6 +86,8 @@ export const RegisterScreen = () => {
   }, [categoryCatalog, editingId, movements, userId]);
 
   const cents = parseAmountInput(amount) ?? 0;
+  /** Desde el widget no hay pantalla anterior. */
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   /** Cómo quedó el día. Si no se puede calcular, el aviso sale sin ese dato: el gasto ya está guardado. */
   const afterExpense = async () => {
@@ -101,14 +107,11 @@ export const RegisterScreen = () => {
   const save = async () => {
     setError(null);
     const draft = {
+      ...details,
       type,
       amountCents: cents,
-      date: details.date,
       categoryId: type === 'GASTO' ? categoryId : null,
-      description: details.description,
-      paymentMethod: details.paymentMethod,
       necessity: type === 'GASTO' ? necessity : null,
-      notes: details.notes,
       fixedOccurrenceId: null,
     };
     if (editingId !== null) await movements.update(userId, editingId, draft);
@@ -128,7 +131,7 @@ export const RegisterScreen = () => {
 
   const fail = (e: unknown) => {
     setError({ field: isDomainError(e) ? e.field : undefined, message: describeError(e) });
-    if (isDomainError(e) && e.field === 'fecha') setShowDetails(true);
+    if (isDomainError(e) && (e.field === 'fecha' || e.field === 'cuotas')) setShowDetails(true);
   };
 
   const remove = async () => {
@@ -136,7 +139,7 @@ export const RegisterScreen = () => {
     try {
       const removed = await movements.remove(userId, editingId);
       invalidate();
-      router.back();
+      close();
       showToast({
         message: t('Movimiento eliminado'),
         tone: 'neutral',
@@ -151,7 +154,7 @@ export const RegisterScreen = () => {
   return (
     <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: c.bg }}>
       <Row style={{ paddingHorizontal: space.sm, justifyContent: 'space-between' }}>
-        <IconButton icon="close" label={t('Cerrar')} onPress={() => router.back()} />
+        <IconButton icon="close" label={t('Cerrar')} onPress={close} />
         <AppText variant="title" accessibilityRole="header">{editingId ? t('Editar movimiento') : t('Registrar')}</AppText>
         {editingId ? <IconButton icon="trash-can-outline" label={t('Eliminar')} color={c.bad} onPress={remove} /> : <View style={{ width: 48 }} />}
       </Row>
@@ -194,11 +197,21 @@ export const RegisterScreen = () => {
           icon={showDetails ? 'chevron-up' : 'chevron-down'}
           onPress={() => setShowDetails(!showDetails)}
         />
+        {canRepeat && editingId !== null && (
+          <Button
+            label={t('Repetir hoy')}
+            icon="repeat"
+            kind="secondary"
+            onPress={() => void repeat(editingId, requestId).then((done) => done && close())}
+          />
+        )}
         {showDetails && (
           <MovementDetails
             value={details}
             onChange={(p) => setDetails((d) => ({ ...d, ...p }))}
             today={today}
+            amountCents={cents}
+            isExpense={type === 'GASTO'}
             dateError={error?.field === 'fecha' ? error.message : undefined}
           />
         )}
@@ -216,7 +229,7 @@ export const RegisterScreen = () => {
           icon="check"
           disabled={!ready}
           save={save}
-          onSaved={() => router.back()}
+          onSaved={close}
           onError={fail}
         />
       </View>

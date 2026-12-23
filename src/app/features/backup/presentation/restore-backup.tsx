@@ -8,6 +8,7 @@ import { TextField } from '@/app/shared/presentation/components/inputs';
 import { Button } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeFileError } from '@/app/shared/presentation/format/error-messages';
+import { setPrefs, usePrefs } from '@/app/shared/presentation/prefs';
 
 /**
  * Elegir un respaldo y restaurarlo. `fresh`: la cuenta aún no tiene datos, así que no hay nada que advertir.
@@ -72,6 +73,8 @@ export const RestoreBackup = ({ fresh }: { fresh?: boolean }) => {
               onDone={(profile) => {
                 setBusy(false);
                 setFile(null);
+                // Lo que hay ahora es lo que está en ese archivo: ya tiene respaldo.
+                setPrefs({ lastBackup: { ...usePrefs.getState().lastBackup, [userId]: Date.now() } });
                 setProfile(profile); // también invalida: todas las pantallas recargan y los recordatorios se reprograman
                 showToast({ message: t('Respaldo restaurado.') });
               }}

@@ -29,7 +29,7 @@ export const BudgetBreakdown = ({ budget }: { budget: DailyBudget }) => {
     <View style={{ gap: space.sm }}>
       <Line label={t('Dinero disponible')} value={formatMoney(budget.availableCents)} />
       <Line label={t('− Ahorro por apartar')} value={formatMoney(budget.pendingSavingsCents)} />
-      <Line label={t('− Pagos fijos pendientes')} value={formatMoney(budget.pendingFixedCents)} />
+      <Line label={t('− Pagos pendientes')} value={formatMoney(budget.pendingFixedCents)} />
       <Line label={t('− Colchón')} value={formatMoney(budget.cushionCents)} />
       <View style={{ height: 1, backgroundColor: c.border }} />
       <Line label={t('= Libre para gastar')} value={formatMoney(budget.freeCents)} strong />

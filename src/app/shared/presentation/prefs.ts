@@ -13,7 +13,7 @@ export interface Prefs {
   lang: Lang;
   reduceMotion: boolean;
   textSize: 'normal' | 'grande';
-  reminders: { gastos: boolean; pagos: boolean; sueldo: boolean; resumen: boolean; detectados: boolean };
+  reminders: { gastos: boolean; pagos: boolean; sueldo: boolean; resumen: boolean; detectados: boolean; respaldo: boolean };
   /** Último respaldo creado por usuario (ms). */
   lastBackup: Record<number, number>;
   /** Ya se ofreció activar las notificaciones en Avisos. */
@@ -22,6 +22,8 @@ export interface Prefs {
   readNotices: Record<number, string[]>;
   /** Última racha mostrada por usuario: se celebra solo cuando sube. */
   streakSeen: Record<number, number>;
+  /** Pide la huella para entrar, por usuario. */
+  bioLock: Record<number, boolean>;
 }
 
 const KEY = 'dailywise.prefs';
@@ -30,11 +32,12 @@ const DEFAULTS: Prefs = {
   lang: 'es',
   reduceMotion: false,
   textSize: 'normal',
-  reminders: { gastos: false, pagos: true, sueldo: true, resumen: false, detectados: true },
+  reminders: { gastos: false, pagos: true, sueldo: true, resumen: false, detectados: true, respaldo: true },
   lastBackup: {},
   askedNotices: false,
   readNotices: {},
   streakSeen: {},
+  bioLock: {},
 };
 
 const read = (): Prefs => {
@@ -67,8 +70,8 @@ export const setPrefs = (patch: Partial<Prefs>) => {
 /** Olvida lo de una cuenta borrada. SQLite puede dar su número a la siguiente, que heredaría sus avisos leídos y su racha. */
 export const forgetUser = (userId: number) => {
   const without = <T,>({ [userId]: _removed, ...rest }: Record<number, T>): Record<number, T> => rest;
-  const { lastBackup, readNotices, streakSeen } = usePrefs.getState();
-  setPrefs({ lastBackup: without(lastBackup), readNotices: without(readNotices), streakSeen: without(streakSeen) });
+  const { lastBackup, readNotices, streakSeen, bioLock } = usePrefs.getState();
+  setPrefs({ lastBackup: without(lastBackup), readNotices: without(readNotices), streakSeen: without(streakSeen), bioLock: without(bioLock) });
 };
 
 /** El ajuste de la app o el del sistema. El hook de Reanimated solo conoce el del sistema. */

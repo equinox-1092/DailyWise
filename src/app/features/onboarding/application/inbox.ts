@@ -39,16 +39,15 @@ export const makeInbox = ({ clock, remindersFrom, pendingSalary, detected }: Inb
       return true;
     };
     const all = reminders.filter(applies);
-    if (lastBackup) {
-      const day = limaToday(lastBackup);
-      all.push({
-        key: `respaldo-${lastBackup}`,
-        date: addDays(day, BACKUP_DAYS),
-        hour: BACKUP_HOUR,
-        title: t('{n} días sin respaldo', { n: diffDays(day, today) }),
-        body: t('Crea uno para no perder tus datos.'),
-      });
-    }
+    // Sin ninguno, se cuenta desde que empezó a usar la app.
+    const day = lastBackup ? limaToday(lastBackup) : profile.openingDate;
+    all.push({
+      key: `respaldo-${lastBackup ?? 0}`,
+      date: addDays(day, BACKUP_DAYS),
+      hour: BACKUP_HOUR,
+      title: t('{n} días sin respaldo', { n: diffDays(day, today) }),
+      body: t('Crea uno para no perder tus datos.'),
+    });
     const found = pending
       .filter((p) => p.date >= addDays(today, -INBOX_DAYS))
       .map((p): Notice => ({

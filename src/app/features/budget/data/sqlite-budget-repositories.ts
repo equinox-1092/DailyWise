@@ -22,11 +22,12 @@ const total = async (db: Db, sql: string, ...params: (string | number)[]): Promi
   (await db.getFirstAsync<{ total: number | null }>(sql, ...params))?.total ?? 0;
 
 // Pagos fijos reservados: solo el exceso sobre lo reservado cuenta contra el límite del día.
+// Una compra en cuotas cuenta por una cuota, la misma que calcula installmentCents.
 const activity = (db: Db, userId: number, from: string, to: string) =>
   db.getAllAsync<{ date: string; spentCents: number }>(
     `SELECT m.local_date AS date,
             SUM(CASE WHEN m.type <> 'GASTO' THEN 0
-                     WHEN m.fixed_occurrence_id IS NULL THEN m.amount_cents
+                     WHEN m.fixed_occurrence_id IS NULL THEN m.amount_cents - (m.amount_cents / m.installments) * (m.installments - 1)
                      ELSE MAX(0, m.amount_cents - COALESCE(o.amount_cents, 0)) END) AS spentCents
      FROM movements m LEFT JOIN fixed_occurrences o ON o.id = m.fixed_occurrence_id
      WHERE m.user_id = ? AND m.local_date BETWEEN ? AND ? AND m.deleted_at IS NULL
@@ -40,11 +41,20 @@ export const sqliteLedgerRepository = (db: Db): LedgerRepository => ({
   netBetween: (userId, from, before) =>
     total(
       db,
-      `SELECT SUM(CASE type WHEN 'INGRESO' THEN amount_cents ELSE -amount_cents END) AS total
-       FROM movements WHERE user_id = ? AND deleted_at IS NULL AND local_date >= ? AND local_date < ?`,
-      userId,
-      from,
-      before,
+      `SELECT SUM(amount) AS total FROM (
+         SELECT CASE type WHEN 'INGRESO' THEN amount_cents ELSE -amount_cents END AS amount
+         FROM movements WHERE user_id = ? AND deleted_at IS NULL AND card_id IS NULL AND local_date >= ? AND local_date < ?
+         UNION ALL
+         SELECT -amount_cents FROM card_payments WHERE user_id = ? AND local_date >= ? AND local_date < ?
+         UNION ALL
+         SELECT CASE direction WHEN 'DEBO' THEN amount_cents ELSE -amount_cents END
+         FROM debts WHERE user_id = ? AND deleted_at IS NULL AND moves_cash = 1 AND created_on >= ? AND created_on < ?
+         UNION ALL
+         SELECT CASE d.direction WHEN 'DEBO' THEN -p.amount_cents ELSE p.amount_cents END
+         FROM debt_payments p JOIN debts d ON d.id = p.debt_id
+         WHERE p.user_id = ? AND d.deleted_at IS NULL AND p.local_date >= ? AND p.local_date < ?
+       )`,
+      ...[1, 2, 3, 4].flatMap(() => [userId, from, before]),
     ),
 
   incomeBetween: (userId, from, before) =>

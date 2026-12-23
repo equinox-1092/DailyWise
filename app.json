@@ -2,7 +2,7 @@
   "expo": {
     "name": "DailyWise",
     "slug": "DailyWise",
-    "version": "1.4.2",
+    "version": "1.6.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "dailywise",
@@ -22,7 +22,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.dailywise.app",
-      "versionCode": 5,
+      "versionCode": 7,
       "allowBackup": false
     },
     "plugins": [
@@ -61,6 +61,20 @@
       ],
       "react-native-quick-crypto",
       "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Para tomar la foto de un recibo.",
+          "photosPermission": "Para elegir la foto de un recibo.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Para entrar sin escribir tu contraseña."
+        }
+      ],
       "./plugins/with-small-apk",
       "./plugins/with-release-signing",
       "./plugins/with-no-device-copy",

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="daily_widget_surface">#FFFFFF</color>
+  <color name="daily_widget_text">#202124</color>
+  <color name="daily_widget_muted">#5B5F5E</color>
+  <color name="daily_widget_primary">#0F766E</color>
+  <color name="daily_widget_on_primary">#FFFFFF</color>
+</resources>

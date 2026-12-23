@@ -2,7 +2,7 @@ import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
 import { limaToday } from '@/app/shared/domain/calendar';
 import { DomainError } from '@/app/shared/domain/errors';
 import type { CategoryRepository } from '@/app/features/categories/domain/category-repository';
-import type { Movement, MovementDraft } from '@/app/features/movements/domain/movement';
+import type { Movement, MovementDraft, PaymentMethod } from '@/app/features/movements/domain/movement';
 import type { MovementRepository } from '@/app/features/movements/domain/movement-repository';
 import type { DetectionRepository } from '@/app/features/detections/domain/detection-repository';
 import { DUPLICATE_WINDOW_MS, duplicateOf, fingerprintText } from '@/app/features/detections/domain/duplicates';
@@ -35,6 +35,7 @@ export interface DetectionsDeps {
   /** Casos de uso de movements: mismas validaciones, presupuesto y rachas que un registro manual. */
   addMovement: (userId: number, draft: MovementDraft, requestId: string) => Promise<Movement>;
   removeMovement: (userId: number, id: number) => Promise<unknown>;
+  cardFor: (userId: number, method: PaymentMethod, preferred?: number | null) => Promise<number | null>;
 }
 
 export interface PendingItem {
@@ -55,6 +56,7 @@ export const makeDetections = ({
   currentUser,
   addMovement,
   removeMovement,
+  cardFor,
 }: DetectionsDeps) => {
   const owned = async (userId: number, id: number): Promise<PendingMovement> => {
     const found = await detections.find(userId, id);
@@ -64,10 +66,12 @@ export const makeDetections = ({
 
   const suggest = async (userId: number, p: PendingMovement, active: ReadonlySet<number>): Promise<Suggestion> => {
     const last = p.counterparty && p.type !== 'INGRESO' ? await movements.lastExpenseAs(userId, p.counterparty) : null;
+    const paymentMethod = last?.paymentMethod ?? defaultMethod(p.source);
     return {
       categoryId: last && active.has(last.categoryId) ? last.categoryId : null,
       necessity: last?.necessity ?? null,
-      paymentMethod: last?.paymentMethod ?? defaultMethod(p.source),
+      paymentMethod,
+      cardId: await cardFor(userId, paymentMethod, last?.cardId),
     };
   };
 

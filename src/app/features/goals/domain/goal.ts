@@ -1,4 +1,4 @@
-import { addDays, diffDays, type LocalDate, maxDate } from '@/app/shared/domain/calendar';
+import { addDays, diffDays, isValidLocalDate, type LocalDate, maxDate } from '@/app/shared/domain/calendar';
 import { DomainError } from '@/app/shared/domain/errors';
 import { assertAmount, type Cents } from '@/app/shared/domain/money';
 
@@ -9,11 +9,14 @@ export interface Goal {
   createdOn: LocalDate;
   /** Suma de aportes menos retiros. Ese dinero ya no está disponible para gastar. */
   savedCents: Cents;
+  /** Para cuándo la quiere. null: sin fecha. */
+  deadline: LocalDate | null;
 }
 
 export interface GoalDraft {
   name: string;
   targetCents: Cents;
+  deadline?: LocalDate | null;
 }
 
 export interface Contribution {
@@ -31,7 +34,26 @@ export const validateGoal = (draft: GoalDraft, otherNames: readonly string[]): G
     throw new DomainError('NOMBRE_DUPLICADO', 'nombre');
   }
   assertAmount(draft.targetCents);
-  return { name, targetCents: draft.targetCents };
+  return { name, targetCents: draft.targetCents, deadline: draft.deadline };
+};
+
+/** Una fecha nueva debe ser futura. La que ya tenía la meta se acepta aunque haya pasado, para poder editar lo demás. */
+export const assertDeadline = (deadline: LocalDate | null | undefined, current: LocalDate | null, today: LocalDate): void => {
+  if (deadline == null || deadline === current) return;
+  if (!isValidLocalDate(deadline)) throw new DomainError('FECHA_INVALIDA', 'fecha');
+  if (deadline <= today) throw new DomainError('FECHA_PASADA', 'fecha');
+};
+
+export type GoalPlan = { kind: 'VENCIDA' } | { kind: 'POR_SEMANA'; cents: Cents };
+
+/** Cuánto apartar por semana para llegar a la fecha límite. null si no tiene fecha o ya se logró. */
+export const goalPlan = (goal: Pick<Goal, 'savedCents' | 'targetCents' | 'deadline'>, today: LocalDate): GoalPlan | null => {
+  const left = goal.targetCents - goal.savedCents;
+  if (goal.deadline === null || left <= 0) return null;
+  if (goal.deadline < today) return { kind: 'VENCIDA' };
+  // Semanas completas y monto hacia arriba: al revés, llegaría corto a la fecha.
+  const weeks = Math.max(1, Math.floor(diffDays(today, goal.deadline) / 7));
+  return { kind: 'POR_SEMANA', cents: Math.ceil(left / weeks) };
 };
 
 export const goalProgress = (g: Pick<Goal, 'savedCents' | 'targetCents'>): number =>

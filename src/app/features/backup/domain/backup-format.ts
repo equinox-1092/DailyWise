@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { addDays, addMonths, daysInMonth, diffDays, endOfMonth, isValidLocalDate, type LocalDate, monthOf } from '@/app/shared/domain/calendar';
 import { DomainError } from '@/app/shared/domain/errors';
 import { MAX_STORED_CENTS } from '@/app/shared/domain/money';
+import { CARD_NAME_MAX, INSTALLMENTS_MAX, withoutDigits } from '@/app/features/cards/domain/credit-card';
+import { DEBT_DIRECTIONS, PERSON_MAX } from '@/app/features/debts/domain/debt';
 import { CATEGORY_NAME_MAX } from '@/app/features/categories/domain/category';
 import { DESCRIPTION_MAX, NECESSITIES, NOTES_MAX, PAYMENT_METHODS } from '@/app/features/movements/domain/movement';
 import { nextMonthlyStreak } from '@/app/features/streaks/domain/monthly-streak';
@@ -12,8 +14,8 @@ import { nextMonthlyStreak } from '@/app/features/streaks/domain/monthly-streak'
  */
 export const BACKUP_FORMAT = 'dailywise-respaldo';
 export const BACKUP_VERSION = 1;
-/** Un respaldo real con 10 000 movimientos pesa ~3 MB; más que esto no es un respaldo de la app. */
-export const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
+/** Un respaldo con 10 000 movimientos pesa ~3 MB, y cada foto de recibo ~0.3 MB. Todo el archivo se lee en memoria: más que esto podría cerrar la app. */
+export const MAX_BACKUP_BYTES = 40 * 1024 * 1024;
 const MAX_ROWS = 200_000;
 
 const id = z.number().int().positive();
@@ -27,6 +29,7 @@ const nonNegative = cents(0);
 const signed = cents(-MAX_STORED_CENTS);
 const timestamp = z.number().int().min(0);
 const name = (max: number) => z.string().trim().min(1).max(max);
+const photoName = z.string().regex(/^[a-z0-9-]{1,60}\.jpg$/, 'foto');
 const rows = <T extends z.ZodType>(item: T) => z.array(item).max(MAX_ROWS);
 
 const paySchedule = z.strictObject({
@@ -67,6 +70,7 @@ export const backupSchema = z.strictObject({
   categories: rows(
     z.strictObject({ id, name: name(CATEGORY_NAME_MAX), icon: z.string().min(1).max(60), monthlyBudgetCents: nonNegative, sortOrder: z.number().int(), archived: z.boolean() }),
   ),
+  // Los campos con valor por defecto no existían en respaldos anteriores a la migración 007.
   fixedPayments: rows(
     z.strictObject({
       id,
@@ -77,7 +81,10 @@ export const backupSchema = z.strictObject({
       remindDaysBefore: z.number().int().min(0).max(15),
       startMonth: month,
       active: z.boolean(),
-    }),
+      frequency: z.enum(['SEMANAL', 'MENSUAL', 'ANUAL']).default('MENSUAL'),
+      anchorDate: date.nullable().default(null),
+      endDate: date.nullable().default(null),
+    }).refine((p) => (p.frequency === 'MENSUAL') === (p.anchorDate === null), 'vencimiento'),
   ),
   fixedOccurrences: rows(
     z.strictObject({ id, fixedPaymentId: id, dueDate: date, amountCents: amount, paidMovementId: id.nullable(), paidDate: date.nullable() }),
@@ -95,9 +102,40 @@ export const backupSchema = z.strictObject({
       notes: z.string().max(NOTES_MAX),
       fixedOccurrenceId: id.nullable(),
       createdAt: timestamp,
+      // Desde la migración 008.
+      cardId: id.nullable().default(null),
+      installments: z.number().int().min(1).max(INSTALLMENTS_MAX).default(1),
+      receipt: photoName.nullable().default(null),
     }),
   ),
-  goals: rows(z.strictObject({ id, name: name(40), targetCents: amount, createdOn: date, archivedAt: timestamp.nullable() })),
+  creditCards: rows(
+    z.strictObject({
+      id,
+      name: name(CARD_NAME_MAX).refine((v) => withoutDigits(v) === v, 'número en el nombre de una tarjeta'),
+      closingDay: z.number().int().min(1).max(31),
+      dueDay: z.number().int().min(1).max(31),
+      openingCents: nonNegative,
+      createdOn: date,
+      archived: z.boolean(),
+    }),
+  ).default([]),
+  cardPayments: rows(z.strictObject({ cardId: id, date, amountCents: amount, createdAt: timestamp })).default([]),
+  debts: rows(
+    z.strictObject({
+      id,
+      direction: z.enum(DEBT_DIRECTIONS),
+      person: name(PERSON_MAX),
+      amountCents: amount,
+      dueDate: date.nullable(),
+      movesCash: z.boolean(),
+      createdOn: date,
+      closedOn: date.nullable(),
+    }),
+  ).default([]),
+  debtPayments: rows(z.strictObject({ debtId: id, date, amountCents: amount, createdAt: timestamp })).default([]),
+  /** Fotos de recibos en base64, por nombre. Vacío si se creó sin fotos. */
+  photos: z.record(photoName, z.string().regex(/^\/9j\/[A-Za-z0-9+/]*={0,2}$/, 'foto')).default({}),
+  goals: rows(z.strictObject({ id, name: name(40), targetCents: amount, createdOn: date, archivedAt: timestamp.nullable(), deadline: date.nullable().default(null) })),
   savingsEntries: rows(z.strictObject({ date, amountCents: signed, goalId: id.nullable(), createdAt: timestamp })),
   budgetSnapshots: rows(
     z.strictObject({
@@ -145,7 +183,9 @@ const checkReferences = (b: Backup): string | null => {
   const occs = new Set(b.fixedOccurrences.map((o) => o.id));
   const movs = new Set(b.movements.map((m) => m.id));
   const goals = new Set(b.goals.map((g) => g.id));
-  if (![b.categories, b.fixedPayments, b.fixedOccurrences, b.movements, b.goals].every((t) => unique(t.map((r) => r.id)))) return 'ids repetidos';
+  const cards = new Set(b.creditCards.map((c) => c.id));
+  const debts = new Set(b.debts.map((d) => d.id));
+  if (![b.categories, b.fixedPayments, b.fixedOccurrences, b.movements, b.goals, b.creditCards, b.debts].every((t) => unique(t.map((r) => r.id)))) return 'ids repetidos';
   if (!unique(b.categories.map((c) => c.name.toLocaleLowerCase('es-PE')))) return 'categorías repetidas';
   if (!unique(b.fixedOccurrences.map((o) => `${o.fixedPaymentId}|${o.dueDate}`))) return 'vencimientos repetidos';
   if (![b.budgetSnapshots, b.dayConfirmations].every((t) => unique(t.map((r) => r.date))) || !unique(b.monthClosures.map((m) => m.month))) return 'fechas repetidas';
@@ -155,8 +195,11 @@ const checkReferences = (b: Backup): string | null => {
   for (const m of b.movements) {
     if (m.categoryId !== null && !cats.has(m.categoryId)) return 'movimiento sin categoría';
     if (m.fixedOccurrenceId !== null && !occs.has(m.fixedOccurrenceId)) return 'movimiento de un vencimiento que no existe';
+    if (m.cardId !== null && !cards.has(m.cardId)) return 'gasto con una tarjeta que no existe';
     if (m.type === 'GASTO' && (m.categoryId === null || m.necessity === null)) return 'gasto incompleto';
   }
+  if (b.cardPayments.some((p) => !cards.has(p.cardId))) return 'pago de una tarjeta que no existe';
+  if (b.debtPayments.some((p) => !debts.has(p.debtId))) return 'pago de una deuda que no existe';
   if (b.savingsEntries.some((s) => s.goalId !== null && !goals.has(s.goalId))) return 'aporte a una meta que no existe';
   return null;
 };
@@ -186,6 +229,12 @@ const checkRules = (b: Backup, today: LocalDate): string | null => {
   if (!b.categories.some((c) => !c.archived)) return 'ninguna categoría activa';
   // Ahorros y días confirmados no se revisan: el usuario no puede borrarlos, y un reloj mal puesto lo dejaría sin exportar.
   if (b.movements.some((m) => m.date < MIN_DATE || m.date > limit)) return 'fecha de un movimiento';
+  if ([...b.creditCards, ...b.debts].some((r) => r.createdOn < MIN_DATE || r.createdOn > limit)) return 'fecha de una tarjeta o deuda';
+  if (b.movements.some((m) => m.cardId !== null && (m.type !== 'GASTO' || m.paymentMethod !== 'CREDITO'))) return 'tarjeta en un movimiento que no es a crédito';
+  if (b.movements.some((m) => m.installments > (m.cardId === null ? 1 : m.amountCents))) return 'cuotas de un gasto';
+  const owed = new Map(b.debts.map((d) => [d.id, d.amountCents]));
+  for (const p of b.debtPayments) owed.set(p.debtId, (owed.get(p.debtId) ?? 0) - p.amountCents);
+  if ([...owed.values()].some((c) => c < 0)) return 'deuda pagada de más';
   const occs = new Map(b.fixedOccurrences.map((o) => [o.id, o]));
   const movs = new Map(b.movements.map((m) => [m.id, m]));
   if (b.movements.some((m) => m.fixedOccurrenceId !== null && occs.get(m.fixedOccurrenceId)?.paidMovementId !== m.id)) return 'gasto de un pago fijo pendiente';

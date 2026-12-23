@@ -34,6 +34,7 @@ export interface Suggestion {
   categoryId: number | null;
   necessity: Necessity | null;
   paymentMethod: PaymentMethod;
+  cardId: number | null;
 }
 
 /** Un movimiento a medio completar. */
@@ -49,6 +50,7 @@ export const draftFrom = (p: PendingMovement, s: Suggestion): PendingDraft => ({
   categoryId: s.categoryId,
   description: p.counterparty ?? '',
   paymentMethod: s.paymentMethod,
+  cardId: s.cardId,
   necessity: s.necessity,
   notes: p.reason ?? '',
   fixedOccurrenceId: null,

@@ -22,6 +22,8 @@ export interface ReminderChoices {
   resumen: boolean;
   /** Pagos detectados por confirmar. */
   detectados: boolean;
+  /** Un mes sin crear un respaldo. */
+  respaldo: boolean;
 }
 
 export interface Notifier {

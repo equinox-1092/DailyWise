@@ -10,12 +10,15 @@ import { useEffect, useState } from 'react';
 import { AppState, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
+import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
 import { getContainer, type Container } from '@/app/main/container';
 import { t } from '@/app/shared/i18n';
 import { IntroAnimada } from '@/app/shared/presentation/components/IntroAnimada';
 import { AppText, Button } from '@/app/shared/presentation/components/primitives';
+import { formatMoney } from '@/app/shared/presentation/format/format';
 import { markJsStart } from '@/app/shared/presentation/perf';
 import { usePrefs } from '@/app/shared/presentation/prefs';
+import { LockGate } from '@/app/main/session/lock-gate';
 import { useAppStore } from '@/app/main/session/app-store';
 import { ContainerProvider } from '@/app/main/session/container-context';
 import { SessionEffects } from '@/app/main/session/notices';
@@ -33,9 +36,21 @@ const boot = async (): Promise<Container> => {
   const user = await container.auth.restore();
   const state = user ? await container.onboarding.state(user.id) : { profile: null, tutorialSeen: false };
   useAppStore.getState().setSession({ user, profile: state.profile, tutorialSeen: state.tutorialSeen });
+  if (user && usePrefs.getState().bioLock[user.id]) useAppStore.getState().setLocked(true);
   void container.movements.purgeDeleted();
+  void container.debts.purgeDeleted();
   void container.detections.purge();
   return container;
+};
+
+/** Una semana por adelantado: el widget sigue bien aunque la app no se abra cada día. */
+const WIDGET_DAYS = 7;
+const updateWidget = async (container: Container, userId: number, profile: FinancialProfile) => {
+  const days = await container.budget.forecast(userId, profile, WIDGET_DAYS);
+  container.widget.show(
+    days.map(({ date, cents }) => ({ date, label: cents < 0 ? t('Te pasaste hoy por') : t('Disponible hoy'), amount: formatMoney(Math.abs(cents)) })),
+    t('Registrar gasto'),
+  );
 };
 
 export default function RootLayout() {
@@ -71,11 +86,20 @@ export default function RootLayout() {
   // Tras cada cambio de datos (y al abrir) se reprograman los recordatorios: vencimientos nuevos, ya pagados u otro idioma.
   const dataVersion = useAppStore((s) => s.dataVersion);
   const userId = user?.id;
+  const lastBackup = usePrefs((p) => (userId ? p.lastBackup[userId] : undefined));
   useEffect(() => {
     if (!container || !userId || !hasProfile) return;
     const timer = setTimeout(() => void container.onboarding.refreshReminders(userId).catch(() => undefined), 1000);
     return () => clearTimeout(timer);
-  }, [container, userId, hasProfile, dataVersion, lang]);
+  }, [container, userId, hasProfile, dataVersion, lang, lastBackup]);
+
+  // El widget muestra lo mismo que Inicio. Sin sesión no muestra ningún monto.
+  useEffect(() => {
+    if (!container) return;
+    if (!userId || !profile) return container.widget.clear();
+    const timer = setTimeout(() => void updateWidget(container, userId, profile).catch(() => undefined), 1000);
+    return () => clearTimeout(timer);
+  }, [container, userId, profile, dataVersion, lang]);
 
   // La racha se calcula una vez por cambio de datos para toda la app.
   useEffect(() => {
@@ -126,6 +150,8 @@ export default function RootLayout() {
               <Stack.Screen name="me-alcanza" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
               <Stack.Screen name="categorias" />
               <Stack.Screen name="pagos-fijos" />
+              <Stack.Screen name="tarjetas" />
+              <Stack.Screen name="deudas" />
               <Stack.Screen name="rachas" />
               <Stack.Screen name="avisos" />
               <Stack.Screen name="ajustes" />
@@ -157,6 +183,7 @@ export default function RootLayout() {
           </Stack>
           <SessionEffects />
           <ToastHost />
+          <LockGate />
         </ContainerProvider>
       </ThemeProvider>
     );

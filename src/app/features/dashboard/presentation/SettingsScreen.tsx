@@ -19,7 +19,7 @@ const THEME_LABEL: Record<Prefs['theme'], string> = { claro: msg('Claro'), oscur
 export const SettingsScreen = () => {
   const userId = useUserId();
   const profile = useProfile();
-  const { budget, categoryCatalog, detections, fixedPayments } = useContainer();
+  const { budget, cards, categoryCatalog, debts, detections, fixedPayments } = useContainer();
   const theme = usePrefs((p) => p.theme);
   const lang = usePrefs((p) => p.lang);
   const reminders = usePrefs((p) => p.reminders);
@@ -27,13 +27,18 @@ export const SettingsScreen = () => {
   const [exporting, setExporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const { data } = useAsync(async () => {
-    const [categories, payments, detection] = await Promise.all([
+    const [categories, payments, detection, cardList, debtList] = await Promise.all([
       categoryCatalog.listCategories(userId),
       fixedPayments.listFixedPayments(userId),
       detections.status(userId),
+      cards.list(userId),
+      debts.list(userId),
     ]);
     const active = payments.filter((p) => p.active);
-    return { detecting: detection.enabled && detection.granted, categories: categories.length, payments: active.length, total: active.reduce((sum, p) => sum + p.amountCents, 0) };
+    return {
+      cards: cardList.length,
+      debts: debtList.filter((d) => d.pendingCents > 0).length,
+      detecting: detection.enabled && detection.granted, categories: categories.length, payments: active.length, total: active.reduce((sum, p) => sum + p.amountCents, 0) };
   }, [userId]);
   const on = Object.entries(reminders).filter(([key, v]) => v && (key !== 'detectados' || detections.available())).length;
 
@@ -57,6 +62,8 @@ export const SettingsScreen = () => {
           value={data && (data.payments > 0 ? `${data.payments} · ${formatMoney(data.total)}` : '0')}
           onPress={() => router.push('/pagos-fijos')}
         />
+        <ListRow icon="credit-card-clock-outline" title={t('Tarjetas de crédito')} value={data && String(data.cards)} onPress={() => router.push('/tarjetas')} />
+        <ListRow icon="account-cash-outline" title={t('Deudas y préstamos')} value={data && String(data.debts)} onPress={() => router.push('/deudas')} />
         {detections.available() && (
           <ListRow
             icon="cellphone-check"

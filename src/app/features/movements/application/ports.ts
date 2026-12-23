@@ -1,0 +1,12 @@
+/** Fotos de recibos, en la carpeta privada de la app. El movimiento solo guarda el nombre del archivo. */
+export interface ReceiptStore {
+  /** Toma o elige una foto y la guarda reducida. null si el usuario cancela. */
+  pick(from: 'camara' | 'galeria'): Promise<string | null>;
+  uri(name: string): string;
+  /** En base64, para el respaldo. null si el archivo ya no está. */
+  read(name: string): Promise<string | null>;
+  /** Guarda una foto del respaldo con un nombre nuevo. */
+  write(base64: string): Promise<string>;
+  /** Borra las que no están en `used` y tienen más de `minAgeMs`. */
+  keepOnly(used: ReadonlySet<string>, minAgeMs: number): void;
+}
