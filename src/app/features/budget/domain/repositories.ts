@@ -16,11 +16,14 @@ export interface ProfileRepository {
 
 /** Consultas agregadas para el presupuesto. Todas calculadas con SQL. */
 export interface LedgerRepository {
-  /** Ingresos − gastos con fecha en [from, before). */
+  /**
+   * Cuánto cambió el saldo con fecha en [from, before): ingresos − gastos − pagos de tarjeta ± préstamos.
+   * Un gasto con tarjeta no lo mueve: lo mueve el pago de la tarjeta.
+   */
   netBetween(userId: number, from: LocalDate, before: LocalDate): Promise<Cents>;
   /** Ingresos con fecha en [from, before). */
   incomeBetween(userId: number, from: LocalDate, before: LocalDate): Promise<Cents>;
-  /** Gasto que cuenta contra el límite del día (sin pagos fijos reservados, salvo su exceso). */
+  /** Gasto que cuenta contra el límite del día (sin pagos fijos reservados, salvo su exceso). De una compra en cuotas, solo una. */
   spentOn(userId: number, date: LocalDate): Promise<Cents>;
   /** Días con algún movimiento en [from, to] y su gasto que cuenta (misma regla que spentOn). */
   activityBetween(userId: number, from: LocalDate, to: LocalDate): Promise<{ date: LocalDate; spentCents: Cents }[]>;

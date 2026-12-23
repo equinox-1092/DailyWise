@@ -27,7 +27,7 @@ const TODAY_ROWS = 4;
 export const HomeScreen = () => {
   const userId = useUserId();
   const profile = useProfile();
-  const { budget, categoryCatalog, fixedPayments, movements, savings } = useContainer();
+  const { budget, categoryCatalog, dues, fixedPayments, movements, savings } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
   const showToast = useAppStore((s) => s.showToast);
   const streak = useAppStore((s) => s.streak);
@@ -48,8 +48,10 @@ export const HomeScreen = () => {
       movements.page(userId, { month: monthOf(today), type: 'GASTO', limit: TODAY_ROWS }),
       categoryCatalog.listCategories(userId, true),
     ]);
+    const owed = (await dues(userId, home.budget.windowEnd)).filter((d) => d.kind !== 'ME_DEBEN');
     return {
       home,
+      owed,
       // Clave nueva con cada recarga: un segundo toque sobre datos viejos no registra dos veces.
       requestId: newRequestId(),
       pending: occurrences.filter((o) => !o.paidDate && o.dueDate <= home.budget.windowEnd),
@@ -162,10 +164,10 @@ export const HomeScreen = () => {
         />
       )}
 
-      {data.pending.length > 0 && (
+      {data.pending.length + data.owed.length > 0 && (
         <View style={{ gap: space.md }}>
-          <SectionTitle title={t('Por pagar')} right={<TextLink label={t('Ver todo')} onPress={() => router.push('/pagos-fijos')} />} />
-          <UpcomingPayments items={data.pending} today={home.today} onPay={setPicked} />
+          <SectionTitle title={t('Por pagar')} right={data.pending.length > 0 && <TextLink label={t('Ver todo')} onPress={() => router.push('/pagos-fijos')} />} />
+          <UpcomingPayments items={data.pending} dues={data.owed} today={home.today} onPay={setPicked} />
         </View>
       )}
 
@@ -190,8 +192,8 @@ export const HomeScreen = () => {
         occurrence={paying}
         payment={data.payments.find((p) => p.id === paying?.fixedPaymentId)}
         onClose={closePay}
-        onPay={async (o, p, cents, method) => {
-          await movements.payOccurrence(userId, o, p, cents, method);
+        onPay={async (o, p, cents, method, cardId) => {
+          await movements.payOccurrence(userId, o, p, cents, method, cardId);
           invalidate();
         }}
         onSettle={(o) => {

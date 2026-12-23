@@ -30,7 +30,7 @@ export const DeleteDataSheet = ({ visible, onClose }: { visible: boolean; onClos
   return (
     <Sheet visible={visible} onClose={close} title={t('¿Borrar todos tus datos?')}>
       <Notice tone="bad" icon="alert-outline" text={t('No se puede deshacer.')} />
-      <AppText>{t('Pierdes tu cuenta, movimientos, categorías, pagos fijos, metas y rachas de este teléfono.')}</AppText>
+      <AppText>{t('Pierdes tu cuenta, movimientos, fotos, categorías, pagos fijos, tarjetas, deudas, metas y rachas de este teléfono.')}</AppText>
       <Button
         label={t('Crear un respaldo antes')}
         icon="content-save-outline"

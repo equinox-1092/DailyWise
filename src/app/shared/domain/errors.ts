@@ -36,7 +36,14 @@ export type DomainErrorCode =
   | 'RESPALDO_CLAVE'
   | 'CONTRASENA_ACTUAL'
   | 'FALTAN_DATOS'
-  | 'DETECCION_NO_DISPONIBLE';
+  | 'DETECCION_NO_DISPONIBLE'
+  | 'CUOTAS_INVALIDAS'
+  | 'NOMBRE_CON_NUMEROS'
+  | 'TARJETA_CON_DEUDA'
+  | 'PAGO_MAYOR_DEUDA'
+  | 'MONTO_MENOR_PAGADO'
+  | 'CAMARA_SIN_PERMISO'
+  | 'RESPALDO_FOTOS';
 
 export class DomainError extends Error {
   constructor(

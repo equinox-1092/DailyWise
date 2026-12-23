@@ -2,13 +2,18 @@ import { openDatabase, sqliteUnitOfWork } from '@/app/shared/data/sqlite/open-da
 import { androidNotificationReader, sha256 } from '@/app/features/detections/data/android-notification-reader';
 import { sqliteDetectionRepository } from '@/app/features/detections/data/sqlite-detection-repository';
 import { argon2PasswordHasher } from '@/app/features/auth/data/argon2-password-hasher';
+import { expoBiometrics } from '@/app/features/auth/data/expo-biometrics';
 import { secureAttemptStore } from '@/app/features/auth/data/secure-attempt-store';
 import { secureSessionStore } from '@/app/features/auth/data/secure-session-store';
 import { sqliteUserRepository } from '@/app/features/auth/data/sqlite-user-repository';
 import { sqliteLedgerRepository, sqliteSavingsRepository } from '@/app/features/budget/data/sqlite-budget-repositories';
 import { sqliteProfileRepository } from '@/app/features/budget/data/sqlite-profile-repository';
 import { sqliteCategoryRepository } from '@/app/features/categories/data/sqlite-category-repository';
+import { androidDailyWidget } from '@/app/features/budget/data/android-daily-widget';
+import { sqliteCardRepository } from '@/app/features/cards/data/sqlite-card-repository';
+import { sqliteDebtRepository } from '@/app/features/debts/data/sqlite-debt-repository';
 import { sqliteFixedPaymentRepository } from '@/app/features/fixed-payments/data/sqlite-fixed-payment-repository';
+import { expoReceiptStore } from '@/app/features/movements/data/expo-receipt-store';
 import { seedMovements } from '@/app/features/movements/data/seed-movements';
 import { sqliteMovementRepository } from '@/app/features/movements/data/sqlite-movement-repository';
 import { expoNotifier } from '@/app/features/onboarding/data/expo-notifier';
@@ -34,6 +39,7 @@ const createContainer = async () => {
     session: secureSessionStore,
     currentUser: async () => useAppStore.getState().user?.id ?? secureSessionStore.load(),
     attempts: secureAttemptStore,
+    biometrics: expoBiometrics,
     notifier: expoNotifier,
     reminderChoices: () => usePrefs.getState().reminders,
     lastBackup: (userId) => usePrefs.getState().lastBackup[userId],
@@ -45,6 +51,10 @@ const createContainer = async () => {
     ledger: sqliteLedgerRepository(db),
     savings: sqliteSavingsRepository(db),
     fixedPayments: sqliteFixedPaymentRepository(db),
+    cards: sqliteCardRepository(db),
+    debts: sqliteDebtRepository(db),
+    receipts: expoReceiptStore,
+    widget: androidDailyWidget,
     streaks: sqliteStreakRepository(db),
     goals: sqliteGoalRepository(db),
     backups: sqliteBackupRepository(db),

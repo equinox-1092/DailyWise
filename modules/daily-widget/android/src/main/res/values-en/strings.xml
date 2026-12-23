@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="daily_widget_name">Available today</string>
+  <string name="daily_widget_open">Open DailyWise</string>
+  <string name="daily_widget_description">What you can spend today and a button to add an expense.</string>
+</resources>

@@ -16,11 +16,14 @@ interface MovementRow {
   necessity: Necessity | null;
   notes: string;
   fixed_occurrence_id: number | null;
+  card_id: number | null;
+  installments: number;
+  receipt: string | null;
   created_at: number;
 }
 
 const COLUMNS =
-  'id, user_id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, created_at';
+  'id, user_id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, card_id, installments, receipt, created_at';
 
 /** Igual que `foldText`: sin tildes y en minúsculas. */
 const folded = (column: string) =>
@@ -38,18 +41,21 @@ const toMovement = (r: MovementRow): Movement => ({
   necessity: r.necessity,
   notes: r.notes,
   fixedOccurrenceId: r.fixed_occurrence_id,
+  cardId: r.card_id,
+  installments: r.installments,
+  receipt: r.receipt,
   createdAt: r.created_at,
 });
 
 const draftParams = (d: MovementDraft) =>
-  [d.type, d.amountCents, d.date, d.categoryId, d.description, d.paymentMethod, d.necessity, d.notes] as const;
+  [d.type, d.amountCents, d.date, d.categoryId, d.description, d.paymentMethod, d.necessity, d.notes, d.cardId ?? null, d.installments ?? 1, d.receipt ?? null] as const;
 
 export const sqliteMovementRepository = (db: Db): MovementRepository => ({
   async add(userId, draft, createdAt, requestId) {
     const result = await db.runAsync(
       `INSERT INTO movements (user_id, type, amount_cents, local_date, category_id, description, payment_method,
-         necessity, notes, fixed_occurrence_id, created_at, request_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+         necessity, notes, card_id, installments, receipt, fixed_occurrence_id, created_at, request_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
       userId,
       ...draftParams(draft),
       draft.fixedOccurrenceId,
@@ -61,13 +67,13 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
       if (!saved) throw new Error('movimiento no guardado');
       return toMovement(saved);
     }
-    return { ...draft, id: result.lastInsertRowId, userId, createdAt };
+    return { ...draft, cardId: draft.cardId ?? null, installments: draft.installments ?? 1, receipt: draft.receipt ?? null, id: result.lastInsertRowId, userId, createdAt };
   },
 
   async update(userId, id, draft) {
     await db.runAsync(
       `UPDATE movements SET type = ?, amount_cents = ?, local_date = ?, category_id = ?, description = ?,
-         payment_method = ?, necessity = ?, notes = ?
+         payment_method = ?, necessity = ?, notes = ?, card_id = ?, installments = ?, receipt = ?
        WHERE id = ? AND user_id = ?`,
       ...draftParams(draft),
       id,
@@ -197,24 +203,24 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
   },
 
   async lastExpenseDefaults(userId) {
-    const row = await db.getFirstAsync<{ category_id: number; payment_method: PaymentMethod }>(
-      `SELECT category_id, payment_method FROM movements
+    const row = await db.getFirstAsync<{ category_id: number; payment_method: PaymentMethod; card_id: number | null }>(
+      `SELECT category_id, payment_method, card_id FROM movements
        WHERE user_id = ? AND type = 'GASTO' AND deleted_at IS NULL AND fixed_occurrence_id IS NULL
        ORDER BY local_date DESC, id DESC LIMIT 1`,
       userId,
     );
-    return row ? { categoryId: row.category_id, paymentMethod: row.payment_method } : null;
+    return row ? { categoryId: row.category_id, paymentMethod: row.payment_method, cardId: row.card_id } : null;
   },
 
   async lastExpenseAs(userId, description) {
-    const row = await db.getFirstAsync<{ category_id: number; payment_method: PaymentMethod; necessity: Necessity }>(
-      `SELECT category_id, payment_method, necessity FROM movements
+    const row = await db.getFirstAsync<{ category_id: number; payment_method: PaymentMethod; card_id: number | null; necessity: Necessity }>(
+      `SELECT category_id, payment_method, card_id, necessity FROM movements
        WHERE user_id = ? AND type = 'GASTO' AND deleted_at IS NULL AND fixed_occurrence_id IS NULL AND description = ? COLLATE NOCASE
        ORDER BY local_date DESC, id DESC LIMIT 1`,
       userId,
       description,
     );
-    return row ? { categoryId: row.category_id, paymentMethod: row.payment_method, necessity: row.necessity } : null;
+    return row ? { categoryId: row.category_id, paymentMethod: row.payment_method, cardId: row.card_id, necessity: row.necessity } : null;
   },
 
   async findSimilar(userId, type, amountCents, date) {
@@ -235,5 +241,9 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
       userId,
     );
     return row !== null;
+  },
+
+  async receipts() {
+    return (await db.getAllAsync<{ receipt: string }>('SELECT receipt FROM movements WHERE receipt IS NOT NULL')).map((r) => r.receipt);
   },
 });

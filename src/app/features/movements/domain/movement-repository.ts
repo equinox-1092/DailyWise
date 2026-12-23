@@ -62,10 +62,12 @@ export interface MovementRepository {
   monthlyFlow(userId: number, from: LocalDate, to: LocalDate): Promise<MonthFlow[]>;
   /** Gasto del día a día (sin pagos fijos) por fecha, solo días con gasto. */
   dailySpendBetween(userId: number, from: LocalDate, to: LocalDate): Promise<{ date: LocalDate; cents: Cents }[]>;
-  lastExpenseDefaults(userId: number): Promise<{ categoryId: number; paymentMethod: PaymentMethod } | null>;
+  lastExpenseDefaults(userId: number): Promise<{ categoryId: number; paymentMethod: PaymentMethod; cardId: number | null } | null>;
   /** Lo elegido en el último gasto con esa descripción. */
-  lastExpenseAs(userId: number, description: string): Promise<{ categoryId: number; paymentMethod: PaymentMethod; necessity: Necessity } | null>;
+  lastExpenseAs(userId: number, description: string): Promise<{ categoryId: number; paymentMethod: PaymentMethod; cardId: number | null; necessity: Necessity } | null>;
   /** El último con el mismo tipo, monto y fecha. */
   findSimilar(userId: number, type: MovementType, amountCents: Cents, date: LocalDate): Promise<Movement | null>;
   hasAny(userId: number): Promise<boolean>;
+  /** Fotos en uso en todo el teléfono, también las de movimientos que aún se pueden deshacer. */
+  receipts(): Promise<string[]>;
 }

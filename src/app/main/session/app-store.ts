@@ -24,6 +24,8 @@ interface AppState {
   tutorialSeen: boolean;
   /** La intro de marca terminó (o no se reprodujo): las pantallas pueden empezar su entrada. */
   introDone: boolean;
+  /** Hay sesión, pero falta la huella o la contraseña para verla. */
+  locked: boolean;
   /** Sube tras cada escritura: las pantallas que lo leen recargan sus datos. */
   dataVersion: number;
   toast: Toast | null;
@@ -40,6 +42,7 @@ interface AppState {
   setProfile: (profile: FinancialProfile) => void;
   setTutorialSeen: (seen: boolean) => void;
   setIntroDone: () => void;
+  setLocked: (locked: boolean) => void;
   setStreak: (streak: StreakSummary | null) => void;
   invalidate: () => void;
   showToast: (t: Omit<Toast, 'id'>) => void;
@@ -51,6 +54,7 @@ export const useAppStore = create<AppState>((set) => ({
   profile: null,
   tutorialSeen: false,
   introDone: false,
+  locked: false,
   dataVersion: 0,
   toast: null,
   streak: null,
@@ -62,6 +66,7 @@ export const useAppStore = create<AppState>((set) => ({
   setSession: (s) =>
     set((st) => ({
       ...s,
+      locked: false,
       // Un aviso de la sesión anterior (y su "Deshacer") no pasa a la siguiente.
       toast: null,
       streak: null,
@@ -76,6 +81,7 @@ export const useAppStore = create<AppState>((set) => ({
   /** null: no se pudo calcular. Se conserva la anterior para no parpadear. */
   setStreak: (streak) => set((st) => ({ streak: streak ?? st.streak, streakFailed: streak === null })),
   setIntroDone: () => set({ introDone: true }),
+  setLocked: (locked) => set({ locked }),
   invalidate: () => set((st) => ({ dataVersion: st.dataVersion + 1 })),
   showToast: (t) => set({ toast: { ...t, id: Date.now() } }),
   hideToast: () => set({ toast: null }),

@@ -1,6 +1,7 @@
 import { addDays, dateInMonth, diffDays, type LocalDate, limaToday, monthOf, startOfWeek } from '@/app/shared/domain/calendar';
 import { DEFAULT_CATEGORIES } from '@/app/features/categories/domain/category';
 import { type FinancialProfile, payDatesBetween } from '@/app/features/budget/domain/financial-profile';
+import type { Due } from '@/app/shared/domain/due';
 import { DomainError } from '@/app/shared/domain/errors';
 import {
   profileEditSteps,
@@ -12,7 +13,7 @@ import {
 import { draftToProfile, setupSuggestions } from '@/app/features/onboarding/domain/setup-preview';
 import { newOccurrence } from '@/app/features/fixed-payments/domain/fixed-payment';
 import { ensureOccurrences } from '@/app/features/fixed-payments/application/fixed-occurrences';
-import { t } from '@/app/shared/i18n';
+import { msg, t } from '@/app/shared/i18n';
 import type { Notifier, Reminder, ReminderChoices } from './ports';
 import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
 import type { LedgerRepository, ProfileRepository } from '@/app/features/budget/domain/repositories';
@@ -34,6 +35,8 @@ export interface OnboardingDeps {
   ledger: LedgerRepository;
   /** Días marcados con "Hoy no gasté". Lo provee el contexto streaks. */
   noSpendDays: (userId: number, from: LocalDate, to: LocalDate) => Promise<LocalDate[]>;
+  /** Tarjetas y deudas por pagar o cobrar hasta `until`. */
+  dues: (userId: number, until: LocalDate) => Promise<Due[]>;
 }
 
 const REMINDER_DAYS_AHEAD = 45;
@@ -44,6 +47,12 @@ const DAILY_HOUR = 21;
 const WEEKLY_HOUR = 19;
 /** Cada cuántos días sin respaldo suena el teléfono. La bandeja avisa antes, a los 7. */
 const BACKUP_EVERY_DAYS = 30;
+
+const DUE_NOTICE_DAYS = 1;
+const DUE_TEXT = {
+  late: { pay: msg('Venció el {date}. Regístralo al pagarlo.'), collect: msg('Quedó para el {date}. Regístralo al cobrarlo.') },
+  next: { pay: msg('Vence el {date}. Regístralo al pagarlo.'), collect: msg('Queda para el {date}. Regístralo al cobrarlo.') },
+};
 
 const dateText = (d: LocalDate) => d.split('-').reverse().join('/');
 
@@ -82,7 +91,7 @@ export const profileToDraft = (p: FinancialProfile, today: LocalDate): SetupDraf
 
 /** Registro inicial: tutorial, configuración guiada, cambio de perfil, ayudas y recordatorios. */
 export const makeOnboarding = (deps: OnboardingDeps) => {
-  const { clock, profiles, setup, categories, fixedPayments, ledger, noSpendDays, notifier, reminderChoices, lastBackup, uow } = deps;
+  const { clock, profiles, setup, categories, fixedPayments, ledger, noSpendDays, dues, notifier, reminderChoices, lastBackup, uow } = deps;
   const today = () => limaToday(clock.now());
 
   const createCategoriesAndPayments = async (userId: number, draft: SetupDraft, date: LocalDate) => {
@@ -136,6 +145,19 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
             : t('Vence el {date}. Regístralo al pagarlo.', { date: dateText(o.dueDate) }),
         amountCents: o.amountCents,
       }));
+    if (choices.pagos) {
+      for (const d of await dues(userId, until)) {
+        const mine = d.kind !== 'ME_DEBEN';
+        reminders.push({
+          key: `${d.kind === 'TARJETA' ? 'tarjeta' : 'deuda'}-${d.id}-${d.dueDate}`,
+          date: addDays(d.dueDate, -DUE_NOTICE_DAYS),
+          hour: REMINDER_HOUR,
+          title: d.kind === 'TARJETA' ? t('Tarjeta: {name}', { name: d.name }) : mine ? t('Deuda con {name}', { name: d.name }) : t('Cobrar a {name}', { name: d.name }),
+          body: t(d.dueDate < today() ? DUE_TEXT.late[mine ? 'pay' : 'collect'] : DUE_TEXT.next[mine ? 'pay' : 'collect'], { date: dateText(d.dueDate) }),
+          amountCents: d.amountCents,
+        });
+      }
+    }
     if (choices.sueldo && profile?.fixedIncome) {
       for (const payDate of payDatesBetween(profile.fixedIncome.schedule, date, until)) {
         reminders.push({

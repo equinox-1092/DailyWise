@@ -13,7 +13,7 @@ DailyWise turns your balance, your fixed payments and your savings target into *
 ## How today's number is made
 
 ```
-today = (available − pending savings − pending fixed payments − cushion) ÷ days until payday
+today = (available − pending savings − pending payments − cushion) ÷ days until payday
 ```
 
 With S/ 1,900 available, S/ 200 of savings still to set aside, S/ 210 of bills due before payday, a S/ 50 cushion and 14 days to cover, you can spend **S/ 102.85** today. The number is fixed when the day starts: what you spend today lowers what is left today, and tomorrow's number is recomputed from your real balance, so whatever you don't spend is spread across the remaining days.
@@ -25,6 +25,10 @@ The four income and expense profiles, the negative case and every invariant are 
 - **Register in 2 or 3 taps:** the "+" button opens the number pad with last time's category and payment method already chosen.
 - **Search** your whole history by text or amount, and **repeat** a movement with one swipe.
 - **Fixed payments** (weekly, monthly or yearly, with an optional end date) with due dates and local reminders, reserved before they fall due.
+- **Credit cards:** closing day, payment day and installments. A card expense lowers your balance when you pay the card, and what falls due before payday is reserved. No interest is calculated.
+- **Debts and loans:** who owes you and whom you owe. Lending is not spending and borrowing is not income.
+- **Receipt photos** on an expense, stored on the phone and optional in the backup.
+- **Android widget** with "Disponible hoy" and a "+" button, and **fingerprint unlock**.
 - **Savings target and goals**, with how much to put away each week if you set a deadline, set aside without counting the same money twice.
 - **Streaks:** a daily streak with 2 automatic protectors a month, and a monthly savings streak.
 - **"¿Me alcanza?"** (Can I afford it?): tests a purchase against today and tomorrow without saving anything.
@@ -49,13 +53,13 @@ Details: [folder structure and dependency rule](docs/ARCHITECTURE.md#1-folder-st
 | State and validation | zustand, zod | Session state; form validation and backup import |
 | Storage | expo-sqlite (WAL, `PRAGMA user_version` migrations) | All data, local and offline |
 | Security | react-native-quick-crypto (Argon2id), expo-secure-store | Password hashing and encrypted backups; session id in the Android Keystore |
-| Device features | expo-notifications, expo-print, expo-sharing, expo-file-system, expo-document-picker | Payment reminders, PDF reports, CSV and backup sharing, restoring a backup |
+| Device features | expo-notifications, expo-print, expo-sharing, expo-file-system, expo-document-picker, expo-image-picker, expo-image-manipulator, expo-local-authentication | Receipt photos, fingerprint unlock, payment reminders, PDF reports, CSV and backup sharing, restoring a backup |
 | Icons | @expo/vector-icons (Material Community Icons) | Outline icons, filled for the active tab |
 | Quality | jest-expo, `node:sqlite`, ESLint 9 | Domain and SQLite flow tests; the dependency rule between layers |
 
 ## Diagrams
 
-Generated from the source code at commit `b7785de`, before the redesign: they do not show the settings screens, the encrypted backup, the fixed payments → categories dependency, or the welcome screen that now sits between the tutorial and the setup of a new account. The labels are in Spanish, like the app. Click an image to open it at full size.
+Generated from the source code at commit `b7785de`, before the redesign: they do not show the settings screens, the encrypted backup, the fixed payments → categories dependency, credit cards, debts, receipt photos, the widget, or the welcome screen that now sits between the tutorial and the setup of a new account. The labels are in Spanish, like the app. Click an image to open it at full size.
 
 **Architecture.** The JS process, its composition root, the use cases and the native services around them.
 

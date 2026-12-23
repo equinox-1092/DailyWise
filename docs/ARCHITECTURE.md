@@ -34,7 +34,9 @@ src/app/
 │  ├─ auth/                     # user, Argon2id, session in secure-store, sign in / sign up, change password, delete account
 │  ├─ categories/               # categories and monthly budget
 │  ├─ fixed-payments/           # fixed payments and their due dates
-│  ├─ movements/                # income and expenses, register, paginated list, pay a due date
+│  ├─ cards/                    # credit cards, statements, installments and card payments
+│  ├─ debts/                    # money lent and borrowed, with partial payments
+│  ├─ movements/                # income and expenses, register, paginated list, pay a due date, receipt photos
 │  ├─ budget/                   # financial profile, daily budget, savings, traffic light
 │  ├─ onboarding/               # tutorial, initial setup, profile change, reminders
 │  ├─ streaks/                  # (Phase 2) daily streak, protectors, monthly streak
@@ -103,12 +105,18 @@ Rules that apply to every table:
 | `movements` | id, user_id, type (`INGRESO`/`GASTO`), amount_cents CHECK > 0, local_date, category_id, description, payment_method (`EFECTIVO`/`YAPE_PLIN`/`DEBITO`/`CREDITO`), necessity (`NECESARIO`/`OPCIONAL`/`INNECESARIO`, NULL for income), notes, fixed_occurrence_id NULL, created_at, updated_at, deleted_at | **Partial** indexes `WHERE deleted_at IS NULL`: (user_id, local_date DESC, id DESC) for the list and pagination; (user_id, type, local_date) for totals; (user_id, category_id, local_date) for the per-category budget |
 | `fixed_payments` | id, user_id, name, amount_cents, category_id, frequency (`SEMANAL`/`MENSUAL`/`ANUAL`), due_day, anchor_date, end_date, remind_days_before, start_month, active | Migration 007. `anchor_date` is the first due date of weekly and yearly payments (NULL for monthly, which use `due_day`). At most one occurrence per week (weekly) or month (the rest) |
 | `fixed_payment_occurrences` | id, user_id, fixed_payment_id, due_date, amount_cents, paid_movement_id NULL, paid_date NULL, paid_outside_app (bool) | UNIQUE(fixed_payment_id, due_date); index (user_id, due_date) |
+| `credit_cards` | id, user_id, name, closing_day, due_day, opening_cents, created_on, archived | Migration 008. `opening_cents` is what was already owed when the card was added |
+| `card_payments` | id, user_id, card_id, local_date, amount_cents, created_at | index (user_id, local_date) |
+| `debts` | id, user_id, direction (`ME_DEBEN`/`DEBO`), person, amount_cents, due_date NULL, moves_cash, created_on, closed_on NULL, deleted_at | Migration 008. `moves_cash = 0`: the money had already moved before it was added |
+| `debt_payments` | id, user_id, debt_id, local_date, amount_cents, created_at | index (user_id, local_date) |
 | `savings_entries` | id, user_id, local_date, amount_cents (+ sets aside / − withdraws), goal_id NULL (NULL = the month's savings), source_movement_id NULL | index (user_id, local_date). Holds both set-aside savings and goal contributions |
 | `goals` | id, user_id, name, target_cents CHECK > 0, created_on, archived_at, deadline NULL | Phase 2. The saved amount is summed from `savings_entries` (index `ix_sav_goal`) |
 | `daily_budget_snapshots` | PK(user_id, local_date), budget_cents, shortfall_cents, available_cents, pending_savings_cents, pending_fixed_cents, cushion_cents, days_to_cover, computed_at | `WITHOUT ROWID`. **This is what keeps the budget from changing during the day.** It also backs the "?" button |
 | `day_confirmations` | PK(user_id, local_date), created_at | "Hoy no gasté" (I didn't spend today), only for today |
 | `month_closures` | PK(user_id, month 'YYYY-MM'), daily_streak_end, daily_best_end, savings_outcome, monthly_streak_end, monthly_best_end, closed_at | Phase 2. Never modified once written. There is no per-day table: the current month is recomputed |
 | `help_seen` | PK(user_id, key), seen_at | Shows each contextual help only once |
+
+Migration 008 also adds to `movements`: `card_id` (NULL unless it is an expense paid with a tracked card), `installments` (1 to 60) and `receipt` (file name of the photo).
 
 **Delete with undo:** soft delete (`deleted_at`) plus a 5 s notice with a "Deshacer" (Undo) button. On startup the app purges rows deleted more than 24 h ago. Thanks to the partial indexes, deleted rows do not affect queries.
 
@@ -124,17 +132,18 @@ Rules that apply to every table:
 ### Definitions (in cents)
 
 ```
-saldo            = saldo_inicial + Σ ingresos − Σ gastos                       (real money)
+saldo            = saldo_inicial + Σ ingresos − Σ gastos sin tarjeta − Σ pagos de tarjeta ± préstamos   (real money)
 apartado         = Σ savings_entries (month's savings + goals, everything accumulated)
 disponible       = saldo − apartado
 ahorro_pendiente = max(0, meta_ahorro_mes − apartado_este_mes_sin_metas)
 fijos_pendientes = Σ UNPAID occurrences with due_date ≤ fin_ventana  (overdue ones included)
-numerador        = disponible − ahorro_pendiente − fijos_pendientes − colchón
+por_pagar        = Σ card dues and own debts with due date ≤ fin_ventana  (overdue ones included)
+numerador        = disponible − ahorro_pendiente − fijos_pendientes − por_pagar − colchón
 presupuesto_hoy  = numerador ≥ 0 ? floor(numerador / días_a_cubrir) : 0
 falta            = numerador < 0 ? −numerador : 0         (the TOTAL shortfall, not per day)
 ```
 
-Glossary: `saldo` balance, `saldo_inicial` opening balance, `ingresos` income, `gastos` expenses, `apartado` set aside, `disponible` available, `ahorro_pendiente` pending savings, `meta_ahorro_mes` monthly savings target, `fijos_pendientes` pending fixed payments, `fin_ventana` window end, `numerador` numerator, `colchón` cushion, `presupuesto_hoy` today's budget, `días_a_cubrir` days to cover, `falta` shortfall.
+Glossary: `saldo` balance, `saldo_inicial` opening balance, `ingresos` income, `gastos` expenses, `apartado` set aside, `disponible` available, `ahorro_pendiente` pending savings, `meta_ahorro_mes` monthly savings target, `fijos_pendientes` pending fixed payments, `por_pagar` cards and debts to pay (stored together with `fijos_pendientes` in `pending_fixed_cents`), `préstamos` money lent (−) or borrowed (+) and its payments with the opposite sign, `fin_ventana` window end, `numerador` numerator, `colchón` cushion, `presupuesto_hoy` today's budget, `días_a_cubrir` days to cover, `falta` shortfall.
 
 ### Invariants
 
@@ -434,10 +443,11 @@ Domain tests (jest):
 
 ### JSON backup and import (Ajustes → Respaldo y restauración)
 - **Contents:** profile, categories (archived too), fixed payments (inactive too), occurrences, movements, goals (deleted ones too, because their contributions reference them), savings, budgets fixed per day, "Hoy no gasté" confirmations, closed months and help already seen.
-- Fields added by migration 007 have defaults, so older backups still restore.
+- Fields added by migrations 007 and 008 have defaults, so older backups still restore.
+- **Receipt photos** are optional ("Incluir fotos de recibos") and go inside the JSON in base64. If they do not fit, saving fails and says so; photos are never left out silently. Restoring writes the files first, with new names, and only then replaces the data.
 - **Never included:** password, salt, session, or a half-finished setup. Deleted movements pending undo are not included either; a fixed payment paid with one of them is backed up as pending.
 - **Validation before touching anything** (`backup/domain/backup-format.ts`, strict zod):
-  - maximum size 20 MB, read from the picker before the file is opened;
+  - maximum size 40 MB, read from the picker before the file is opened;
   - known format and version, and a database no newer than the app;
   - integer amounts in cents within the cap, real dates, text with the same limits as the app, enums and unknown fields;
   - the complete profile (consistent income type, paydays matching the frequency, savings ≤ 100 %);
@@ -468,6 +478,7 @@ The visual direction is in [DESIGN.md](DESIGN.md).
 - **Change password:** checks the current one, then stores a new Argon2id hash.
 - **Wrong passwords:** after 5 in a row for a username, login and change password wait 30 s, then 1 min after each further failure. Sign up waits the same way after 5 taken usernames. The count lives in secure-store, so closing the app does not reset it. The wait uses a clock that only moves forward, so changing the phone's time does not skip it; reopening the app starts the wait again.
 - **Android copies:** `plugins/with-no-device-copy.js` excludes all app data from cloud backup and phone-to-phone transfer. It replaces the expo-secure-store rules, so do not remove it alone. To move to another phone, use the app backup.
+- **Fingerprint** (Ajustes → Seguridad): asks on a cold start and after 5 minutes in the background. It only covers the screen: the session stays open, so payments are still detected. The password always works, with the same wait after failures. Only Android class 3 (strong) biometrics are accepted, and the phone's PIN is not an alternative.
 - **Delete my data** (Ajustes → Borrar mis datos): the user types BORRAR (DELETE in English). Every table of that user and the account are deleted in one transaction, then the session and the scheduled reminders are cleared.
 
 ### Encrypted backup
@@ -484,6 +495,34 @@ The visual direction is in [DESIGN.md](DESIGN.md).
 - `backup/data/__tests__/aes-backup-cipher.test.ts`: the encrypted backup.
 - `shared/i18n/__tests__/i18n.test.ts`: every text has an English version.
 - `theme/__tests__/contrast.test.ts`: AA contrast in both themes.
+
+## 12b. Cards, debts, receipts and widget
+
+### Credit cards (`features/cards`)
+- A purchase goes into the first closing date on or after it; the statement is due on the first payment day after that closing. Installment `k` goes into the `k`-th following statement, and leftover cents go into the first one.
+- Payments cover the oldest statement first. Nothing about statements is stored: `cardDues` derives them from purchases and payments.
+- In the day's spending a purchase counts as one installment; in the month's totals it counts in full.
+- An expense with `CREDITO` and no card behaves as before migration 008: it lowers the balance the same day.
+- No interest or fees: each bank computes them differently. The user adds them as an expense.
+- A card with debt cannot be deleted.
+- The name rejects every digit (form, use case and backup import), so a card number is never stored there. There is no field for the number, CVV or expiry date.
+
+### Debts (`features/debts`)
+- Lending lowers the balance and borrowing raises it, but neither is an expense or income. Payments do the opposite.
+- What you owe is reserved if it falls due before payday. What others owe you is never counted, because it may not arrive.
+- Closing a debt keeps the balance as it is. Deleting it undoes everything it moved.
+
+### Receipt photos (`movements/data/expo-receipt-store.ts`)
+- Resized to 1400 px and saved as JPEG in the app's private folder. Re-encoding also removes the location stored by the camera.
+- On startup the app deletes photos that no movement uses and are more than 1 hour old.
+
+### Widget (`modules/daily-widget`)
+- The native side computes nothing. After each data change the app sends the text for today and the next 6 days (`budget.forecast`), and the widget picks today's in Lima time. After that it shows "Abre DailyWise".
+- Android refreshes it every 30 minutes, so at midnight it can lag by that much. Signing out clears it.
+
+### Tests
+- `cards/domain/__tests__/credit-card.test.ts`: closing and due dates, short months, installments.
+- `main/__tests__/cards-debts-flow.test.ts`: balance, reserve, reminders, widget days, photos and backup.
 
 ## 13. Detected transactions (Android)
 

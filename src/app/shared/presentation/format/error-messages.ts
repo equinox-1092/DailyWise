@@ -39,6 +39,13 @@ const MESSAGES: Record<DomainErrorCode, string> = {
   CONTRASENA_ACTUAL: msg('Esa no es tu contraseña actual.'),
   FALTAN_DATOS: msg('Completa los datos que faltan.'),
   DETECCION_NO_DISPONIBLE: msg('Este teléfono no permite detectar movimientos.'),
+  NOMBRE_CON_NUMEROS: msg('El nombre no puede llevar números. No escribas el de tu tarjeta.'),
+  CUOTAS_INVALIDAS: msg('Escribe de 1 a 60 cuotas.'),
+  TARJETA_CON_DEUDA: msg('Aún debes en esta tarjeta. Págala antes de eliminarla.'),
+  PAGO_MAYOR_DEUDA: msg('Es más de lo que falta pagar.'),
+  MONTO_MENOR_PAGADO: msg('Ya se pagó más que ese monto.'),
+  CAMARA_SIN_PERMISO: msg('Permite usar la cámara en los ajustes del teléfono, o elige una foto.'),
+  RESPALDO_FOTOS: msg('Tus fotos pesan demasiado para un solo archivo. Crea el respaldo sin fotos.'),
   ARCHIVO_MUY_GRANDE: msg('Archivo demasiado grande. Nada cambió.'),
 };
 

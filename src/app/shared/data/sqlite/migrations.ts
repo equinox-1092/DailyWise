@@ -242,4 +242,58 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE fixed_payments ADD COLUMN anchor_date TEXT;
   ALTER TABLE fixed_payments ADD COLUMN end_date TEXT;
   `,
+  // 008: tarjetas de crédito, deudas y foto del recibo. Un gasto con `card_id` no baja el saldo: lo baja el pago de la tarjeta.
+  // Los gastos con "Crédito" anteriores quedan sin tarjeta y siguen contando como antes.
+  `
+  CREATE TABLE credit_cards (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    closing_day INTEGER NOT NULL CHECK (closing_day BETWEEN 1 AND 31),
+    due_day INTEGER NOT NULL CHECK (due_day BETWEEN 1 AND 31),
+    opening_cents INTEGER NOT NULL DEFAULT 0 CHECK (typeof(opening_cents) = 'integer' AND opening_cents >= 0),
+    created_on TEXT NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX ix_cards_user ON credit_cards (user_id);
+
+  CREATE TABLE card_payments (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    card_id INTEGER NOT NULL REFERENCES credit_cards(id) ON DELETE CASCADE,
+    local_date TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents > 0),
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX ix_card_pay ON card_payments (user_id, local_date);
+
+  CREATE TABLE debts (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    direction TEXT NOT NULL CHECK (direction IN ('ME_DEBEN', 'DEBO')),
+    person TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents > 0),
+    due_date TEXT,
+    moves_cash INTEGER NOT NULL DEFAULT 1,
+    created_on TEXT NOT NULL,
+    closed_on TEXT,
+    deleted_at INTEGER
+  );
+  CREATE INDEX ix_debts_user ON debts (user_id) WHERE deleted_at IS NULL;
+
+  CREATE TABLE debt_payments (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    debt_id INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+    local_date TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents > 0),
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX ix_debt_pay ON debt_payments (user_id, local_date);
+
+  ALTER TABLE movements ADD COLUMN card_id INTEGER;
+  ALTER TABLE movements ADD COLUMN installments INTEGER NOT NULL DEFAULT 1 CHECK (installments BETWEEN 1 AND 60);
+  ALTER TABLE movements ADD COLUMN receipt TEXT;
+  CREATE INDEX ix_mov_card ON movements (user_id, card_id) WHERE card_id IS NOT NULL AND deleted_at IS NULL;
+  `,
 ];

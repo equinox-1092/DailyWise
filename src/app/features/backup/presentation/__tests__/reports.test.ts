@@ -3,7 +3,7 @@ import { monthReportHtml, movementsCsv } from '@/app/features/backup/presentatio
 
 const m = (over: Partial<Movement>): Movement => ({
   id: 1, userId: 1, type: 'GASTO', amountCents: 123_450, date: '2026-12-05', categoryId: 1, description: '', paymentMethod: 'YAPE_PLIN',
-  necessity: 'OPCIONAL', notes: '', fixedOccurrenceId: null, createdAt: 0, ...over,
+  necessity: 'OPCIONAL', notes: '', fixedOccurrenceId: null, cardId: null, installments: 1, receipt: null, createdAt: 0, ...over,
 });
 
 describe('CSV', () => {

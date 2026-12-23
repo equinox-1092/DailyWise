@@ -36,6 +36,8 @@ export const openNotice = (key: string) => {
   const [kind, ref] = key.split('-');
   if (kind === 'gastos') router.navigate('/registrar');
   else if (kind === 'respaldo') router.navigate('/respaldo');
+  else if (kind === 'tarjeta') router.navigate('/tarjetas');
+  else if (kind === 'deuda') router.navigate('/deudas');
   else if (kind === 'resumen') goToTab('/resumen');
   else if (kind === 'detectado') router.navigate({ pathname: '/completar', params: { id: ref } });
   else if (kind === 'detectados') goToTab({ pathname: '/movimientos', params: { pendientes: String(Date.now()) } });
