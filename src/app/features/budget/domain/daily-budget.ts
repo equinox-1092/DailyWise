@@ -8,6 +8,7 @@ export interface DailyBudgetInputs {
   /** Saldo real menos lo apartado (ahorro y metas). */
   availableCents: Cents;
   pendingSavingsCents: Cents;
+  /** Pagos fijos, tarjetas y deudas que vencen dentro del periodo. */
   pendingFixedCents: Cents;
   cushionCents: Cents;
   daysToCover: number;

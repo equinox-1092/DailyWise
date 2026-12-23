@@ -20,6 +20,14 @@ export interface AttemptStore {
   clear(name: string): Promise<void>;
 }
 
+/** Huella (o rostro, si Android lo considera igual de seguro). Solo abre lo que ya tiene sesión: no reemplaza a la contraseña. */
+export interface Biometrics {
+  /** El teléfono la tiene y hay al menos una registrada. */
+  available(): Promise<boolean>;
+  /** Muestra el diálogo del sistema. false si falla o se cancela. */
+  confirm(message: string, cancel: string): Promise<boolean>;
+}
+
 export interface AuthDeps {
   /** Milisegundos que solo avanzan: cambiar la hora del teléfono no los mueve. */
   uptime: () => number;

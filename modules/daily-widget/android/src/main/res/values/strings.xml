@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="daily_widget_name">Disponible hoy</string>
+  <string name="daily_widget_open">Abre DailyWise</string>
+  <string name="daily_widget_description">Lo que puedes gastar hoy y un botón para registrar un gasto.</string>
+</resources>

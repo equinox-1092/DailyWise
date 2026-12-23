@@ -19,6 +19,8 @@ export interface BudgetDeps {
   savings: SavingsRepository;
   fixedPayments: FixedPaymentRepository;
   movements: MovementRepository;
+  /** Lo que se debe de tarjetas y préstamos y vence hasta `until`, con lo registrado antes de `before`. */
+  owed: (userId: number, until: LocalDate, before: LocalDate) => Promise<Cents>;
 }
 
 export interface SavingsStatus {
@@ -47,7 +49,7 @@ export interface HomeData {
 const EARLY_PAY_DAYS = 3;
 
 export const makeBudget = (deps: BudgetDeps) => {
-  const { clock, profiles, ledger, savings, fixedPayments, movements } = deps;
+  const { clock, profiles, ledger, savings, fixedPayments, movements, owed } = deps;
   const today = () => limaToday(clock.now());
 
   /** Entradas del presupuesto como a las 00:00 de `date` (solo datos con fecha < date). */
@@ -55,18 +57,19 @@ export const makeBudget = (deps: BudgetDeps) => {
     const month = monthOf(date);
     const window = budgetWindow(profile, date);
     await ensureOccurrences(fixedPayments, userId, addMonths(month, -1), monthOf(window.fixedPaymentsUntil));
-    const [net, savedTotal, incomeMonth, savedMonth, pendingFixed] = await Promise.all([
+    const [net, savedTotal, incomeMonth, savedMonth, pendingFixed, pendingOwed] = await Promise.all([
       ledger.netBetween(userId, profile.openingDate, date),
       savings.totalBefore(userId, date),
       ledger.incomeBetween(userId, startOfMonth(month), date),
       savings.monthlyBefore(userId, month, date),
       fixedPayments.pendingTotal(userId, window.fixedPaymentsUntil, date),
+      owed(userId, window.fixedPaymentsUntil, date),
     ]);
     return {
       date,
       availableCents: profile.openingBalanceCents + net - savedTotal,
       pendingSavingsCents: pendingSavings(profile, incomeMonth, savedMonth),
-      pendingFixedCents: pendingFixed,
+      pendingFixedCents: pendingFixed + pendingOwed,
       cushionCents: profile.cushionCents,
       daysToCover: window.days,
       windowEnd: window.endDate,
@@ -156,6 +159,21 @@ export const makeBudget = (deps: BudgetDeps) => {
         salaryDue: due,
         tomorrowBudgetCents: tomorrowBudget,
       };
+    },
+
+    /**
+     * Lo disponible hoy y, si no se registra nada más, en los días siguientes. Para el widget: sigue bien al cambiar
+     * el día aunque la app no se abra. No guarda nada de los días futuros.
+     */
+    async forecast(userId: number, profile: FinancialProfile, days: number): Promise<{ date: LocalDate; cents: Cents }[]> {
+      const date = today();
+      const [budget, spent] = await Promise.all([todayBudget(userId, profile), ledger.spentOn(userId, date)]);
+      const result = [{ date, cents: remainingToday(budget, spent) }];
+      for (let i = 1; i < days; i += 1) {
+        const next = await computeAt(userId, profile, addDays(date, i));
+        result.push({ date: next.date, cents: next.budgetCents });
+      }
+      return result;
     },
 
     /** "¿Me alcanza?": simula una compra hoy. No guarda nada (ni movimiento ni presupuesto de mañana). */

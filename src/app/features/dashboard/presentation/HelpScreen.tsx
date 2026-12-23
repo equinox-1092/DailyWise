@@ -85,6 +85,12 @@ export const HelpScreen = () => {
         <Accordion title={t('¿Cómo funcionan las rachas?')}>
           <StreakRules />
         </Accordion>
+        <Accordion title={t('¿Cómo cuentan mis compras con tarjeta?')}>
+          <AppText muted>
+            {t('El día de la compra cuentan en tu límite, solo la primera cuota. Tu saldo baja cuando registras el pago de la tarjeta; hasta entonces apartamos ese dinero.')}
+          </AppText>
+          <Button label={t('Ir a mis tarjetas')} icon="credit-card-clock-outline" kind="secondary" onPress={() => router.push('/tarjetas')} />
+        </Accordion>
         <Accordion title={t('¿Dónde están mis datos?')}>
           <AppText muted>{t('Solo en este teléfono. Si lo pierdes o borras la app, se pierden. Crea un respaldo y guárdalo en otro lugar.')}</AppText>
           <Button label={t('Ir a respaldo')} icon="cloud-lock-outline" kind="secondary" onPress={() => router.push('/respaldo')} />

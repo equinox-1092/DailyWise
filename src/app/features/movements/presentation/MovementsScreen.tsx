@@ -4,24 +4,30 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { addDays, monthOf } from '@/app/shared/domain/calendar';
+import { makePager, type Pager } from '@/app/shared/domain/pager';
 import { categoryLabel } from '@/app/features/categories/presentation/category-label';
 import type { Movement } from '@/app/features/movements/domain/movement';
 import type { MovementCursor } from '@/app/features/movements/domain/movement-repository';
+import { type MovementSearch, movementSearch } from '@/app/features/movements/domain/movement-search';
 import { t } from '@/app/shared/i18n';
 import { AmountText } from '@/app/shared/presentation/components/amount-text';
 import { Loading } from '@/app/shared/presentation/components/brand-motion';
 import { EmptyState, LoadError } from '@/app/shared/presentation/components/feedback';
 import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
+import { TextField } from '@/app/shared/presentation/components/inputs';
 import { MonthPicker } from '@/app/shared/presentation/components/month-picker';
-import { AppText, Card, Chip, Row } from '@/app/shared/presentation/components/primitives';
+import { AppText, Card, Chip, IconButton, Row } from '@/app/shared/presentation/components/primitives';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { dayLabel, formatMoney } from '@/app/shared/presentation/format/format';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
 import { layout, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { MovementRow } from './MovementRow';
+import { useRepeat } from './use-repeat';
 
 const PAGE_SIZE = 50;
+/** Espera a que se deje de escribir antes de buscar. */
+const SEARCH_DELAY = 250;
 /** Todo, pagos detectados por confirmar, solo ingresos o una categoría. */
 type Filter = null | 'PENDIENTES' | 'INGRESO' | number;
 type ListItem = { kind: 'day'; date: string } | { kind: 'movement'; movement: Movement };
@@ -46,16 +52,26 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
   // pendientes: viene de Inicio o de un aviso. Su valor cambia cada vez, para que vuelva a aplicar el filtro.
   const { pendientes } = useLocalSearchParams<{ pendientes?: string }>();
   const [opened, setOpened] = useState<string>();
+  // `text` es lo escrito; `search`, lo que ya se busca. Buscando se ignora el mes: se busca en todo el historial.
+  const [text, setText] = useState('');
+  const [found, setFound] = useState<MovementSearch | null>(null);
   if (pendientes !== opened) {
     setOpened(pendientes);
-    if (pendientes) setFilter('PENDIENTES');
+    if (pendientes) {
+      setFilter('PENDIENTES');
+      setText('');
+      setFound(null);
+    }
   }
+  const searching = text.trim() !== '';
+  const search = searching ? found : null;
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(searchTimer.current), []);
   const showPending = filter === 'PENDIENTES';
   const [items, setItems] = useState<Movement[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
-  const cursor = useRef<MovementCursor | null>(null);
-  const loadingMore = useRef(false);
+  const pager = useRef<Pager | null>(null);
 
   const { data: meta } = useAsync(
     async () => {
@@ -68,39 +84,29 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
   const query = useCallback(
     (after: MovementCursor | null) =>
       movements.page(userId, {
-        month,
+        ...(search ? { search } : { month }),
         ...(filter === 'INGRESO' ? { type: filter } : typeof filter === 'number' && { categoryId: filter }),
         after,
         limit: PAGE_SIZE,
       }),
-    [filter, month, movements, userId],
+    [filter, month, movements, search, userId],
   );
 
   useEffect(() => {
-    let alive = true;
-    query(null).then(
-      (page) => {
-        if (!alive) return;
-        cursor.current = page.nextCursor;
-        setItems(page.items);
+    const current = makePager(query, {
+      page: (page, first) => {
+        setItems((prev) => (first ? page : [...prev, ...page]));
         setLoaded(true);
         setFailed(false);
       },
-      () => alive && setFailed(true),
-    );
-    return () => {
-      alive = false;
-    };
+      fail: () => setFailed(true),
+    });
+    pager.current = current;
+    void current.next();
+    return current.close;
   }, [query, dataVersion]);
 
-  const loadMore = useCallback(async () => {
-    if (!cursor.current || loadingMore.current) return;
-    loadingMore.current = true;
-    const page = await query(cursor.current);
-    cursor.current = page.nextCursor;
-    setItems((prev) => [...prev, ...page.items]);
-    loadingMore.current = false;
-  }, [query]);
+  const loadMore = useCallback(() => void pager.current?.next(), []);
 
   const rows = useMemo(() => {
     const out: ListItem[] = [];
@@ -114,6 +120,7 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
     return out;
   }, [items, showPending]);
 
+  const repeat = useRepeat();
   const openMovement = useCallback((id: number) => router.push(`/registrar?id=${id}`), []);
   const remove = useCallback(
     async (m: Movement) => {
@@ -137,31 +144,43 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
   // Archivadas solo si el mes tiene gastos en ellas.
   const categories = [...(meta?.categories.values() ?? [])].filter((x) => !x.archived || totals?.byCategory.some((b) => b.categoryId === x.id));
 
+  const onSearch = (value: string) => {
+    setText(value);
+    if (showPending) setFilter(null);
+    clearTimeout(searchTimer.current);
+    const names = [...(meta?.categories.values() ?? [])].map((x) => ({ id: x.id, name: categoryLabel(x.name) }));
+    const next = movementSearch(value, names);
+    if (next) searchTimer.current = setTimeout(() => setFound(next), SEARCH_DELAY);
+    else setFound(null);
+  };
+
   const header = (
     <View style={{ gap: space.md, paddingBottom: space.xs }}>
-      <Card>
-        <MonthPicker month={month} current={monthOf(today)} onChange={setMonth} />
-        <View style={{ height: 1, backgroundColor: c.border }} />
-        <Row>
-          {(
-            [
-              [t('Ingresos'), totals?.incomeCents, c.good],
-              [t('Gastos'), totals?.expenseCents, c.bad],
-              [t('Balance'), totals && totals.incomeCents - totals.expenseCents, c.primary],
-            ] as const
-          ).map(([label, cents, color]) => (
-            <View key={label} style={{ flex: 1, alignItems: 'center' }}>
-              <AppText variant="caption" muted>
-                {label}
-              </AppText>
-              <AmountText variant="heading" color={color} text={cents === undefined ? '…' : formatMoney(cents)} />
-            </View>
-          ))}
-        </Row>
-      </Card>
+      {!searching && (
+        <Card>
+          <MonthPicker month={month} current={monthOf(today)} onChange={setMonth} />
+          <View style={{ height: 1, backgroundColor: c.border }} />
+          <Row>
+            {(
+              [
+                [t('Ingresos'), totals?.incomeCents, c.good],
+                [t('Gastos'), totals?.expenseCents, c.bad],
+                [t('Balance'), totals && totals.incomeCents - totals.expenseCents, c.primary],
+              ] as const
+            ).map(([label, cents, color]) => (
+              <View key={label} style={{ flex: 1, alignItems: 'center' }}>
+                <AppText variant="caption" muted>
+                  {label}
+                </AppText>
+                <AmountText variant="heading" color={color} text={cents === undefined ? '…' : formatMoney(cents)} />
+              </View>
+            ))}
+          </Row>
+        </Card>
+      )}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.page }} contentContainerStyle={{ paddingHorizontal: space.page, gap: space.sm }}>
         <Chip label={t('Todos')} selected={filter === null} onPress={() => setFilter(null)} />
-        {(pendingCount > 0 || showPending) && (
+        {!searching && (pendingCount > 0 || showPending) && (
           <Chip label={t('Pendientes ({n})', { n: pendingCount })} icon="cellphone-check" selected={showPending} onPress={() => setFilter('PENDIENTES')} />
         )}
         <Chip label={t('Ingresos')} icon="arrow-down" selected={filter === 'INGRESO'} onPress={() => setFilter('INGRESO')} />
@@ -172,15 +191,29 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
       {showPending ? (
         <FirstTimeHint hintKey="pendientes" text={t('Desliza a la izquierda para descartar. A la derecha, para confirmar si no falta nada.')} />
       ) : (
-        <FirstTimeHint hintKey="movimientos" text={t('Toca un movimiento para editarlo o deslízalo para eliminarlo.')} />
+        <FirstTimeHint hintKey="repetir" text={t('Toca para editar. Desliza a la izquierda para eliminar o a la derecha para repetirlo hoy.')} />
       )}
-      {(filter === null || showPending) && renderPending(showPending, () => setFilter('PENDIENTES'))}
+      {!searching && (filter === null || showPending) && renderPending(showPending, () => setFilter('PENDIENTES'))}
     </View>
   );
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: c.bg }}>
       <TabHeader title={t('Movimientos')} />
+      <View style={{ paddingHorizontal: space.page, paddingBottom: space.sm }}>
+        <TextField
+          label={t('Buscar en todos tus movimientos')}
+          hideLabel
+          icon="magnify"
+          placeholder={t('Buscar por texto o monto')}
+          value={text}
+          onChangeText={onSearch}
+          maxLength={80}
+          autoCorrect={false}
+          returnKeyType="search"
+          right={text !== '' && <IconButton icon="close" label={t('Borrar búsqueda')} onPress={() => onSearch('')} />}
+        />
+      </View>
       <FlashList
         data={rows}
         keyExtractor={(r) => (r.kind === 'day' ? `d-${r.date}` : `m-${r.movement.id}`)}
@@ -192,22 +225,27 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
             </AppText>
           ) : (
             <View style={{ paddingBottom: space.sm }}>
-              <MovementRow movement={item.movement} category={meta?.categories.get(item.movement.categoryId ?? -1)} onPress={openMovement} onDelete={remove} />
+              <MovementRow movement={item.movement} category={meta?.categories.get(item.movement.categoryId ?? -1)} onPress={openMovement} onDelete={remove} onRepeat={repeat} />
             </View>
           )
         }
         onEndReached={showPending ? undefined : loadMore}
         onEndReachedThreshold={0.5}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: space.page, paddingBottom: layout.fab + space.xxl + space.md }}
         ListHeaderComponent={header}
+        ListFooterComponent={failed && rows.length > 0 ? <LoadError text={t('No pudimos cargar más movimientos.')} onRetry={loadMore} /> : null}
         ListEmptyComponent={
           showPending ? null : failed ? (
-            <LoadError text={t('No pudimos cargar tus movimientos.')} onRetry={invalidate} />
+            <LoadError text={t('No pudimos cargar tus movimientos.')} onRetry={loadMore} />
           ) : !loaded ? (
             <View style={{ gap: space.sm, paddingTop: space.md }}>
               <Loading height={230} />
             </View>
+          ) : searching ? (
+            <EmptyState icon="magnify" title={t('Sin resultados')} body={t('Prueba otra palabra, un monto o quita el filtro.')} />
           ) : filter !== null ? (
             <EmptyState icon="filter-outline" title={t('Nada con este filtro')} body={t('Prueba otra categoría u otro mes.')} />
           ) : (

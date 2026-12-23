@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, View } from 'react-native';
 import { BACKUP_PASSWORD_MIN } from '@/app/features/backup/domain/encrypted-backup';
 import { useUserId } from '@/app/main/session/app-store';
-import { useContainer } from '@/app/main/session/container-context';
+import { useAsync, useContainer } from '@/app/main/session/container-context';
 import { isDomainError } from '@/app/shared/domain/errors';
 import { t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
@@ -12,6 +12,7 @@ import { TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Card, IconTile, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeShareError } from '@/app/shared/presentation/format/error-messages';
+import { plural } from '@/app/shared/presentation/format/format';
 import { setPrefs, usePrefs } from '@/app/shared/presentation/prefs';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { useLastBackup } from './last-backup';
@@ -24,6 +25,8 @@ export const BackupScreen = () => {
   const { backup } = useContainer();
   const last = useLastBackup();
   const [locked, setLocked] = useState(false);
+  const photos = useAsync(() => backup.photoCount(userId), [userId]).data ?? 0;
+  const [withPhotos, setWithPhotos] = useState(true);
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +34,7 @@ export const BackupScreen = () => {
 
   const save = async () => {
     setError(null);
-    await backup.shareBackup(userId, locked ? password : undefined);
+    await backup.shareBackup(userId, locked ? password : undefined, withPhotos);
     setPrefs({ lastBackup: { ...usePrefs.getState().lastBackup, [userId]: Date.now() } });
   };
 
@@ -59,6 +62,19 @@ export const BackupScreen = () => {
               {t('Tus datos viven solo en este celular. Guarda el archivo en otro lugar.')}
             </AppText>
           </View>
+          {photos > 0 && (
+            <ToggleRow
+              flush
+              icon="image-outline"
+              title={t('Incluir fotos de recibos')}
+              detail={t('{n} en total. El archivo pesa más.', { n: plural(photos, t('foto'), t('fotos')) })}
+              value={withPhotos}
+              onChange={(v) => {
+                setWithPhotos(v);
+                setError(null);
+              }}
+            />
+          )}
           <ToggleRow
             flush
             icon="lock-outline"

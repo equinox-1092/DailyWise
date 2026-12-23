@@ -3,19 +3,25 @@ import { endOfMonth, limaToday, startOfMonth } from '@/app/shared/domain/calenda
 import { DomainError } from '@/app/shared/domain/errors';
 import { assertAmount, type Cents } from '@/app/shared/domain/money';
 import { assertCategory } from '@/app/features/categories/application/assert-category';
+import { assertCard, pickCard } from '@/app/features/cards/application/pick-card';
+import type { CardRepository } from '@/app/features/cards/domain/card-repository';
 import type { CategoryRepository } from '@/app/features/categories/domain/category-repository';
 import type { FixedOccurrence, FixedPayment } from '@/app/features/fixed-payments/domain/fixed-payment';
 import type { FixedPaymentRepository } from '@/app/features/fixed-payments/domain/fixed-payment-repository';
 import { type Movement, type MovementDraft, type PaymentMethod, validateMovement } from '@/app/features/movements/domain/movement';
 import type { MovementQuery, MovementRepository } from '@/app/features/movements/domain/movement-repository';
+import type { ReceiptStore } from './ports';
 
 /** Las filas borradas se pueden deshacer durante este tiempo; luego se purgan. */
 const PURGE_AFTER_MS = 24 * 60 * 60 * 1000;
+/** Una foto recién tomada aún no está en ningún movimiento: se guarda junto con el gasto. */
+const RECEIPT_GRACE_MS = 60 * 60 * 1000;
 
 export interface MovementDefaults {
   date: string;
   categoryId: number | null;
   paymentMethod: PaymentMethod;
+  cardId: number | null;
 }
 
 export interface MovementsDeps {
@@ -24,9 +30,11 @@ export interface MovementsDeps {
   movements: MovementRepository;
   categories: CategoryRepository;
   fixedPayments: FixedPaymentRepository;
+  cards: CardRepository;
+  receipts: ReceiptStore;
 }
 
-export const makeMovements = ({ clock, movements, categories, fixedPayments, uow }: MovementsDeps) => {
+export const makeMovements = ({ clock, movements, categories, fixedPayments, cards, receipts, uow }: MovementsDeps) => {
   const today = () => limaToday(clock.now());
 
   const getOwned = async (userId: number, id: number): Promise<Movement> => {
@@ -35,24 +43,50 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, uow
     return found;
   };
 
+  /** `requestId` identifica el intento: repetirlo devuelve el mismo movimiento. */
+  const add = async (userId: number, draft: MovementDraft, requestId?: string): Promise<Movement> => {
+    const valid = validateMovement(draft, today());
+    await assertCategory(categories, userId, valid.categoryId);
+    await assertCard(cards, userId, valid.cardId);
+    return uow.run(async () => {
+      const created = await movements.add(userId, valid, clock.now(), requestId);
+      if (valid.fixedOccurrenceId !== null && !(await fixedPayments.markPaidIfPending(userId, valid.fixedOccurrenceId, valid.date, created.id))) {
+        throw new DomainError('NO_ENCONTRADO');
+      }
+      return created;
+    });
+  };
+
+  /** Tarjeta para un gasto con ese método: la preferida, o la primera. null si no es crédito o no hay tarjetas. */
+  const cardFor = async (userId: number, method: PaymentMethod, preferred?: number | null) => (method === 'CREDITO' ? pickCard(cards, userId, preferred) : null);
+
+  /** Borra las fotos que ya no usa ningún movimiento. Es limpieza: si falla, se repite al abrir la app. */
+  const sweepReceipts = async (minAgeMs = RECEIPT_GRACE_MS): Promise<void> => {
+    try {
+      receipts.keepOnly(new Set(await movements.receipts()), minAgeMs);
+    } catch {
+      // Se reintenta la próxima vez.
+    }
+  };
+
   return {
+    cardFor,
+    sweepReceipts,
+
     /** Valores por defecto para registrar en pocos toques: hoy y lo último usado. */
     async defaults(userId: number): Promise<MovementDefaults> {
       const last = await movements.lastExpenseDefaults(userId);
-      return { date: today(), categoryId: last?.categoryId ?? null, paymentMethod: last?.paymentMethod ?? 'EFECTIVO' };
+      const paymentMethod = last?.paymentMethod ?? 'EFECTIVO';
+      return { date: today(), categoryId: last?.categoryId ?? null, paymentMethod, cardId: await cardFor(userId, paymentMethod, last?.cardId) };
     },
 
-    /** `requestId` identifica el intento: repetirlo devuelve el mismo movimiento. */
-    async add(userId: number, draft: MovementDraft, requestId?: string): Promise<Movement> {
-      const valid = validateMovement(draft, today());
-      await assertCategory(categories, userId, valid.categoryId);
-      return uow.run(async () => {
-        const created = await movements.add(userId, valid, clock.now(), requestId);
-        if (valid.fixedOccurrenceId !== null && !(await fixedPayments.markPaidIfPending(userId, valid.fixedOccurrenceId, valid.date, created.id))) {
-          throw new DomainError('NO_ENCONTRADO');
-        }
-        return created;
-      });
+    add,
+
+    /** Lo registra otra vez con fecha de hoy, sin la foto: es de otra compra. Un pago fijo no se repite: se paga desde su vencimiento. */
+    async repeat(userId: number, id: number, requestId: string): Promise<Movement> {
+      const { id: _id, userId: _user, createdAt: _at, ...draft } = await getOwned(userId, id);
+      if (draft.fixedOccurrenceId !== null) throw new DomainError('OPCION_INVALIDA');
+      return add(userId, { ...draft, date: today(), cardId: await cardFor(userId, draft.paymentMethod, draft.cardId), receipt: null }, requestId);
     },
 
     async update(userId: number, id: number, draft: MovementDraft): Promise<void> {
@@ -64,6 +98,7 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, uow
         // El enlace con un pago fijo no se edita desde el formulario.
         const valid = validateMovement({ ...draft, fixedOccurrenceId: existing.fixedOccurrenceId }, today());
         await assertCategory(categories, userId, valid.categoryId, existing.categoryId);
+        await assertCard(cards, userId, valid.cardId, existing.cardId);
         await movements.update(userId, id, valid);
         if (valid.fixedOccurrenceId !== null) {
           await fixedPayments.markPaid(userId, valid.fixedOccurrenceId, valid.date, id);
@@ -90,7 +125,10 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, uow
       });
     },
 
-    purgeDeleted: () => uow.run(() => movements.purgeDeletedBefore(clock.now() - PURGE_AFTER_MS)),
+    async purgeDeleted(): Promise<void> {
+      await uow.run(() => movements.purgeDeletedBefore(clock.now() - PURGE_AFTER_MS));
+      await sweepReceipts();
+    },
     get: getOwned,
     page: (userId: number, query: MovementQuery) => movements.page(userId, query),
     monthTotals: (userId: number, month: string) => movements.totalsBetween(userId, startOfMonth(month), endOfMonth(month)),
@@ -103,6 +141,7 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, uow
       payment: Pick<FixedPayment, 'categoryId' | 'name'>,
       amountCents: Cents,
       paymentMethod: PaymentMethod,
+      cardId: number | null = null,
     ): Promise<Movement> {
       assertAmount(amountCents);
       if (occurrence.paidDate) throw new DomainError('NO_ENCONTRADO');
@@ -110,6 +149,7 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, uow
       return uow.run(async () => {
         const stored = (await fixedPayments.list(userId)).find((p) => p.id === occurrence.fixedPaymentId);
         await assertCategory(categories, userId, payment.categoryId, stored?.categoryId);
+        await assertCard(cards, userId, cardId);
         const movement = await movements.add(
           userId,
           {
@@ -122,6 +162,7 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, uow
             necessity: 'NECESARIO',
             notes: '',
             fixedOccurrenceId: occurrence.id,
+            cardId: paymentMethod === 'CREDITO' ? cardId : null,
           },
           clock.now(),
         );

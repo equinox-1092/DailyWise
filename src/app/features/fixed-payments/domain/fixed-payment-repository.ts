@@ -1,6 +1,6 @@
 import type { LocalDate } from '@/app/shared/domain/calendar';
 import type { Cents } from '@/app/shared/domain/money';
-import type { FixedOccurrence, FixedPayment, FixedPaymentDraft } from './fixed-payment';
+import type { FixedOccurrence, FixedPayment, FixedPaymentDraft, NewOccurrence } from './fixed-payment';
 
 export interface FixedPaymentRepository {
   list(userId: number): Promise<FixedPayment[]>;
@@ -9,7 +9,7 @@ export interface FixedPaymentRepository {
   /** Desactiva y borra sus vencimientos futuros sin pagar. */
   deactivate(userId: number, id: number, fromDate: LocalDate): Promise<void>;
   /** Inserta los vencimientos que falten (idempotente). */
-  ensureOccurrences(userId: number, items: { fixedPaymentId: number; dueDate: LocalDate; amountCents: Cents }[]): Promise<void>;
+  ensureOccurrences(userId: number, items: NewOccurrence[]): Promise<void>;
   occurrences(userId: number, from: LocalDate, to: LocalDate): Promise<FixedOccurrence[]>;
   /** Vencimientos ≤ until que estaban sin pagar al inicio de `asOf`. */
   pendingTotal(userId: number, until: LocalDate, asOf: LocalDate): Promise<Cents>;

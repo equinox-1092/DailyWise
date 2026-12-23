@@ -180,7 +180,7 @@ export const CompleteScreen = () => {
           <Choice options={necessityOptions()} value={draft.necessity} onChange={(necessity) => patch({ necessity })} />
         </Animated.View>
       )}
-      <MovementDetails value={draft} onChange={patch} today={today} dateError={error?.field === 'fecha' ? error.message : undefined} />
+      <MovementDetails value={draft} onChange={patch} today={today} amountCents={draft.amountCents} isExpense={draft.type !== 'INGRESO'} dateError={error?.field === 'fecha' ? error.message : undefined} />
 
       <Sheet visible={asking && similar !== null} onClose={() => setAsking(false)} title={t('¿Ya lo registraste?')}>
         {similar && (

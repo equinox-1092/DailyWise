@@ -95,7 +95,7 @@ Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with 
 | Tab bar and "+" | Slide down when another screen opens, back up on return | Inner screens have no bar |
 | Tab sections | The old one fades out, the new one fades in with a 24 dp slide from its tab's side (240 ms) | Softens the change, shows direction |
 | Setup and tutorial steps | The new step slides over the old one; header and footer stay still | Forward or back, never an empty screen |
-| Movement rows | Swipe to delete, with undo | Shortcut; editing also deletes |
+| Movement rows | Swipe left to delete, right to repeat today, both with undo | Shortcut; editing also does both |
 | Intro | The D grows, the flame lights, the mark slides left and the name appears | Presents the brand while data loads |
 | `Loading`, `LoadingOverlay` | The tile grows, the D appears and the flame lights, in a loop | Something is taking a while; hidden for the first 300 ms so short waits do not flash |
 | Welcome screen | The logo draws itself once | The account was created |

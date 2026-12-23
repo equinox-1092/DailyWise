@@ -4,7 +4,17 @@ import { DomainError } from '@/app/shared/domain/errors';
 import { assertAmount, type Cents } from '@/app/shared/domain/money';
 import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
 import type { SavingsRepository } from '@/app/features/budget/domain/repositories';
-import { estimateGoal, type Goal, type GoalDraft, type GoalEstimate, goalProgress, validateGoal } from '@/app/features/goals/domain/goal';
+import {
+  assertDeadline,
+  estimateGoal,
+  type Goal,
+  type GoalDraft,
+  type GoalEstimate,
+  type GoalPlan,
+  goalPlan,
+  goalProgress,
+  validateGoal,
+} from '@/app/features/goals/domain/goal';
 import type { GoalRepository } from '@/app/features/goals/domain/goal-repository';
 
 export interface GoalsDeps {
@@ -19,6 +29,7 @@ export interface GoalsDeps {
 export interface GoalView extends Goal {
   progress: number;
   estimate: GoalEstimate;
+  plan: GoalPlan | null;
 }
 
 /**
@@ -39,15 +50,16 @@ export const makeGoals = ({ clock, uow, goals, savings, spendable }: GoalsDeps) 
       const date = today();
       const items = await goals.list(userId);
       return Promise.all(
-        items.map(async (g) => ({ ...g, progress: goalProgress(g), estimate: estimateGoal(g, await savings.goalEntries(userId, g.id), date) })),
+        items.map(async (g) => ({ ...g, progress: goalProgress(g), plan: goalPlan(g, date), estimate: estimateGoal(g, await savings.goalEntries(userId, g.id), date) })),
       );
     },
 
     save: (userId: number, id: number | null, draft: GoalDraft): Promise<void> =>
       uow.run(async () => {
-        if (id !== null) await find(userId, id);
+        const current = id === null ? null : await find(userId, id);
         const others = (await goals.list(userId)).filter((g) => g.id !== id).map((g) => g.name);
         const valid = validateGoal(draft, others);
+        assertDeadline(valid.deadline, current?.deadline ?? null, today());
         if (id === null) await goals.create(userId, valid, today());
         else await goals.update(userId, id, valid);
       }),

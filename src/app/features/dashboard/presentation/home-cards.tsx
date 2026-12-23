@@ -5,12 +5,13 @@ import type { HomeData } from '@/app/features/budget/application/budget';
 import type { StatusReason } from '@/app/features/budget/domain/traffic-light';
 import type { FixedOccurrence, FixedPayment } from '@/app/features/fixed-payments/domain/fixed-payment';
 import type { PaymentMethod } from '@/app/features/movements/domain/movement';
-import { methodOptions } from '@/app/features/movements/presentation/movement-details';
+import { MethodPicker } from '@/app/features/movements/presentation/method-picker';
 import type { StreakSummary } from '@/app/features/streaks/application/streaks';
+import type { Due } from '@/app/shared/domain/due';
 import { msg, t } from '@/app/shared/i18n';
 import { AmountText } from '@/app/shared/presentation/components/amount-text';
 import { ErrorText, Notice, ProgressBar, Sheet, StatusPill } from '@/app/shared/presentation/components/feedback';
-import { CentsInput, Choice } from '@/app/shared/presentation/components/inputs';
+import { CentsInput } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, IconButton, IconTile, ListGroup, ListRow, PressCard, Row, SmallButton, type Tone } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
@@ -142,7 +143,18 @@ export const SalaryDueCard = ({ due, onRegister }: { due: NonNullable<HomeData['
   );
 };
 
-export const UpcomingPayments = ({ items, today, onPay }: { items: FixedOccurrence[]; today: string; onPay: (o: FixedOccurrence) => void }) => (
+/** Pagos fijos, tarjetas y deudas que vencen antes del próximo cobro. */
+export const UpcomingPayments = ({
+  items,
+  dues,
+  today,
+  onPay,
+}: {
+  items: FixedOccurrence[];
+  dues: Due[];
+  today: string;
+  onPay: (o: FixedOccurrence) => void;
+}) => (
   <ListGroup>
     {items.map((o) => {
       const overdue = o.dueDate < today;
@@ -158,6 +170,20 @@ export const UpcomingPayments = ({ items, today, onPay }: { items: FixedOccurren
         />
       );
     })}
+    {dues.map((d) => {
+      const overdue = d.dueDate < today;
+      const date = formatDate(d.dueDate);
+      return (
+        <ListRow
+          key={`${d.kind}-${d.id}-${d.dueDate}`}
+          icon={d.kind === 'TARJETA' ? 'credit-card-clock-outline' : 'account-cash-outline'}
+          tone={overdue ? 'bad' : 'neutral'}
+          title={d.name}
+          detail={`${formatMoney(d.amountCents)} · ${overdue ? t('Venció el {date}', { date }) : t('Vence el {date}', { date })}`}
+          onPress={() => router.push(d.kind === 'TARJETA' ? '/tarjetas' : '/deudas')}
+        />
+      );
+    })}
   </ListGroup>
 );
 
@@ -169,11 +195,11 @@ const PayForm = ({
 }: {
   occurrence: FixedOccurrence;
   onClose: () => void;
-  onPay: (amountCents: number, method: PaymentMethod) => Promise<unknown>;
+  onPay: (amountCents: number, method: PaymentMethod, cardId: number | null) => Promise<unknown>;
   onSettle: () => void;
 }) => {
   const [amount, setAmount] = useState<number | null>(occurrence.amountCents);
-  const [method, setMethod] = useState<PaymentMethod>('YAPE_PLIN');
+  const [paid, setPaid] = useState<{ method: PaymentMethod; cardId: number | null }>({ method: 'YAPE_PLIN', cardId: null });
   const [error, setError] = useState<string | null>(null);
   const value = amount ?? 0;
   return (
@@ -185,14 +211,14 @@ const PayForm = ({
         hint={t('Reservado: {amount}. El exceso cuenta como gasto de hoy.', { amount: formatMoney(occurrence.amountCents) })}
       />
       <ErrorText text={error} />
-      <Choice options={methodOptions()} value={method} onChange={setMethod} />
+      <MethodPicker {...paid} onChange={(method, cardId) => setPaid({ method, cardId })} />
       <SaveButton
         label={t('Pagar {amount}', { amount: formatMoney(Math.max(0, value)) })}
         savedLabel={t('Pagado')}
         icon="check"
         save={() => {
           setError(null);
-          return onPay(value, method);
+          return onPay(value, paid.method, paid.cardId);
         }}
         onSaved={onClose}
         onError={(e) => setError(describeError(e))}
@@ -213,7 +239,7 @@ export const PaySheet = ({
   occurrence: FixedOccurrence | null;
   payment: FixedPayment | undefined;
   onClose: () => void;
-  onPay: (o: FixedOccurrence, p: FixedPayment, amountCents: number, method: PaymentMethod) => Promise<unknown>;
+  onPay: (o: FixedOccurrence, p: FixedPayment, amountCents: number, method: PaymentMethod, cardId: number | null) => Promise<unknown>;
   onSettle: (o: FixedOccurrence) => void;
 }) => (
   <Sheet visible={occurrence !== null && payment !== undefined} title={occurrence ? t('Pagar {name}', { name: occurrence.name }) : ''} onClose={onClose}>
@@ -222,7 +248,7 @@ export const PaySheet = ({
         key={occurrence.id}
         occurrence={occurrence}
         onClose={onClose}
-        onPay={(cents, method) => onPay(occurrence, payment, cents, method)}
+        onPay={(cents, method, cardId) => onPay(occurrence, payment, cents, method, cardId)}
         onSettle={() => onSettle(occurrence)}
       />
     )}

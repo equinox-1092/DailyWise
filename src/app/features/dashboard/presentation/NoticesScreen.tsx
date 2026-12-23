@@ -17,6 +17,8 @@ import { radius, space, useTheme } from '@/app/shared/presentation/theme/tokens'
 const LOOK: Record<string, { icon: string; tone: Tone }> = {
   gastos: { icon: 'fire', tone: 'accent' },
   pago: { icon: 'receipt-text-outline', tone: 'bad' },
+  tarjeta: { icon: 'credit-card-clock-outline', tone: 'bad' },
+  deuda: { icon: 'account-cash-outline', tone: 'warn' },
   sueldo: { icon: 'cash-plus', tone: 'good' },
   resumen: { icon: 'chart-box-outline', tone: 'primary' },
   detectado: { icon: 'cellphone-check', tone: 'primary' },
