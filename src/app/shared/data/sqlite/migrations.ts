@@ -234,4 +234,12 @@ export const MIGRATIONS: readonly string[] = [
     apps_json TEXT NOT NULL DEFAULT '[]'
   );
   `,
+  // 007: metas con fecha límite, y pagos fijos semanales, anuales o con fin. `anchor_date` es el primer vencimiento:
+  // solo lo usan los semanales y anuales; los mensuales siguen con `due_day`.
+  `
+  ALTER TABLE goals ADD COLUMN deadline TEXT;
+  ALTER TABLE fixed_payments ADD COLUMN frequency TEXT NOT NULL DEFAULT 'MENSUAL' CHECK (frequency IN ('SEMANAL', 'MENSUAL', 'ANUAL'));
+  ALTER TABLE fixed_payments ADD COLUMN anchor_date TEXT;
+  ALTER TABLE fixed_payments ADD COLUMN end_date TEXT;
+  `,
 ];

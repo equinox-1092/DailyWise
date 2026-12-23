@@ -18,6 +18,7 @@ const ROWS: { key: Key; icon: string; title: string; detail: string }[] = [
   { key: 'sueldo', icon: 'cash-plus', title: msg('Día de cobro'), detail: msg('Para registrar tu sueldo') },
   { key: 'resumen', icon: 'chart-box-outline', title: msg('Resumen semanal'), detail: msg('Domingos a las 7:00 p. m.') },
   { key: 'detectados', icon: 'cellphone-check', title: msg('Movimientos detectados'), detail: msg('Un solo aviso, sin montos') },
+  { key: 'respaldo', icon: 'cloud-alert-outline', title: msg('Respaldo'), detail: msg('Si pasas 30 días sin crear uno') },
 ];
 
 /** Qué avisos enviar. El permiso del sistema se pide al guardar, y solo si hay algo activado. */

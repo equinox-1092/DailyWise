@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { categoryLabel } from '@/app/features/categories/presentation/category-label';
-import type { FixedPayment } from '@/app/features/fixed-payments/domain/fixed-payment';
+import { type FixedFrequency, type FixedPayment, monthlyCents, nextDueDate } from '@/app/features/fixed-payments/domain/fixed-payment';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
 import { FirstTimeHint } from '@/app/main/session/shell-ui';
-import { type LocalDate, monthOf } from '@/app/shared/domain/calendar';
-import { t } from '@/app/shared/i18n';
+import { type LocalDate, monthOf, startOfWeek } from '@/app/shared/domain/calendar';
+import { msg, t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
 import { Loading } from '@/app/shared/presentation/components/brand-motion';
 import { EmptyState, ErrorText, LoadError, Pill, Sheet } from '@/app/shared/presentation/components/feedback';
-import { CentsInput, Checkbox, Choice, TextField } from '@/app/shared/presentation/components/inputs';
+import { CentsInput, Checkbox, Choice, DateInput, TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, IconTile, PressCard, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
@@ -21,19 +21,27 @@ interface Form {
   id: number | null;
   name: string;
   amount: number | null;
+  frequency: FixedFrequency;
   dueDay: string;
+  anchorDate: LocalDate | null;
+  endDate: LocalDate | null;
   categoryId: number | null;
   remindDaysBefore: string;
   paidThisMonth: boolean;
 }
 
-type State = { date: LocalDate | null; status: 'PAGADO' | 'PROXIMO' | 'VENCIDO' };
+type State = { date: LocalDate | null; status: 'PAGADO' | 'PROXIMO' | 'VENCIDO' | 'TERMINADO' };
+
+const FREQUENCY_LABEL: Record<FixedFrequency, string> = { SEMANAL: msg('Semanal'), MENSUAL: msg('Mensual'), ANUAL: msg('Anual') };
+const FREQUENCIES: FixedFrequency[] = ['SEMANAL', 'MENSUAL', 'ANUAL'];
 
 const StateBadge = ({ status }: { status: State['status'] }) =>
   status === 'PAGADO' ? (
     <Pill tone="good" icon="check-circle-outline" text={t('Pagado')} />
   ) : status === 'VENCIDO' ? (
     <Pill tone="bad" icon="alert-circle-outline" text={t('Vencido')} />
+  ) : status === 'TERMINADO' ? (
+    <Pill tone="neutral" icon="flag-checkered" text={t('Terminado')} />
   ) : (
     <Pill tone="neutral" icon="clock-outline" text={t('Próximo')} />
   );
@@ -62,14 +70,17 @@ export const FixedPaymentsScreen = () => {
     return { payments: payments.filter((p) => p.active), occurrences, categories };
   }, [userId]);
 
-  /** Un vencido sin pagar manda; después, el de este mes si ya se pagó; si no, el próximo. */
+  /** Un vencido sin pagar manda; después, el de este mes (o esta semana) si ya se pagó; si no, el próximo. */
   const stateOf = (p: FixedPayment): State => {
     const own = data?.occurrences.filter((o) => o.fixedPaymentId === p.id) ?? [];
     const overdue = own.find((o) => !o.paidDate && o.dueDate < today);
     if (overdue) return { date: overdue.dueDate, status: 'VENCIDO' };
-    const month = own.find((o) => monthOf(o.dueDate) === monthOf(today));
-    if (month?.paidDate) return { date: month.dueDate, status: 'PAGADO' };
-    return { date: own.find((o) => !o.paidDate)?.dueDate ?? null, status: 'PROXIMO' };
+    const period = p.frequency === 'SEMANAL' ? startOfWeek : monthOf;
+    const current = own.find((o) => period(o.dueDate) === period(today));
+    if (current?.paidDate) return { date: current.dueDate, status: 'PAGADO' };
+    // Los vencimientos se crean 45 días antes: uno anual aún no tiene el suyo.
+    const next = own.find((o) => !o.paidDate)?.dueDate ?? nextDueDate(p, today);
+    return next ? { date: next, status: 'PROXIMO' } : { date: p.endDate, status: 'TERMINADO' };
   };
 
   const open = (p?: FixedPayment) => {
@@ -79,7 +90,10 @@ export const FixedPaymentsScreen = () => {
       id: p?.id ?? null,
       name: p?.name ?? '',
       amount: p?.amountCents ?? null,
+      frequency: p?.frequency ?? 'MENSUAL',
       dueDay: p ? String(p.dueDay) : '',
+      anchorDate: p?.anchorDate ?? null,
+      endDate: p?.endDate ?? null,
       categoryId: p?.categoryId ?? fallback,
       remindDaysBefore: String(p?.remindDaysBefore ?? 1),
       paidThisMonth: false,
@@ -97,7 +111,8 @@ export const FixedPaymentsScreen = () => {
     }
   };
 
-  const total = data?.payments.reduce((sum, p) => sum + p.amountCents, 0) ?? 0;
+  const current = data?.payments.filter((p) => nextDueDate(p, today) !== null) ?? [];
+  const total = current.reduce((sum, p) => sum + monthlyCents(p), 0);
 
   return (
     <Screen header={<BackHeader title={t('Pagos fijos')} />} edges={['top', 'bottom']}>
@@ -120,13 +135,13 @@ export const FixedPaymentsScreen = () => {
               <Card tone="primary">
                 <Row style={{ justifyContent: 'space-between' }}>
                   <View style={{ flex: 1 }}>
-                    <AppText color={c.onPrimarySoft}>{t('Total al mes')}</AppText>
+                    <AppText color={c.onPrimarySoft}>{current.every((p) => p.frequency === 'MENSUAL') ? t('Total al mes') : t('Promedio al mes')}</AppText>
                     <AppText variant="headline" money color={c.onPrimarySoft}>
                       {formatMoney(total)}
                     </AppText>
                   </View>
                   <AppText variant="caption" color={c.onPrimarySoft}>
-                    {plural(data.payments.length, t('pago'), t('pagos'))}
+                    {plural(current.length, t('pago'), t('pagos'))}
                   </AppText>
                 </Row>
               </Card>
@@ -134,7 +149,9 @@ export const FixedPaymentsScreen = () => {
               {data.payments.map((p) => {
                 const state = stateOf(p);
                 const category = data.categories.find((x) => x.id === p.categoryId);
-                const when = state.date ? formatDate(state.date) : t('Día {n}', { n: p.dueDay });
+                const vars = { date: state.date ? formatDate(state.date) : '' };
+                const when =
+                  state.status === 'VENCIDO' ? t('Venció el {date}', vars) : state.status === 'TERMINADO' ? t('Terminó el {date}', vars) : t('Vence el {date}', vars);
                 return (
                   <PressCard key={p.id} onPress={() => open(p)}>
                     <Row gap={space.md}>
@@ -144,7 +161,7 @@ export const FixedPaymentsScreen = () => {
                           {p.name}
                         </AppText>
                         <AppText variant="caption" muted>
-                          {state.status === 'VENCIDO' ? t('Venció el {date}', { date: when }) : t('Vence el {date}', { date: when })}
+                          {p.frequency === 'MENSUAL' ? when : `${t(FREQUENCY_LABEL[p.frequency])} · ${when}`}
                         </AppText>
                       </View>
                       <View style={{ alignItems: 'flex-end', gap: space.xs }}>
@@ -166,12 +183,33 @@ export const FixedPaymentsScreen = () => {
           <>
             <TextField label={t('Nombre')} value={form.name} onChangeText={(name) => setForm({ ...form, name })} maxLength={40} />
             <CentsInput key={form.id ?? 'nuevo'} label={t('Monto')} cents={form.amount} onCents={(amount) => setForm({ ...form, amount })} />
-            <TextField
-              label={t('Día de vencimiento')}
-              hint={t('1 a 31. 31 = fin de mes.')}
-              keyboardType="number-pad"
-              value={form.dueDay}
-              onChangeText={(dueDay) => setForm({ ...form, dueDay })}
+            <AppText variant="label">{t('Cada cuánto')}</AppText>
+            <Choice
+              options={FREQUENCIES.map((value) => ({ value, label: t(FREQUENCY_LABEL[value]) }))}
+              value={form.frequency}
+              onChange={(frequency) => setForm({ ...form, frequency })}
+            />
+            {form.frequency === 'MENSUAL' ? (
+              <TextField
+                label={t('Día de vencimiento')}
+                hint={t('1 a 31. 31 = fin de mes.')}
+                keyboardType="number-pad"
+                value={form.dueDay}
+                onChangeText={(dueDay) => setForm({ ...form, dueDay })}
+              />
+            ) : (
+              <DateInput
+                label={t('Primer vencimiento')}
+                hint={form.frequency === 'SEMANAL' ? t('Se repite cada semana, el mismo día.') : t('Se repite cada año, en la misma fecha.')}
+                value={form.anchorDate}
+                onDate={(anchorDate) => setForm({ ...form, anchorDate })}
+              />
+            )}
+            <DateInput
+              label={t('Termina el (opcional)')}
+              hint={t('Vacío si no tiene fin.')}
+              value={form.endDate}
+              onDate={(endDate) => setForm({ ...form, endDate })}
             />
             <TextField
               label={t('Avisarme días antes')}
@@ -186,7 +224,7 @@ export const FixedPaymentsScreen = () => {
               value={form.categoryId === null ? null : String(form.categoryId)}
               onChange={(v) => setForm({ ...form, categoryId: Number(v) })}
             />
-            {form.id === null && (
+            {form.id === null && form.frequency === 'MENSUAL' && (
               <Checkbox label={t('Ya lo pagué este mes')} checked={form.paidThisMonth} onChange={(paidThisMonth) => setForm({ ...form, paidThisMonth })} />
             )}
             <ErrorText text={error} />
@@ -203,10 +241,13 @@ export const FixedPaymentsScreen = () => {
                     name: form.name,
                     amountCents: form.amount ?? -1,
                     categoryId: form.categoryId!,
+                    frequency: form.frequency,
                     dueDay: Number(form.dueDay),
+                    anchorDate: form.anchorDate,
+                    endDate: form.endDate,
                     remindDaysBefore: Number(form.remindDaysBefore),
                   },
-                  form.paidThisMonth,
+                  form.paidThisMonth && form.frequency === 'MENSUAL',
                 );
                 invalidate();
               }}

@@ -1,23 +1,24 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { GoalView } from '@/app/features/goals/application/goals';
-import type { GoalEstimate } from '@/app/features/goals/domain/goal';
+import { type GoalEstimate, type GoalPlan, goalPlan } from '@/app/features/goals/domain/goal';
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
-import { useAsync, useContainer } from '@/app/main/session/container-context';
+import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
 import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
+import { isValidLocalDate, type LocalDate } from '@/app/shared/domain/calendar';
 import { t } from '@/app/shared/i18n';
 import { AmountText } from '@/app/shared/presentation/components/amount-text';
 import { ProgressRing } from '@/app/shared/presentation/components/charts';
 import { Loading } from '@/app/shared/presentation/components/brand-motion';
 import { EmptyState, ErrorText, LoadError, Sheet } from '@/app/shared/presentation/components/feedback';
-import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
+import { CentsInput, DateInput, TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, Icon, Press, Row, Screen, SmallButton } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatDate, formatMoney, plural } from '@/app/shared/presentation/format/format';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
-type Form = { id: number | null; name: string; targetCents: number | null };
+type Form = { id: number | null; name: string; targetCents: number | null; savedCents: number; deadline: LocalDate | null };
 type Move = { goal: GoalView; kind: 'APORTAR' | 'RETIRAR'; amountCents: number | null };
 
 const estimateText = (e: GoalEstimate): string => {
@@ -26,6 +27,11 @@ const estimateText = (e: GoalEstimate): string => {
   if (e.kind === 'SIN_RITMO') return t('Aporta para ver tu fecha');
   return t('Meta lograda');
 };
+
+const planText = (plan: GoalPlan, deadline: LocalDate): string =>
+  plan.kind === 'VENCIDA'
+    ? t('La fecha era el {date}', { date: formatDate(deadline) })
+    : t('Aparta {amount} por semana hasta el {date}', { amount: formatMoney(plan.cents), date: formatDate(deadline) });
 
 const GoalCard = ({ goal, onContribute, onOpen }: { goal: GoalView; onContribute: () => void; onOpen: () => void }) => {
   const c = useTheme();
@@ -50,9 +56,17 @@ const GoalCard = ({ goal, onContribute, onOpen }: { goal: GoalView; onContribute
             <AppText variant="caption" money>
               {amounts}
             </AppText>
-            <AppText variant="caption" muted>
-              {estimateText(goal.estimate)}
-            </AppText>
+            {goal.plan && goal.deadline && (
+              <AppText variant="caption" money>
+                {planText(goal.plan, goal.deadline)}
+              </AppText>
+            )}
+            {/* Con plan ya se sabe cuánto falta: invitar a aportar para ver una fecha sobra. */}
+            {!(goal.plan && goal.estimate.kind === 'SIN_RITMO') && (
+              <AppText variant="caption" muted>
+                {estimateText(goal.estimate)}
+              </AppText>
+            )}
           </View>
         </Press>
         {!done && <SmallButton label={t('Aportar')} accessibilityLabel={t('Aportar a {name}', { name: goal.name })} onPress={onContribute} />}
@@ -67,6 +81,7 @@ export const GoalsScreen = () => {
   const { goals, savings } = useContainer();
   const invalidate = useAppStore((st) => st.invalidate);
   const showToast = useAppStore((st) => st.showToast);
+  const today = useToday();
   const [form, setForm] = useState<Form | null>(null);
   const [move, setMove] = useState<Move | null>(null);
   const [options, setOptions] = useState<GoalView | null>(null);
@@ -132,7 +147,12 @@ export const GoalsScreen = () => {
     }
   };
 
-  const newGoal = () => setForm({ id: null, name: '', targetCents: null });
+  const newGoal = () => setForm({ id: null, name: '', targetCents: null, savedCents: 0, deadline: null });
+  /** Lo que habría que apartar con lo escrito hasta ahora. */
+  const formHint = (f: Form): string => {
+    const plan = f.targetCents !== null && f.targetCents > 0 && f.deadline && isValidLocalDate(f.deadline) ? goalPlan({ ...f, targetCents: f.targetCents }, today) : null;
+    return plan?.kind === 'POR_SEMANA' ? t('Son {amount} por semana.', { amount: formatMoney(plan.cents) }) : t('Te diremos cuánto apartar por semana.');
+  };
   const items = data?.items ?? [];
   const active = items.filter((g) => g.estimate.kind !== 'LOGRADA').length;
 
@@ -185,7 +205,7 @@ export const GoalsScreen = () => {
               kind="neutral"
               onPress={() => {
                 close();
-                setForm({ id: options.id, name: options.name, targetCents: options.targetCents });
+                setForm({ id: options.id, name: options.name, targetCents: options.targetCents, savedCents: options.savedCents, deadline: options.deadline });
               }}
             />
             <Button label={t('Eliminar meta')} icon="trash-can-outline" kind="dangerSoft" onPress={() => void remove(options)} />
@@ -198,13 +218,14 @@ export const GoalsScreen = () => {
           <>
             <TextField label={t('Nombre')} value={form.name} onChangeText={(name) => setForm({ ...form, name })} placeholder={t('Ej.: Laptop')} maxLength={40} />
             <CentsInput label={t('Monto a juntar')} cents={form.targetCents} onCents={(targetCents) => setForm({ ...form, targetCents })} />
+            <DateInput label={t('Fecha límite (opcional)')} value={form.deadline} onDate={(deadline) => setForm({ ...form, deadline })} hint={formHint(form)} />
             <ErrorText text={error} />
             <SaveButton
               label={t('Guardar meta')}
               icon="check"
               save={async () => {
                 setError(null);
-                await goals.save(userId, form.id, { name: form.name, targetCents: form.targetCents ?? -1 });
+                await goals.save(userId, form.id, { name: form.name, targetCents: form.targetCents ?? -1, deadline: form.deadline });
                 invalidate();
               }}
               onSaved={close}

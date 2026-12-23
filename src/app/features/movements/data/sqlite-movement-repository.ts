@@ -1,6 +1,7 @@
 import { endOfMonth, startOfMonth } from '@/app/shared/domain/calendar';
 import type { Movement, MovementDraft, MovementType, Necessity, PaymentMethod } from '@/app/features/movements/domain/movement';
 import type { MovementRepository } from '@/app/features/movements/domain/movement-repository';
+import { FOLDED } from '@/app/features/movements/domain/movement-search';
 import type { Db } from '@/app/shared/data/sqlite/open-database';
 
 interface MovementRow {
@@ -20,6 +21,10 @@ interface MovementRow {
 
 const COLUMNS =
   'id, user_id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, created_at';
+
+/** Igual que `foldText`: sin tildes y en minúsculas. */
+const folded = (column: string) =>
+  `lower(${FOLDED.reduce((sql, [from, to]) => `replace(replace(${sql}, '${from}', '${to}'), '${from.toUpperCase()}', '${to}')`, column)})`;
 
 const toMovement = (r: MovementRow): Movement => ({
   id: r.id,
@@ -93,9 +98,13 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
   },
 
   /** Paginación por keyset (fecha, id): costo constante aunque haya miles de filas. */
-  async page(userId, { month, type, categoryId, after, limit }) {
-    const params: (string | number)[] = [userId, startOfMonth(month), endOfMonth(month)];
+  async page(userId, { month, type, categoryId, search, after, limit }) {
+    const params: (string | number)[] = [userId];
     let filters = '';
+    if (month) {
+      filters += ' AND local_date BETWEEN ? AND ?';
+      params.push(startOfMonth(month), endOfMonth(month));
+    }
     if (type) {
       filters += ' AND type = ?';
       params.push(type);
@@ -104,13 +113,27 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
       filters += ' AND category_id = ?';
       params.push(categoryId);
     }
+    if (search) {
+      const { text, categoryIds, amount } = search;
+      const matches = [`instr(${folded('description')}, ?) > 0`, `instr(${folded('notes')}, ?) > 0`];
+      params.push(text, text);
+      if (categoryIds.length) {
+        matches.push(`category_id IN (${categoryIds.map(() => '?').join(', ')})`);
+        params.push(...categoryIds);
+      }
+      if (amount) {
+        matches.push('amount_cents BETWEEN ? AND ?');
+        params.push(...amount);
+      }
+      filters += ` AND (${matches.join(' OR ')})`;
+    }
     if (after) {
       filters += ' AND (local_date < ? OR (local_date = ? AND id < ?))';
       params.push(after.date, after.date, after.id);
     }
     const rows = await db.getAllAsync<MovementRow>(
       `SELECT ${COLUMNS} FROM movements
-       WHERE user_id = ? AND deleted_at IS NULL AND local_date BETWEEN ? AND ?${filters}
+       WHERE user_id = ? AND deleted_at IS NULL${filters}
        ORDER BY local_date DESC, id DESC LIMIT ?`,
       ...params,
       limit + 1,
@@ -147,6 +170,19 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
       fixedCents: expense?.fixed ?? 0,
       byCategory: byCategory.map((r) => ({ categoryId: r.category_id, spentCents: r.total, fixedCents: r.fixed })),
     };
+  },
+
+  async monthlyFlow(userId, from, to) {
+    return db.getAllAsync<{ month: string; incomeCents: number; expenseCents: number }>(
+      `SELECT substr(local_date, 1, 7) AS month,
+         SUM(CASE WHEN type = 'INGRESO' THEN amount_cents ELSE 0 END) AS incomeCents,
+         SUM(CASE WHEN type = 'GASTO' THEN amount_cents ELSE 0 END) AS expenseCents
+       FROM movements WHERE user_id = ? AND deleted_at IS NULL AND local_date BETWEEN ? AND ?
+       GROUP BY 1 ORDER BY 1`,
+      userId,
+      from,
+      to,
+    );
   },
 
   async dailySpendBetween(userId, from, to) {

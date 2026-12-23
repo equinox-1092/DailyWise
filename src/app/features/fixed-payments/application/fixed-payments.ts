@@ -8,6 +8,7 @@ import {
   type FixedOccurrence,
   type FixedPayment,
   type FixedPaymentDraft,
+  newOccurrence,
   validateFixedPayment,
 } from '@/app/features/fixed-payments/domain/fixed-payment';
 import type { FixedPaymentRepository } from '@/app/features/fixed-payments/domain/fixed-payment-repository';
@@ -18,6 +19,8 @@ export interface FixedPaymentsDeps {
   categories: CategoryRepository;
   fixedPayments: FixedPaymentRepository;
 }
+
+const MAX_DAYS_AHEAD = 366;
 
 /** Pagos fijos y sus vencimientos. Pagar un vencimiento con un gasto vive en `movements`. */
 export const makeFixedPayments = ({ clock, categories, fixedPayments, uow }: FixedPaymentsDeps) => {
@@ -37,6 +40,8 @@ export const makeFixedPayments = ({ clock, categories, fixedPayments, uow }: Fix
       alreadyPaidThisMonth = false,
     ): Promise<void> {
       const valid = validateFixedPayment({ ...draft, startMonth: monthOf(today()) });
+      if (valid.anchorDate !== null && valid.anchorDate > addDays(today(), MAX_DAYS_AHEAD)) throw new DomainError('FECHA_LEJANA', 'vencimiento');
+      if (id === null && valid.endDate !== null && valid.endDate <= today()) throw new DomainError('FECHA_PASADA', 'fin');
       await uow.run(async () => {
         const existing = id === null ? null : (await fixedPayments.list(userId)).find((p) => p.id === id && p.active);
         if (existing === undefined) throw new DomainError('NO_ENCONTRADO');
@@ -48,7 +53,8 @@ export const makeFixedPayments = ({ clock, categories, fixedPayments, uow }: Fix
         const created = await fixedPayments.create(userId, valid);
         if (!alreadyPaidThisMonth) return;
         const [dueDate] = dueDatesBetween(created, created.startMonth, created.startMonth);
-        await fixedPayments.ensureOccurrences(userId, [{ fixedPaymentId: created.id, dueDate, amountCents: created.amountCents }]);
+        if (!dueDate) return;
+        await fixedPayments.ensureOccurrences(userId, [newOccurrence(created, dueDate)]);
         // Otro pago puede vencer el mismo día.
         const occurrence = (await fixedPayments.occurrences(userId, dueDate, dueDate)).find((o) => o.fixedPaymentId === created.id);
         if (occurrence) await fixedPayments.markPaid(userId, occurrence.id, today(), null);

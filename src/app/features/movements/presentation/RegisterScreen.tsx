@@ -25,6 +25,7 @@ import { useContainer, useToday } from '@/app/main/session/container-context';
 import { motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { type Details, MovementDetails, necessityOptions } from './movement-details';
 import { savedExpenseToast } from './saved-expense-toast';
+import { useRepeat } from './use-repeat';
 
 /**
  * Registro rápido: + (toque 1) → monto → categoría (toque 2, si no es la de siempre) → Guardar (toque 3).
@@ -45,6 +46,8 @@ export const RegisterScreen = () => {
   // Una clave por pantalla abierta: si "Guardar" se repite, es el mismo gasto.
   const [requestId] = useState(newRequestId);
   const [ready, setReady] = useState(false);
+  const repeat = useRepeat();
+  const [canRepeat, setCanRepeat] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [type, setType] = useState<MovementType>('GASTO');
   const [amount, setAmount] = useState(monto && parseAmountInput(monto) !== null ? monto : '');
@@ -70,6 +73,7 @@ export const RegisterScreen = () => {
         setDetails((x) => ({ ...x, paymentMethod: d.paymentMethod }));
       } else {
         const m = await movements.get(userId, editingId);
+        setCanRepeat(m.fixedOccurrenceId === null);
         setType(m.type);
         setAmount(centsToInput(m.amountCents));
         setCategoryId(m.categoryId);
@@ -194,6 +198,14 @@ export const RegisterScreen = () => {
           icon={showDetails ? 'chevron-up' : 'chevron-down'}
           onPress={() => setShowDetails(!showDetails)}
         />
+        {canRepeat && editingId !== null && (
+          <Button
+            label={t('Repetir hoy')}
+            icon="repeat"
+            kind="secondary"
+            onPress={() => void repeat(editingId, requestId).then((done) => done && router.back())}
+          />
+        )}
         {showDetails && (
           <MovementDetails
             value={details}

@@ -13,7 +13,7 @@ export interface Prefs {
   lang: Lang;
   reduceMotion: boolean;
   textSize: 'normal' | 'grande';
-  reminders: { gastos: boolean; pagos: boolean; sueldo: boolean; resumen: boolean; detectados: boolean };
+  reminders: { gastos: boolean; pagos: boolean; sueldo: boolean; resumen: boolean; detectados: boolean; respaldo: boolean };
   /** Último respaldo creado por usuario (ms). */
   lastBackup: Record<number, number>;
   /** Ya se ofreció activar las notificaciones en Avisos. */
@@ -30,7 +30,7 @@ const DEFAULTS: Prefs = {
   lang: 'es',
   reduceMotion: false,
   textSize: 'normal',
-  reminders: { gastos: false, pagos: true, sueldo: true, resumen: false, detectados: true },
+  reminders: { gastos: false, pagos: true, sueldo: true, resumen: false, detectados: true, respaldo: true },
   lastBackup: {},
   askedNotices: false,
   readNotices: {},

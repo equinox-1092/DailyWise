@@ -35,6 +35,19 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, uow
     return found;
   };
 
+  /** `requestId` identifica el intento: repetirlo devuelve el mismo movimiento. */
+  const add = async (userId: number, draft: MovementDraft, requestId?: string): Promise<Movement> => {
+    const valid = validateMovement(draft, today());
+    await assertCategory(categories, userId, valid.categoryId);
+    return uow.run(async () => {
+      const created = await movements.add(userId, valid, clock.now(), requestId);
+      if (valid.fixedOccurrenceId !== null && !(await fixedPayments.markPaidIfPending(userId, valid.fixedOccurrenceId, valid.date, created.id))) {
+        throw new DomainError('NO_ENCONTRADO');
+      }
+      return created;
+    });
+  };
+
   return {
     /** Valores por defecto para registrar en pocos toques: hoy y lo último usado. */
     async defaults(userId: number): Promise<MovementDefaults> {
@@ -42,17 +55,13 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, uow
       return { date: today(), categoryId: last?.categoryId ?? null, paymentMethod: last?.paymentMethod ?? 'EFECTIVO' };
     },
 
-    /** `requestId` identifica el intento: repetirlo devuelve el mismo movimiento. */
-    async add(userId: number, draft: MovementDraft, requestId?: string): Promise<Movement> {
-      const valid = validateMovement(draft, today());
-      await assertCategory(categories, userId, valid.categoryId);
-      return uow.run(async () => {
-        const created = await movements.add(userId, valid, clock.now(), requestId);
-        if (valid.fixedOccurrenceId !== null && !(await fixedPayments.markPaidIfPending(userId, valid.fixedOccurrenceId, valid.date, created.id))) {
-          throw new DomainError('NO_ENCONTRADO');
-        }
-        return created;
-      });
+    add,
+
+    /** Lo registra otra vez con fecha de hoy. Un pago fijo no se repite: se paga desde su vencimiento. */
+    async repeat(userId: number, id: number, requestId: string): Promise<Movement> {
+      const { id: _id, userId: _user, createdAt: _at, ...draft } = await getOwned(userId, id);
+      if (draft.fixedOccurrenceId !== null) throw new DomainError('OPCION_INVALIDA');
+      return add(userId, { ...draft, date: today() }, requestId);
     },
 
     async update(userId: number, id: number, draft: MovementDraft): Promise<void> {

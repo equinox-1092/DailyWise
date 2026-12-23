@@ -40,6 +40,7 @@ export interface AppDeps {
   attempts: AttemptStore;
   notifier: Notifier;
   reminderChoices: () => ReminderChoices;
+  lastBackup: (userId: number) => number | undefined;
   users: UserRepository;
   profiles: ProfileRepository;
   setup: SetupRepository;

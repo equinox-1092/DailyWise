@@ -71,11 +71,12 @@ export default function RootLayout() {
   // Tras cada cambio de datos (y al abrir) se reprograman los recordatorios: vencimientos nuevos, ya pagados u otro idioma.
   const dataVersion = useAppStore((s) => s.dataVersion);
   const userId = user?.id;
+  const lastBackup = usePrefs((p) => (userId ? p.lastBackup[userId] : undefined));
   useEffect(() => {
     if (!container || !userId || !hasProfile) return;
     const timer = setTimeout(() => void container.onboarding.refreshReminders(userId).catch(() => undefined), 1000);
     return () => clearTimeout(timer);
-  }, [container, userId, hasProfile, dataVersion, lang]);
+  }, [container, userId, hasProfile, dataVersion, lang, lastBackup]);
 
   // La racha se calcula una vez por cambio de datos para toda la app.
   useEffect(() => {

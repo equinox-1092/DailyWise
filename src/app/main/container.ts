@@ -36,6 +36,7 @@ const createContainer = async () => {
     attempts: secureAttemptStore,
     notifier: expoNotifier,
     reminderChoices: () => usePrefs.getState().reminders,
+    lastBackup: (userId) => usePrefs.getState().lastBackup[userId],
     users: sqliteUserRepository(db),
     profiles: sqliteProfileRepository(db),
     setup: sqliteSetupRepository(db),

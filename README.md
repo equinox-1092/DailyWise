@@ -23,11 +23,12 @@ The four income and expense profiles, the negative case and every invariant are 
 ## What's in the app
 
 - **Register in 2 or 3 taps:** the "+" button opens the number pad with last time's category and payment method already chosen.
-- **Fixed payments** with due dates and local reminders, reserved before they fall due.
-- **Savings target and goals**, set aside without counting the same money twice.
+- **Search** your whole history by text or amount, and **repeat** a movement with one swipe.
+- **Fixed payments** (weekly, monthly or yearly, with an optional end date) with due dates and local reminders, reserved before they fall due.
+- **Savings target and goals**, with how much to put away each week if you set a deadline, set aside without counting the same money twice.
 - **Streaks:** a daily streak with 2 automatic protectors a month, and a monthly savings streak.
 - **"¿Me alcanza?"** (Can I afford it?): tests a purchase against today and tomorrow without saving anything.
-- **Weekly summary and tips** that quote your own figures.
+- **Weekly summary, six-month trend and tips** that quote your own figures.
 - **PDF and CSV export, and a JSON backup**, encrypted with a password if you want, validated before anything is replaced.
 - **Settings:** theme, text size, reduced motion, language, reminders, password change and deleting all your data.
 

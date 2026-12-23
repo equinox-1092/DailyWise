@@ -67,6 +67,7 @@ export const backupSchema = z.strictObject({
   categories: rows(
     z.strictObject({ id, name: name(CATEGORY_NAME_MAX), icon: z.string().min(1).max(60), monthlyBudgetCents: nonNegative, sortOrder: z.number().int(), archived: z.boolean() }),
   ),
+  // Los campos con valor por defecto no existían en respaldos anteriores a la migración 007.
   fixedPayments: rows(
     z.strictObject({
       id,
@@ -77,7 +78,10 @@ export const backupSchema = z.strictObject({
       remindDaysBefore: z.number().int().min(0).max(15),
       startMonth: month,
       active: z.boolean(),
-    }),
+      frequency: z.enum(['SEMANAL', 'MENSUAL', 'ANUAL']).default('MENSUAL'),
+      anchorDate: date.nullable().default(null),
+      endDate: date.nullable().default(null),
+    }).refine((p) => (p.frequency === 'MENSUAL') === (p.anchorDate === null), 'vencimiento'),
   ),
   fixedOccurrences: rows(
     z.strictObject({ id, fixedPaymentId: id, dueDate: date, amountCents: amount, paidMovementId: id.nullable(), paidDate: date.nullable() }),
@@ -97,7 +101,7 @@ export const backupSchema = z.strictObject({
       createdAt: timestamp,
     }),
   ),
-  goals: rows(z.strictObject({ id, name: name(40), targetCents: amount, createdOn: date, archivedAt: timestamp.nullable() })),
+  goals: rows(z.strictObject({ id, name: name(40), targetCents: amount, createdOn: date, archivedAt: timestamp.nullable(), deadline: date.nullable().default(null) })),
   savingsEntries: rows(z.strictObject({ date, amountCents: signed, goalId: id.nullable(), createdAt: timestamp })),
   budgetSnapshots: rows(
     z.strictObject({

@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { ExportSheet } from '@/app/features/backup/presentation/ExportSheet';
 import { categoryLight } from '@/app/features/budget/domain/traffic-light';
 import { categoryLabel } from '@/app/features/categories/presentation/category-label';
+import { TrendCard } from '@/app/features/insights/presentation/TrendCard';
 import { WeekCard } from '@/app/features/insights/presentation/WeekCard';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
@@ -52,6 +53,7 @@ export const SummaryScreen = () => {
       .sort((a, b) => b.spent - a.spent);
     return { totals, rows };
   }, [userId, month]);
+  const { data: trend } = useAsync(() => insights.monthTrend(userId, month), [userId, month]);
   const { data: week, error: weekError } = useAsync(() => insights.thisWeek(userId), [userId]);
 
   const totals = data?.totals;
@@ -110,6 +112,8 @@ export const SummaryScreen = () => {
                   </View>
                 )}
               </Card>
+              {/* Al cambiar de mes, la tendencia puede llegar después que los totales: no se muestra la de otro mes. */}
+              {trend?.months.at(-1)?.month === month && <TrendCard key={month} data={trend} />}
               {parts.length > 0 && (
                 <Card>
                   <AppText variant="heading">{t('Por categoría')}</AppText>

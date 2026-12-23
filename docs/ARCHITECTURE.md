@@ -101,10 +101,10 @@ Rules that apply to every table:
 | `setup_progress` | user_id PK, step, draft_json, updated_at | Lets setup resume where it stopped |
 | `categories` | id, user_id, name, icon, color, monthly_budget_cents, sort_order, archived_at | UNIQUE(user_id, name) |
 | `movements` | id, user_id, type (`INGRESO`/`GASTO`), amount_cents CHECK > 0, local_date, category_id, description, payment_method (`EFECTIVO`/`YAPE_PLIN`/`DEBITO`/`CREDITO`), necessity (`NECESARIO`/`OPCIONAL`/`INNECESARIO`, NULL for income), notes, fixed_occurrence_id NULL, created_at, updated_at, deleted_at | **Partial** indexes `WHERE deleted_at IS NULL`: (user_id, local_date DESC, id DESC) for the list and pagination; (user_id, type, local_date) for totals; (user_id, category_id, local_date) for the per-category budget |
-| `fixed_payments` | id, user_id, name, amount_cents, category_id, frequency, due_day, remind_days_before, active | |
+| `fixed_payments` | id, user_id, name, amount_cents, category_id, frequency (`SEMANAL`/`MENSUAL`/`ANUAL`), due_day, anchor_date, end_date, remind_days_before, start_month, active | Migration 007. `anchor_date` is the first due date of weekly and yearly payments (NULL for monthly, which use `due_day`). At most one occurrence per week (weekly) or month (the rest) |
 | `fixed_payment_occurrences` | id, user_id, fixed_payment_id, due_date, amount_cents, paid_movement_id NULL, paid_date NULL, paid_outside_app (bool) | UNIQUE(fixed_payment_id, due_date); index (user_id, due_date) |
 | `savings_entries` | id, user_id, local_date, amount_cents (+ sets aside / − withdraws), goal_id NULL (NULL = the month's savings), source_movement_id NULL | index (user_id, local_date). Holds both set-aside savings and goal contributions |
-| `goals` | id, user_id, name, target_cents CHECK > 0, created_on, archived_at | Phase 2. The saved amount is summed from `savings_entries` (index `ix_sav_goal`) |
+| `goals` | id, user_id, name, target_cents CHECK > 0, created_on, archived_at, deadline NULL | Phase 2. The saved amount is summed from `savings_entries` (index `ix_sav_goal`) |
 | `daily_budget_snapshots` | PK(user_id, local_date), budget_cents, shortfall_cents, available_cents, pending_savings_cents, pending_fixed_cents, cushion_cents, days_to_cover, computed_at | `WITHOUT ROWID`. **This is what keeps the budget from changing during the day.** It also backs the "?" button |
 | `day_confirmations` | PK(user_id, local_date), created_at | "Hoy no gasté" (I didn't spend today), only for today |
 | `month_closures` | PK(user_id, month 'YYYY-MM'), daily_streak_end, daily_best_end, savings_outcome, monthly_streak_end, monthly_best_end, closed_at | Phase 2. Never modified once written. There is no per-day table: the current month is recomputed |
@@ -246,6 +246,7 @@ Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 
 - Money contributed stops being available from tomorrow's budget, because today's is already fixed.
 - Withdrawing or deleting the goal returns the money to the available amount. Deleting can be undone.
 - **Estimated date:** `today + (remaining / pace)`, where the pace is what was contributed (net) in the last 90 days, divided by the days since the first contribution, with a minimum of 30 days. Example: S/ 100 today toward a S/ 1,000 goal gives S/ 100 every 30 days, so 270 days remain. With no contributions, or with withdrawals that cancel the pace, no date is shown.
+- **Deadline (optional):** `remaining / whole weeks left`, rounded up, with a minimum of one week. Shown next to the estimated date.
 
 ---
 
@@ -378,6 +379,7 @@ Domain tests (jest):
 - When reminders are scheduled, the occurrences for the next 45 days are created first, so they exist as soon as setup ends.
 - They are rescheduled when the profile is finished or changed, when the app opens and 1 s after any data change (paying or settling an occurrence, creating or deleting a fixed payment, deleting or restoring an expense…). The root route does this by listening to `dataVersion`, so screens do not have to remember.
 - Notification permission (Android 13+) is requested when setup closes only if there is fixed income or fixed payments, when a fixed payment is created, when saving Recordatorios with any reminder on, and from the card in Avisos, which explains what the reminders are for first and is offered once. The Android channel is also created on Android < 13.
+- **Backup:** every 30 days without creating one (counted from the first day of use if there is none). It is added only when scheduling the phone, because Avisos has its own 7-day notice.
 - Reminder keys are `kind-reference` (`pago-12`, `gastos-2026-12-16`). The same key names the system notification, its buttons and where a tap leads (`openNotice` in `src/app/main/session/notices.tsx`).
 - Every notification button opens the app. There is no background task, so nothing is saved while the app is closed. "Hoy no gasté" only counts if the notification is from today. Amounts are left out of system notifications because they show on the lock screen.
 - Avisos (the bell in Inicio) stores no notices: `inbox.ts` derives them from the reminders of the last 7 days that already fired and still apply, plus a backup older than 7 days. Read marks and the last streak shown are phone preferences (`prefs.ts`), so they are not in the backup.
@@ -415,6 +417,15 @@ Domain tests (jest):
   4. **The week goes down:** at least S/ 20 less than last week.
 - Totals come from `totalsBetween(from, to)`, which replaces `monthTotals` in the repository (the `monthTotals` use case is unchanged) and uses the partial indexes.
 
+### Monthly trend (Resumen → Mes)
+- Expenses and income of the six months ending in the chosen one. Hidden when the earlier five are empty.
+- The current month is compared with the previous one **up to the same day**; a finished month, with the whole previous month.
+
+### Search and repeat (Movimientos)
+- Search covers the whole history, ignoring the month. It matches description, notes and category name without accents or case, or the amount (`12` finds 12.00 to 12.99; `12.50`, only that).
+- Pages go through `shared/domain/pager.ts`: one pager per query, closed when the filter changes, so a late page never mixes in and a failed one can be retried.
+- Repeating copies a movement with today's date. Payments of a fixed payment cannot be repeated: they are paid from their due date.
+
 ### Export (Resumen → chosen month)
 - **PDF:** the month's report (totals, spending per category with its budget, movements). It is built as HTML and `expo-print` converts it. All user text is escaped.
 - **CSV:** one row per movement. UTF-8 BOM (so Excel shows ñ and accents), dates dd/mm/yyyy, amounts `1234.50` with no thousands separator, quoted text and cells starting with `= + - @` neutralized so they do not run as formulas. Separator: comma.
@@ -423,6 +434,7 @@ Domain tests (jest):
 
 ### JSON backup and import (Ajustes → Respaldo y restauración)
 - **Contents:** profile, categories (archived too), fixed payments (inactive too), occurrences, movements, goals (deleted ones too, because their contributions reference them), savings, budgets fixed per day, "Hoy no gasté" confirmations, closed months and help already seen.
+- Fields added by migration 007 have defaults, so older backups still restore.
 - **Never included:** password, salt, session, or a half-finished setup. Deleted movements pending undo are not included either; a fixed payment paid with one of them is backed up as pending.
 - **Validation before touching anything** (`backup/domain/backup-format.ts`, strict zod):
   - maximum size 20 MB, read from the picker before the file is opened;

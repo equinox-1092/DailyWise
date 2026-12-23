@@ -30,7 +30,8 @@ export const setupApp = () => {
   let now = limaNoon('2026-12-16');
   const reminders: Reminder[][] = [];
   const shared: { name: string; content: string }[] = [];
-  const choices: ReminderChoices = { gastos: false, pagos: true, sueldo: true, resumen: false, detectados: true };
+  const choices: ReminderChoices = { gastos: false, pagos: true, sueldo: true, resumen: false, detectados: true, respaldo: false };
+  const lastBackup = new Map<number, number>();
   const phone = { session: null as number | null, available: true, granted: true, allowed: [] as readonly string[], active: [] as RawNotification[], detected: [] as number[] };
   let picked: string | null = null;
   const attempts = new Map<string, number>();
@@ -70,6 +71,7 @@ export const setupApp = () => {
     },
     hash: (text) => createHash('sha256').update(text).digest('hex'),
     reminderChoices: () => choices,
+    lastBackup: (id) => lastBackup.get(id),
     uow: sqliteUnitOfWork(db),
     users: sqliteUserRepository(db),
     profiles: sqliteProfileRepository(db),
@@ -100,6 +102,7 @@ export const setupApp = () => {
     phone,
     choices,
     reminders,
+    lastBackup,
     shared,
     pick: (text: string | null) => {
       picked = text;

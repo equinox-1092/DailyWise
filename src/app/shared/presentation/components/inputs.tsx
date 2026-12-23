@@ -1,4 +1,4 @@
-import { type Ref, useEffect, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, type TextInputInstance, type TextInputProps, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import type { LocalDate } from '@/app/shared/domain/calendar';
@@ -22,6 +22,8 @@ export const TextField = ({
   hint,
   icon,
   floating,
+  hideLabel,
+  right,
   ref,
   secureTextEntry,
   editable = true,
@@ -34,6 +36,10 @@ export const TextField = ({
   hint?: string;
   icon?: IconName;
   floating?: boolean;
+  /** Solo para lector de pantalla: el icono y el texto de ejemplo ya dicen qué es. */
+  hideLabel?: boolean;
+  /** Botón al final del campo. */
+  right?: ReactNode;
   ref?: Ref<TextInputInstance>;
 }) => {
   const c = useTheme();
@@ -55,7 +61,7 @@ export const TextField = ({
   );
   return (
     <View style={{ gap: space.xs, opacity: editable ? 1 : 0.5 }}>
-      {!floating && labelText}
+      {!floating && !hideLabel && labelText}
       <View
         style={[
           s.field,
@@ -95,6 +101,7 @@ export const TextField = ({
             <Icon name={hidden ? 'eye-outline' : 'eye-off-outline'} size={20} color={c.textMuted} />
           </Pressable>
         )}
+        {right && <View style={s.right}>{right}</View>}
         <Animated.View pointerEvents="none" style={[s.ring, { borderColor: accent }, ringStyle]} />
         {/* Tapa un tramo del borde, también el del anillo de foco. */}
         {floating && (
@@ -331,6 +338,7 @@ const s = StyleSheet.create({
   boxFill: { position: 'absolute', top: -1.5, left: -1.5, width: 22, height: 22, borderRadius: radius.sm - 2, alignItems: 'center', justifyContent: 'center' },
   ring: { position: 'absolute', top: -1, left: -1, right: -1, bottom: -1, borderWidth: 2, borderRadius: radius.md },
   eye: { width: TOUCH, height: TOUCH, marginRight: -space.md, alignItems: 'center', justifyContent: 'center' },
+  right: { marginRight: -space.md },
   errorRow: { flexDirection: 'row', gap: space.xs, alignItems: 'center' },
   option: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.lg, borderWidth: 1.5 },
   optionCompact: { flex: 1, gap: space.sm, padding: space.md, borderRadius: radius.lg, borderWidth: 1.5 },

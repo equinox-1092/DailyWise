@@ -9,6 +9,8 @@ const MESSAGES: Record<DomainErrorCode, string> = {
   FECHA_FUTURA: msg('La fecha no puede ser posterior a hoy.'),
   FECHA_ANTIGUA: msg('Usa una fecha desde el 01/01/2000.'),
   FECHA_LEJANA: msg('Usa una fecha dentro del próximo año.'),
+  FECHA_PASADA: msg('Elige una fecha posterior a hoy.'),
+  FECHA_FIN: msg('La fecha de fin no puede ser antes del primer vencimiento.'),
   CATEGORIA_REQUERIDA: msg('Elige una categoría para el gasto.'),
   CATEGORIA_NO_DISPONIBLE: msg('Esa categoría ya no está disponible. Elige otra.'),
   ULTIMA_CATEGORIA: msg('Deja al menos una categoría activa.'),

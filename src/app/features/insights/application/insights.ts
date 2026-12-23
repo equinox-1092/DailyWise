@@ -1,8 +1,8 @@
-import { addDays, limaToday, type LocalDate, monthOf, startOfMonth } from '@/app/shared/domain/calendar';
+import { addDays, addMonths, dateInMonth, dayOfMonth, endOfMonth, limaToday, type LocalDate, type MonthKey, monthOf, startOfMonth } from '@/app/shared/domain/calendar';
 import type { Cents } from '@/app/shared/domain/money';
 import type { Clock } from '@/app/shared/application/ports';
 import type { CategoryRepository } from '@/app/features/categories/domain/category-repository';
-import type { MovementRepository } from '@/app/features/movements/domain/movement-repository';
+import type { MonthFlow, MovementRepository } from '@/app/features/movements/domain/movement-repository';
 import { type Advice, buildAdvice } from '@/app/features/insights/domain/advice';
 import { weeklySummary, type WeeklySummary, weekRanges } from '@/app/features/insights/domain/weekly-summary';
 
@@ -21,7 +21,34 @@ export interface WeekInsights {
   categoryNames: Record<number, string>;
 }
 
+const TREND_MONTHS = 6;
+
+export interface MonthTrend {
+  /** Seis meses, del más antiguo al elegido. */
+  months: MonthFlow[];
+  /** Gasto del mes anterior. Con el mes en curso, solo hasta el mismo día: medio mes contra uno entero engaña. */
+  previousCents: Cents;
+  partial: boolean;
+}
+
 export const makeInsights = ({ clock, movements, categories }: InsightsDeps) => ({
+  async monthTrend(userId: number, month: MonthKey): Promise<MonthTrend> {
+    const today = limaToday(clock.now());
+    const previous = addMonths(month, -1);
+    const partial = month === monthOf(today);
+    const keys = Array.from({ length: TREND_MONTHS }, (_, i) => addMonths(month, i + 1 - TREND_MONTHS));
+    const [flow, before] = await Promise.all([
+      movements.monthlyFlow(userId, startOfMonth(keys[0]), endOfMonth(month)),
+      movements.totalsBetween(userId, startOfMonth(previous), partial ? dateInMonth(previous, dayOfMonth(today)) : endOfMonth(previous)),
+    ]);
+    const byMonth = new Map(flow.map((f) => [f.month, f]));
+    return {
+      months: keys.map((key) => byMonth.get(key) ?? { month: key, incomeCents: 0, expenseCents: 0 }),
+      previousCents: before.expenseCents,
+      partial,
+    };
+  },
+
   async thisWeek(userId: number): Promise<WeekInsights> {
     const today = limaToday(clock.now());
     const ranges = weekRanges(today);

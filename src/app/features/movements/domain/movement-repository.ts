@@ -1,6 +1,7 @@
 import type { LocalDate, MonthKey } from '@/app/shared/domain/calendar';
 import type { Cents } from '@/app/shared/domain/money';
 import type { Movement, MovementDraft, MovementType, Necessity, PaymentMethod } from './movement';
+import type { MovementSearch } from './movement-search';
 
 export interface MovementCursor {
   date: LocalDate;
@@ -13,9 +14,11 @@ export interface MovementPage {
 }
 
 export interface MovementQuery {
-  month: MonthKey;
+  /** Sin mes, todo el historial. */
+  month?: MonthKey;
   type?: MovementType;
   categoryId?: number;
+  search?: MovementSearch;
   after?: MovementCursor | null;
   limit: number;
 }
@@ -36,6 +39,12 @@ export interface MonthTotals {
   byCategory: CategoryTotal[];
 }
 
+export interface MonthFlow {
+  month: MonthKey;
+  incomeCents: Cents;
+  expenseCents: Cents;
+}
+
 export interface MovementRepository {
   /** Con un `requestId` ya usado no inserta: devuelve el movimiento que se guardó la primera vez. */
   add(userId: number, draft: MovementDraft, createdAt: number, requestId?: string): Promise<Movement>;
@@ -49,6 +58,8 @@ export interface MovementRepository {
   page(userId: number, query: MovementQuery): Promise<MovementPage>;
   /** Totales entre dos fechas, inclusive. */
   totalsBetween(userId: number, from: LocalDate, to: LocalDate): Promise<MonthTotals>;
+  /** Ingresos y gastos por mes, solo meses con movimientos. */
+  monthlyFlow(userId: number, from: LocalDate, to: LocalDate): Promise<MonthFlow[]>;
   /** Gasto del día a día (sin pagos fijos) por fecha, solo días con gasto. */
   dailySpendBetween(userId: number, from: LocalDate, to: LocalDate): Promise<{ date: LocalDate; cents: Cents }[]>;
   lastExpenseDefaults(userId: number): Promise<{ categoryId: number; paymentMethod: PaymentMethod } | null>;
