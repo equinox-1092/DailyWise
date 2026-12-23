@@ -5,7 +5,7 @@ import type { Category } from '@/app/features/categories/domain/category';
 import { categoryLabel } from '@/app/features/categories/presentation/category-label';
 import type { Movement, Necessity } from '@/app/features/movements/domain/movement';
 import { t } from '@/app/shared/i18n';
-import { AppText, Icon, IconTile, Press, PressCard, Row } from '@/app/shared/presentation/components/primitives';
+import { AppText, Icon, IconTile, Press, PressCard, Row, SwipeAction } from '@/app/shared/presentation/components/primitives';
 import { formatMoney, timeLabel } from '@/app/shared/presentation/format/format';
 import { type Palette, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { NECESSITY_LABEL } from './labels';
@@ -61,13 +61,15 @@ export const MovementRow = memo(({ movement, category, onPress, onDelete }: RowP
       rightThreshold={40}
       overshootFriction={8}
       containerStyle={s.swipe}
-      renderRightActions={() => (
-        <Press accessibilityLabel={t('Eliminar')} onPress={() => onDelete(movement)} style={[s.remove, { backgroundColor: c.bad }]}>
-          <Icon name="trash-can-outline" size={20} color={c.onBad} />
-          <AppText variant="caption" color={c.onBad}>
-            {t('Eliminar')}
-          </AppText>
-        </Press>
+      renderRightActions={(_, x) => (
+        <SwipeAction x={x} side="right">
+          <Press accessibilityLabel={t('Eliminar')} onPress={() => onDelete(movement)} style={[s.remove, { backgroundColor: c.bad }]}>
+            <Icon name="trash-can-outline" size={20} color={c.onBad} />
+            <AppText variant="caption" color={c.onBad}>
+              {t('Eliminar')}
+            </AppText>
+          </Press>
+        </SwipeAction>
       )}
     >
       {row}
@@ -80,5 +82,5 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', padding: space.md },
   dot: { width: 8, height: 8, borderRadius: radius.pill },
   swipe: { overflow: 'visible' },
-  remove: { width: 88, marginLeft: space.sm, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  remove: { flex: 1, width: 88, marginLeft: space.sm, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', gap: 2 },
 });

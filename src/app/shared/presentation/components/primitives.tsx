@@ -16,6 +16,7 @@ import Animated, {
   FadeIn,
   FadeOut,
   LayoutAnimationConfig,
+  type SharedValue,
   SlideInLeft,
   SlideInRight,
   useAnimatedStyle,
@@ -86,6 +87,25 @@ export const Press = ({
       {children}
     </AnimatedPressable>
   );
+};
+
+/**
+ * Acción detrás de una fila deslizable. Invisible con la fila en su sitio: las dos tienen la misma curva y,
+ * si no, su color asoma como una línea en el borde.
+ */
+export const SwipeAction = ({
+  x,
+  side,
+  style,
+  children,
+}: {
+  x: SharedValue<number>;
+  side: 'left' | 'right';
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) => {
+  const visible = useAnimatedStyle(() => ({ opacity: (side === 'left' ? x.get() : -x.get()) > 1 ? 1 : 0 }));
+  return <Animated.View style={[style, visible]}>{children}</Animated.View>;
 };
 
 /**
