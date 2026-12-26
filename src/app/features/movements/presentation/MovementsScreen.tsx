@@ -2,6 +2,7 @@ import { FlashList } from '@shopify/flash-list';
 import { router, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { addDays, monthOf } from '@/app/shared/domain/calendar';
 import { makePager, type Pager } from '@/app/shared/domain/pager';
@@ -16,12 +17,12 @@ import { EmptyState, LoadError } from '@/app/shared/presentation/components/feed
 import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
 import { TextField } from '@/app/shared/presentation/components/inputs';
 import { MonthPicker } from '@/app/shared/presentation/components/month-picker';
-import { AppText, Card, Chip, IconButton, Row } from '@/app/shared/presentation/components/primitives';
+import { AppText, Card, Chip, IconButton, Row, ScrollEdge, useTabBarSpace } from '@/app/shared/presentation/components/primitives';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { dayLabel, formatMoney } from '@/app/shared/presentation/format/format';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
-import { layout, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { MovementRow } from './MovementRow';
 import { useRepeat } from './use-repeat';
 
@@ -43,6 +44,8 @@ interface Props {
 /** Lista virtualizada (FlashList) con paginación por keyset: fluida con 10 000 movimientos. */
 export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
   const c = useTheme();
+  const bottom = useTabBarSpace();
+  const scrolled = useSharedValue(0);
   const userId = useUserId();
   const { movements, categoryCatalog } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
@@ -216,51 +219,55 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
           right={text !== '' && <IconButton icon="close" label={t('Borrar búsqueda')} onPress={() => onSearch('')} />}
         />
       </View>
-      <FlashList
-        data={rows}
-        keyExtractor={(r) => (r.kind === 'day' ? `d-${r.date}` : `m-${r.movement.id}`)}
-        getItemType={(r) => r.kind}
-        renderItem={({ item }) =>
-          item.kind === 'day' ? (
-            <AppText variant="caption" muted accessibilityRole="header" style={{ paddingTop: space.md, paddingBottom: space.sm }}>
-              {dayLabel(item.date, today, yesterday)}
-            </AppText>
-          ) : (
-            <View style={{ paddingBottom: space.sm }}>
-              <MovementRow movement={item.movement} category={meta?.categories.get(item.movement.categoryId ?? -1)} onPress={openMovement} onDelete={remove} onRepeat={repeat} />
-            </View>
-          )
-        }
-        onEndReached={showPending ? undefined : loadMore}
-        onEndReachedThreshold={0.5}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: space.page, paddingBottom: layout.fab + space.xxl + space.md }}
-        ListHeaderComponent={header}
-        ListFooterComponent={failed && rows.length > 0 ? <LoadError text={t('No pudimos cargar más movimientos.')} onRetry={loadMore} /> : null}
-        ListEmptyComponent={
-          showPending ? null : failed ? (
-            <LoadError text={t('No pudimos cargar tus movimientos.')} onRetry={loadMore} />
-          ) : !loaded ? (
-            <View style={{ gap: space.sm, paddingTop: space.md }}>
-              <Loading height={230} />
-            </View>
-          ) : searching ? (
-            <EmptyState icon="magnify" title={t('Sin resultados')} body={t('Prueba otra palabra, un monto o quita el filtro.')} />
-          ) : filter !== null ? (
-            <EmptyState icon="filter-outline" title={t('Nada con este filtro')} body={t('Prueba otra categoría u otro mes.')} />
-          ) : (
-            <EmptyState
-              icon="receipt-text-outline"
-              art={EMPTY_ART}
-              title={t('Sin movimientos este mes')}
-              body={t('Registra el primero con +.')}
-              action={{ label: t('Registrar'), onPress: () => router.push('/registrar') }}
-            />
-          )
-        }
-      />
+      <View style={{ flex: 1 }}>
+        <FlashList
+          data={rows}
+          keyExtractor={(r) => (r.kind === 'day' ? `d-${r.date}` : `m-${r.movement.id}`)}
+          getItemType={(r) => r.kind}
+          renderItem={({ item }) =>
+            item.kind === 'day' ? (
+              <AppText variant="caption" muted accessibilityRole="header" style={{ paddingTop: space.md, paddingBottom: space.sm }}>
+                {dayLabel(item.date, today, yesterday)}
+              </AppText>
+            ) : (
+              <View style={{ paddingBottom: space.sm }}>
+                <MovementRow movement={item.movement} category={meta?.categories.get(item.movement.categoryId ?? -1)} onPress={openMovement} onDelete={remove} onRepeat={repeat} />
+              </View>
+            )
+          }
+          onEndReached={showPending ? undefined : loadMore}
+          onEndReachedThreshold={0.5}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          onScroll={(e) => scrolled.set(e.nativeEvent.contentOffset.y)}
+          contentContainerStyle={{ paddingHorizontal: space.page, paddingBottom: bottom }}
+          ListHeaderComponent={header}
+          ListFooterComponent={failed && rows.length > 0 ? <LoadError text={t('No pudimos cargar más movimientos.')} onRetry={loadMore} /> : null}
+          ListEmptyComponent={
+            showPending ? null : failed ? (
+              <LoadError text={t('No pudimos cargar tus movimientos.')} onRetry={loadMore} />
+            ) : !loaded ? (
+              <View style={{ gap: space.sm, paddingTop: space.md }}>
+                <Loading height={230} />
+              </View>
+            ) : searching ? (
+              <EmptyState icon="magnify" title={t('Sin resultados')} body={t('Prueba otra palabra, un monto o quita el filtro.')} />
+            ) : filter !== null ? (
+              <EmptyState icon="filter-outline" title={t('Nada con este filtro')} body={t('Prueba otra categoría u otro mes.')} />
+            ) : (
+              <EmptyState
+                icon="receipt-text-outline"
+                art={EMPTY_ART}
+                title={t('Sin movimientos este mes')}
+                body={t('Registra el primero con +.')}
+                action={{ label: t('Registrar'), onPress: () => router.push('/registrar') }}
+              />
+            )
+          }
+        />
+        <ScrollEdge y={scrolled} />
+      </View>
     </SafeAreaView>
   );
 };

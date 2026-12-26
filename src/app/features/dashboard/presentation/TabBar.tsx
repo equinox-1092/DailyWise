@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { msg, t } from '@/app/shared/i18n';
 import { AppText, Icon, type IconName, Press, useCardStyle } from '@/app/shared/presentation/components/primitives';
-import { easeOut, layout, motion, radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { easeOut, layout, motion, radius, space, spring, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
 
 const TABS: Record<string, { label: string; icon: IconName; activeIcon: IconName }> = {
   index: { label: msg('Inicio'), icon: 'home-outline', activeIcon: 'home' },
@@ -30,7 +30,7 @@ const useSlideAway = (hidden: boolean) => {
   return useAnimatedStyle(() => ({ transform: [{ translateY: away.get() * distance }] }));
 };
 
-/** Barra inferior flotante: cinco pestañas con icono y texto. La pastilla se desliza hasta la activa. */
+/** Barra inferior flotante: cinco pestañas con icono y texto, sobre el contenido. La pastilla se desliza hasta la activa. */
 export const TabBar = ({ state, navigateToTab, hidden }: BottomTabBarProps & { hidden: boolean }) => {
   const c = useTheme();
   const insets = useSafeAreaInsets();
@@ -53,15 +53,16 @@ export const TabBar = ({ state, navigateToTab, hidden }: BottomTabBarProps & { h
       width.set(slot.width);
       return;
     }
-    const timing = { duration: motion.enter, easing: easeOut };
-    x.set(withTiming(slot.x, timing));
-    width.set(withTiming(slot.width, timing));
+    x.set(withSpring(slot.x, spring.settle));
+    width.set(withSpring(slot.width, spring.settle));
   }, [slot, x, width]);
   // Se anima el ancho y no scaleX, que deformaría las puntas redondas. No mueve a nadie: es absoluta y sin hijos.
   const pill = useAnimatedStyle(() => ({ width: width.get(), transform: [{ translateX: x.get() }] }));
 
   return (
-    <Animated.View style={[s.dock, { paddingBottom: insets.bottom + layout.tabBarGap }, slideAway]}>
+    <Animated.View pointerEvents="box-none" style={[s.dock, { paddingBottom: insets.bottom + layout.tabBarGap }, slideAway]}>
+      {/* El contenido pasa por debajo y se disuelve en el fondo, en vez de cortarse. */}
+      <View pointerEvents="none" style={[s.fade, { backgroundImage: `linear-gradient(to bottom, ${c.bg}00 0%, ${c.bg} 60%)` }]} />
       <View style={[s.bar, surface]}>
         <View accessibilityRole="tablist" style={s.tabs}>
           <Animated.View style={[s.pill, { backgroundColor: c.primarySoft }, pill]} />
@@ -70,7 +71,7 @@ export const TabBar = ({ state, navigateToTab, hidden }: BottomTabBarProps & { h
             const tab = TABS[route.name];
             const color = focused ? c.tabActive : c.textMuted;
             return (
-              <Pressable
+              <Press
                 key={route.key}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: focused }}
@@ -80,11 +81,11 @@ export const TabBar = ({ state, navigateToTab, hidden }: BottomTabBarProps & { h
                 style={s.tab}
               >
                 <Icon name={focused ? tab.activeIcon : tab.icon} size={20} color={color} />
-                {/* Mismo peso en todas: cambiarlo en la activa movería a las demás. Con 1.15 caben las cinco en 320 dp. */}
-                <AppText variant="caption" color={color} numberOfLines={1} maxFontSizeMultiplier={1.15} style={s.label}>
+                {/* Mismo peso en todas: cambiarlo en la activa movería a las demás. Con 1.05 caben las cinco en 320 dp. */}
+                <AppText variant="caption" color={color} numberOfLines={1} maxFontSizeMultiplier={1.05} style={s.label}>
                   {t(tab.label)}
                 </AppText>
-              </Pressable>
+              </Press>
             );
           })}
         </View>
@@ -115,12 +116,13 @@ export const RegisterFab = ({ hidden }: { hidden: boolean }) => {
 };
 
 const s = StyleSheet.create({
-  dock: { paddingHorizontal: layout.tabBarGap },
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: layout.tabBarGap },
+  fade: { position: 'absolute', left: 0, right: 0, top: -space.xl, bottom: 0 },
   bar: { height: layout.tabBar, borderRadius: radius.sheet, borderWidth: 1, paddingHorizontal: 6 },
   tabs: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   pill: { position: 'absolute', left: 0, height: TOUCH, borderRadius: radius.pill },
   tab: { flexGrow: 1, flexShrink: 1, minWidth: TOUCH, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 2 },
-  label: { fontSize: 10, lineHeight: 13 },
+  label: { fontSize: 11, lineHeight: 14 },
   fabBox: { position: 'absolute', right: space.page },
   fab: { width: layout.fab, height: layout.fab, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { easeOut, motion, radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
-import { AppText } from './primitives';
+import { StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { radius, space, spring, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { AppText, Press } from './primitives';
 
 /**
  * Interruptor de opciones excluyentes. El activo se distingue por la pastilla y el color del texto.
@@ -35,7 +35,7 @@ export function SegmentedControl<T extends string>({
       x.set(index * segment);
       return;
     }
-    x.set(withTiming(index * segment, { duration: motion.base, easing: easeOut }));
+    x.set(withSpring(index * segment, spring.settle));
   }, [index, segment, x]);
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
 
@@ -49,7 +49,7 @@ export function SegmentedControl<T extends string>({
       {options.map((o) => {
         const active = o.value === value;
         return (
-          <Pressable
+          <Press
             key={o.value}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
@@ -59,7 +59,7 @@ export function SegmentedControl<T extends string>({
             <AppText variant="label" color={!active ? c.textMuted : solid ? c.onPrimary : c.text}>
               {o.label}
             </AppText>
-          </Pressable>
+          </Press>
         );
       })}
     </View>

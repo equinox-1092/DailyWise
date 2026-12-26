@@ -2,40 +2,40 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { HomeData } from '@/app/features/budget/application/budget';
-import type { StatusReason } from '@/app/features/budget/domain/traffic-light';
 import type { FixedOccurrence, FixedPayment } from '@/app/features/fixed-payments/domain/fixed-payment';
 import type { PaymentMethod } from '@/app/features/movements/domain/movement';
 import { MethodPicker } from '@/app/features/movements/presentation/method-picker';
 import type { StreakSummary } from '@/app/features/streaks/application/streaks';
 import type { Due } from '@/app/shared/domain/due';
-import { msg, t } from '@/app/shared/i18n';
+import { t } from '@/app/shared/i18n';
 import { AmountText } from '@/app/shared/presentation/components/amount-text';
 import { ErrorText, Notice, ProgressBar, Sheet, StatusPill } from '@/app/shared/presentation/components/feedback';
 import { CentsInput } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, IconButton, IconTile, ListGroup, ListRow, PressCard, Row, SmallButton, type Tone } from '@/app/shared/presentation/components/primitives';
+import { Robot } from '@/app/shared/presentation/components/robot';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { daysText, formatDate, formatMoney, plural } from '@/app/shared/presentation/format/format';
-import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import type { Reaction } from './robot-mood';
 
-/** La etiqueta dice solo el estado; si hay algo que corregir, se explica debajo. */
-const REASON_TEXT: Record<Exclude<StatusReason, 'VAS_BIEN' | 'FALTA_DINERO'>, string> = {
-  SUPERO_PRESUPUESTO: msg('Te pasaste del límite de hoy'),
-  INNECESARIO_ALTO: msg('Mucho gasto innecesario este mes'),
-  CERCA_DEL_LIMITE: msg('Cerca del límite de hoy'),
-  INNECESARIO_MODERADO: msg('Cuida los gastos innecesarios'),
+/** El robot dice cómo vas; la etiqueta de la tarjeta de hoy, solo el estado. */
+export const RobotCard = ({ mood, text }: Reaction) => {
+  const c = useTheme();
+  return (
+    <Row gap={space.md}>
+      <Robot mood={mood} height={112} />
+      <View style={{ flex: 1, backgroundColor: c.surface, borderRadius: radius.lg, padding: space.md }} accessibilityLiveRegion="polite">
+        <AppText variant="heading">{text}</AppText>
+      </View>
+    </Row>
+  );
 };
 
 export const TodayCard = ({ data, onExplain }: { data: HomeData; onExplain: () => void }) => {
   const c = useTheme();
   const { budget, remainingCents, spentTodayCents, status } = data;
   const over = remainingCents < 0;
-  const reason =
-    status.reason === 'FALTA_DINERO'
-      ? t('Te faltan {amount} para tus compromisos', { amount: formatMoney(budget.shortfallCents) })
-      : status.reason === 'VAS_BIEN'
-        ? null
-        : t(REASON_TEXT[status.reason]);
   return (
     <Card>
       <View>
@@ -46,7 +46,10 @@ export const TodayCard = ({ data, onExplain }: { data: HomeData; onExplain: () =
             </AppText>
             <IconButton icon="information-outline" label={t('Cómo se calcula')} color={c.textMuted} onPress={onExplain} />
           </Row>
-          <StatusPill light={status.light} />
+          {/* Una palabra: con letra grande cede el título, no ella. */}
+          <View style={{ flexShrink: 0 }}>
+            <StatusPill light={status.light} />
+          </View>
         </Row>
         <AmountText variant="display" color={over ? c.bad : c.text} accessibilityLiveRegion="polite" text={formatMoney(Math.abs(remainingCents))} />
       </View>
@@ -61,7 +64,6 @@ export const TodayCard = ({ data, onExplain }: { data: HomeData; onExplain: () =
         </Row>
         <ProgressBar ratio={budget.budgetCents > 0 ? spentTodayCents / budget.budgetCents : spentTodayCents > 0 ? 1 : 0} light={status.light} />
       </View>
-      {reason && <Notice tone={status.light === 'ROJO' ? 'bad' : 'warn'} icon="alert-outline" text={reason} />}
       {data.tomorrowBudgetCents !== null && (
         <Notice icon="information-outline" text={t('Desde mañana: unos {amount} por día', { amount: formatMoney(data.tomorrowBudgetCents) })} />
       )}

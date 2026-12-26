@@ -1,0 +1,37 @@
+import type { StatusReason } from '@/app/features/budget/domain/traffic-light';
+import { homeReaction } from '../robot-mood';
+
+jest.mock('@/app/shared/presentation/components/robot', () => ({}));
+
+const calm = { overdue: 0, hasMovements: true, noSpendToday: false };
+const home = (reason: StatusReason, over: { remaining?: number; spent?: number; target?: number; saved?: number; today?: string } = {}) => ({
+  today: over.today ?? '2026-12-05',
+  status: { reason, light: 'VERDE' as const },
+  remainingCents: over.remaining ?? 3000,
+  spentTodayCents: over.spent ?? 1000,
+  budget: { budgetCents: 4000, shortfallCents: 12000 },
+  savings: { monthTargetCents: over.target ?? 0, setAsideThisMonthCents: over.saved ?? 0 },
+});
+
+it('se desespera si falta dinero o si te pasas por mucho', () => {
+  expect(homeReaction(home('FALTA_DINERO'), calm)).toMatchObject({ mood: 'desesperado', text: expect.stringContaining('120.00') });
+  expect(homeReaction(home('SUPERO_PRESUPUESTO', { remaining: -2001 }), calm).mood).toBe('desesperado');
+});
+
+it('se entristece si te pasas un poco o el ahorro va atrasado', () => {
+  expect(homeReaction(home('SUPERO_PRESUPUESTO', { remaining: -2000 }), calm).mood).toBe('triste');
+  expect(homeReaction(home('VAS_BIEN', { target: 10000, saved: 4999, today: '2026-12-20' }), calm).mood).toBe('triste');
+  expect(homeReaction(home('VAS_BIEN', { target: 10000, saved: 4999, today: '2026-12-19' }), calm).mood).toBe('feliz');
+});
+
+it('lo urgente va antes que la celebración', () => {
+  expect(homeReaction(home('VAS_BIEN', { target: 10000, saved: 10000 }), calm).mood).toBe('celebra');
+  expect(homeReaction(home('VAS_BIEN', { target: 10000, saved: 10000 }), { ...calm, overdue: 1 }).mood).toBe('duda');
+  expect(homeReaction(home('CERCA_DEL_LIMITE', { target: 10000, saved: 10000 }), calm).mood).toBe('duda');
+});
+
+it('saluda al empezar, duerme sin gastos y se alegra si confirmas que no gastaste', () => {
+  expect(homeReaction(home('VAS_BIEN', { target: 10000, today: '2026-12-26' }), { ...calm, hasMovements: false }).mood).toBe('saluda');
+  expect(homeReaction(home('VAS_BIEN', { spent: 0 }), calm).mood).toBe('dormido');
+  expect(homeReaction(home('VAS_BIEN', { spent: 0 }), { ...calm, noSpendToday: true }).mood).toBe('feliz');
+});

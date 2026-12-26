@@ -18,7 +18,8 @@ import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatMoney, monthLabel } from '@/app/shared/presentation/format/format';
 import { reportHomeReady } from '@/app/shared/presentation/perf';
 import { space } from '@/app/shared/presentation/theme/tokens';
-import { MoneyCard, PaySheet, SalaryDueCard, StreakTiles, TodayCard, UpcomingPayments } from './home-cards';
+import { MoneyCard, PaySheet, RobotCard, SalaryDueCard, StreakTiles, TodayCard, UpcomingPayments } from './home-cards';
+import { homeReaction } from './robot-mood';
 import { useNoSpend } from './use-no-spend';
 
 /** Cuántos gastos de hoy se ven aquí; el resto, en Movimientos. */
@@ -92,6 +93,11 @@ export const HomeScreen = () => {
     );
   const { home } = data;
   const paying = picked ?? data.occurrences.find((o) => String(o.id) === pagar && !o.paidDate) ?? null;
+  const reaction = homeReaction(home, {
+    overdue: [...data.pending, ...data.owed].filter((d) => d.dueDate < home.today).length,
+    hasMovements: data.hasMovements,
+    noSpendToday: streak?.todayConfirmed ?? false,
+  });
   const closePay = () => {
     setPicked(null);
     if (pagar) router.setParams({ pagar: undefined });
@@ -125,6 +131,7 @@ export const HomeScreen = () => {
     <Screen header={header} fab>
       <FirstTimeHint hintKey="inicio" text={t('Esto puedes gastar hoy. Registra cada gasto con +.')} />
       {home.salaryDue && <SalaryDueCard due={home.salaryDue} onRegister={registerSalary} />}
+      <RobotCard {...reaction} />
       <TodayCard data={home} onExplain={() => setExplaining(true)} />
       <PendingBanner />
 

@@ -10,7 +10,7 @@ import { t } from '@/app/shared/i18n';
 import { AmountText } from '@/app/shared/presentation/components/amount-text';
 import { ProgressRing } from '@/app/shared/presentation/components/charts';
 import { Loading } from '@/app/shared/presentation/components/brand-motion';
-import { GoalReachedClip } from '@/app/shared/presentation/components/celebration';
+import { GoalReachedCoins } from '@/app/shared/presentation/components/celebration';
 import { EmptyState, ErrorText, LoadError, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, DateInput, TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, Icon, Press, Row, Screen, SmallButton } from '@/app/shared/presentation/components/primitives';
@@ -285,9 +285,12 @@ export const GoalsScreen = () => {
         {reached && (
           <>
             <View style={s.reached}>
-              <GoalReachedClip height={200} />
+              <GoalReachedCoins height={200} />
               <AppText variant="heading" money style={{ textAlign: 'center' }}>
                 {t('Ahorraste {amount}', { amount: formatMoney(reached.savedCents) })}
+              </AppText>
+              <AppText variant="caption" muted>
+                {t('Desliza las monedas para girarlas')}
               </AppText>
             </View>
             <Button label={t('Listo')} icon="check" onPress={() => setReached(null)} />

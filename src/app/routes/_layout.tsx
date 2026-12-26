@@ -11,6 +11,7 @@ import { AppState, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
 import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
+import { markAppOpened } from '@/app/main/app-icon';
 import { getContainer, type Container } from '@/app/main/container';
 import { t } from '@/app/shared/i18n';
 import { IntroAnimada } from '@/app/shared/presentation/components/IntroAnimada';
@@ -114,9 +115,14 @@ export default function RootLayout() {
     };
   }, [container, userId, profile, dataVersion]);
 
-  // Al volver a la app (p. ej. al día siguiente) se recargan los datos.
+  // Al volver a la app (p. ej. al día siguiente) se recargan los datos y el ícono vuelve a estar limpio.
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (st) => st === 'active' && useAppStore.getState().invalidate());
+    markAppOpened();
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') return;
+      markAppOpened();
+      useAppStore.getState().invalidate();
+    });
     return () => sub.remove();
   }, []);
 

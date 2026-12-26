@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Affordability, AffordReason } from '@/app/features/budget/domain/affordability';
@@ -12,6 +12,7 @@ import { msg, t } from '@/app/shared/i18n';
 import { AmountKeypad, applyKey } from '@/app/shared/presentation/components/amount-keypad';
 import { ErrorText } from '@/app/shared/presentation/components/feedback';
 import { AppText, Button, Card, IconButton, type IconName, IconTile, ListGroup, ListRow, Row, type Tone, toneOf } from '@/app/shared/presentation/components/primitives';
+import { Robot, type RobotMood } from '@/app/shared/presentation/components/robot';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { daysText, formatMoney } from '@/app/shared/presentation/format/format';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
@@ -24,6 +25,13 @@ const ANSWER: Record<AffordReason, string> = {
   TOCA_RESERVADO: msg('No te conviene'),
   MANANA_EN_CERO: msg('Hoy no te alcanza'),
   NO_ALCANZA: msg('No te alcanza'),
+};
+const MOOD: Record<AffordReason, RobotMood> = {
+  CABE_HOY: 'celebra',
+  AJUSTA_MANANA: 'duda',
+  TOCA_RESERVADO: 'triste',
+  MANANA_EN_CERO: 'triste',
+  NO_ALCANZA: 'desesperado',
 };
 const LOOK: Record<TrafficLight, { tone: Tone; icon: IconName }> = {
   VERDE: { tone: 'good', icon: 'check-circle-outline' },
@@ -59,6 +67,8 @@ export const AffordScreen = () => {
   const [result, setResult] = useState<Affordability | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Con el teclado a la vista y poca altura, el robot espera a la respuesta.
+  const roomy = useWindowDimensions().height >= 780;
   const cents = parseAmountInput(amount) ?? 0;
 
   const check = async () => {
@@ -95,6 +105,11 @@ export const AffordScreen = () => {
         <View style={{ width: 48 }} />
       </Row>
       <ScrollView contentContainerStyle={{ paddingHorizontal: space.page, paddingVertical: space.sm, gap: space.md }}>
+        {(roomy || result) && (
+          <View style={{ alignItems: 'center' }}>
+            <Robot mood={result ? MOOD[result.reason] : 'tranquilo'} height={128} />
+          </View>
+        )}
         <Card style={{ alignItems: 'center', gap: space.xs }}>
           <AppText variant="caption" muted>
             {t('¿Cuánto cuesta?')}

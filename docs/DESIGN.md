@@ -15,21 +15,22 @@ The direction comes from the mockups in `docs/nuevo_estilo/` (one folder per scr
 </p>
 
 - **The user picks the theme** in Ajustes → Apariencia: Claro, Oscuro or Sistema (the default).
-- **Teal is for actions.** Amber (`accent`) belongs to streaks and nothing else.
+- **Greys carry a little teal**, so white cards lift off the background and nothing looks like a wireframe.
+- **Teal is for actions.** First-time hints are grey (`surfaceAlt`) for that reason: they are help, not a button. Amber (`accent`) belongs to streaks and nothing else.
 - **Status colors** (`good`, `warn`, `bad`) only communicate status, and always come with an icon or text.
 - **AA contrast in both themes**, checked by `theme/__tests__/contrast.test.ts`: 4.5:1 for text and 3:1 for control outlines. Where a mockup value fell short (the dark `borderStrong`), the code uses a lighter one.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `bg` | `#F8F9FA` | `#121515` | Screen background |
-| `surface` | `#FFFFFF` | `#181C1C` | Cards and sheets |
-| `sheet` | `#FFFFFF` | `#1E2326` | Sign-in form sheet |
-| `surfaceAlt` | `#EEF1F0` | `#222726` | Tracks, filled fields |
-| `text` | `#202124` | `#EEF1F0` | Body text and amounts |
-| `textMuted` | `#5B5F5E` | `#A8ACAA` | Captions and secondary text |
-| `border` | `#E0E3E1` | `#2D3130` | Dividers |
-| `borderStrong` | `#80868B` | `#737876` | Outlines of controls |
-| `primary` | `#0F766E` | `#479E96` | Actions and focus |
+| `bg` | `#F3F6F5` | `#0F1413` | Screen background |
+| `surface` | `#FFFFFF` | `#19201F` | Cards and sheets |
+| `sheet` | `#FFFFFF` | `#1F2827` | Sign-in form sheet |
+| `surfaceAlt` | `#E9EFED` | `#263130` | Tracks, filled fields |
+| `text` | `#14201E` | `#ECF2F0` | Body text and amounts |
+| `textMuted` | `#55625F` | `#A3B0AD` | Captions and secondary text |
+| `border` | `#DBE3E0` | `#2C3735` | Dividers |
+| `borderStrong` | `#7A8784` | `#74827F` | Outlines of controls |
+| `primary` | `#0F766E` | `#5DBDB2` | Actions and focus |
 | `primarySoft` | `#D9F2EE` | `#00504A` | Highlighted cards, icon tiles |
 | `accent` | `#F59E0B` | `#FFB95F` | Streak flame, the one warm accent |
 | `accentSoft` | `#FFEEDE` | `#472A00` | Streak tiles and pills |
@@ -47,29 +48,34 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 - Everything else in the brand stays in vectors: icons and headers.
 - The 3D illustration (`savings-illustration.webp`) is only for sign-in and the first tutorial page. Four smaller ones in the same style (`empty-*.webp`) replace the icon when Metas, Deudas, Tarjetas or Movimientos have nothing yet; a search or filter without results keeps its icon.
 - **Celebrations** (`celebration.tsx`) are frame sheets too, played once and left on the last frame: `goal-reached.webp` (56 frames, coins stack up and a flag rises) and `streak-flame.webp` (48 frames, the flame flares and settles). Reduced motion shows only the last frame.
+- **Spinning coins** (`GoalReachedCoins`): after the coins land, the stack makes one turn and then follows a sideways drag, with inertia. `goal-spin.webp` holds the same stack at 60 angles; its frame 0 matches the last frame of `goal-reached.webp`.
+- **Robot** (`robot.tsx`): shows with its body how the money is going, on Home and in "¿Me alcanza?". The text next to it always says the same thing. `robot-moods.webp` has one pose per row (celebrates, despairs, sad, asleep, waves); `robot-look.webp` has 45 head angles with a blank screen, and the eyes are views drawn on top. Each pose plays four loops and stops. The rules for Home live in `robot-mood.ts`: urgent things first, good news last.
+- **Launcher icon** (`modules/app-icon`, Android only): it ages when the app is not opened. Dust and a cobweb after 3 days, cracks after 7, broken in half after 14. Opening the app restores it. Android can only switch between `activity-alias` entries, and it closes any task started from an entry that gets disabled, so aged entries go through `WakeActivity`.
 - The icon PNGs are generated from the vector mark with `python assets/brand/generate-icons.py`. `splash-icon.png` is the unlit raised logo, so the splash and the first intro frame match.
 
 ## Typography
 
 - **Poppins**, bundled in four weights (400, 500, 600, 700), because the mockups use it and its round shapes set the friendly tone. On Android each weight is its own family, so styles set `fontFamily`, never `fontWeight`.
 - **Text size** is Normal or Grande (×1.18) in Apariencia, on top of the phone's own setting.
+- **Letter spacing depends on size**: it closes on large text (-1.4 in `display`) and opens slightly on `caption` (+0.1). It scales with the text size setting.
 - **Amounts use `AppText money`** (tabular figures), so digits line up.
 
 | Style | Size / line height | Weight | Use |
 |---|---|---|---|
 | `wordmark` | 36 / 46 | 700 | "DailyWise" in the intro and sign-in |
-| `display` | 36 / 46 | 700 | Today's amount |
-| `hero` | 30 / 38 | 700 | Sign-in headline |
-| `headline` | 24 / 32 | 600 | One main figure or question per screen |
-| `title` | 20 / 28 | 600 | Screen and sheet titles |
+| `display` | 42 / 50 | 700 | Today's amount |
+| `hero` | 30 / 37 | 700 | Sign-in headline |
+| `headline` | 24 / 31 | 600 | One main figure or question per screen |
+| `title` | 20 / 27 | 600 | Screen and sheet titles |
 | `heading` | 16 / 22 | 600 | Card headings, amounts in rows |
-| `body` | 14 / 21 | 400 | Body text |
+| `body` | 15 / 22 | 400 | Body text |
 | `label` | 14 / 20 | 600 | Buttons and field labels |
 | `caption` | 12 / 17 | 500 | Notes and hints |
 
 ## Shape and surfaces
 
-- **Depth is a soft shadow in light and a thin border in dark.** Never both.
+- **Depth is a soft two-layer shadow in light and a thin border in dark.** Never both.
+- **Content runs under the floating bar** and dissolves into the background, there and under the header once scrolled (`ScrollEdge`). Sections reserve the space with `useTabBarSpace`.
 - **Radii** 8 / 12 / 16 (`sm` / `md` / `lg`), 24 for sheets, 32 for the sign-in sheet; pills only for status, the streak and the active tab. Spacing steps 4 / 8 / 12 / 16 / 20 / 24 / 32.
 - **Touch areas of at least 48 dp**, and the app's own number pad for amounts.
 - The tab bar floats: 64 dp high, 12 dp from the sides and bottom, with a `primarySoft` pill behind the active tab (`tabActive` text). Each tab is as wide as its label needs, so long names are never cut. It only shows on the five sections.
@@ -83,15 +89,16 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 
 ## Motion
 
-Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with one ease-out curve; exits are faster than entrances. Only transform and opacity move, except the tab bar pill, which also changes width, and the sign-in sheet, which changes its margin.
+Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with one ease-out curve; exits are faster than entrances. What the finger moves uses `spring`: it keeps its speed when released or redirected, and only bounces when it was thrown. Only transform and opacity move, except the tab bar pill, which also changes width, and the sign-in sheet, which changes its margin.
 
 | Where | What moves | Why |
 |---|---|---|
 | Buttons, cards, chips | Scale to 0.97 while pressed | The touch was heard |
 | `SaveButton` | Spinner, green fill, drawn check | Confirms the save |
-| Notice card (`ToastHost`) | Drops from the top (240 ms), leaves upward (160 ms) on its own after 5 s or when swiped up. The bottom bar shrinks with the time left; touching the card pauses it | Confirms an action, gives time to undo |
-| Sheets | Rise from the bottom, can be dragged down | Shows where they leave to |
+| Notice card (`ToastHost`) | Drops from the top (240 ms), leaves upward (160 ms) on its own after 5 s or when flicked up, at the speed of the finger. The bottom bar shrinks with the time left; touching the card pauses it | Confirms an action, gives time to undo |
+| Sheets | Rise from the bottom, follow the finger and can be caught midway. A short flick closes them (`project`); the backdrop clears along with the drag | Shows where they leave to |
 | Segmented control, switches | The thumb slides | Shows the change |
+| Swipe actions | The phone ticks when the action locks open | You feel it is ready |
 | Bars, rings, charts | Fill once (500 ms) | Draws a figure |
 | Tab bar | The pill slides to the active tab and takes its width (240 ms) | Shows the change |
 | Tab bar and "+" | Slide down when another screen opens, back up on return | Inner screens have no bar |

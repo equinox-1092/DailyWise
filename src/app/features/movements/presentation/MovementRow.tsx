@@ -1,3 +1,4 @@
+import * as Haptics from 'expo-haptics';
 import { memo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -72,7 +73,10 @@ export const MovementRow = memo(({ movement, category, onPress, onDelete, onRepe
       rightThreshold={40}
       overshootFriction={8}
       containerStyle={s.swipe}
-      onSwipeableWillOpen={() => setRequestId(newRequestId())}
+      onSwipeableWillOpen={() => {
+        void Haptics.selectionAsync().catch(() => undefined);
+        setRequestId(newRequestId());
+      }}
       renderLeftActions={
         repeat &&
         ((_, x, swipe) => (

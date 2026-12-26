@@ -271,6 +271,15 @@ export const en: Record<string, string> = {
 
   // Inicio
   'No pudimos cargar tu día.': 'We could not load your day.',
+  'Desliza las monedas para girarlas': 'Swipe the coins to spin them',
+  'Te pasaste por mucho. Mejor no gastes más hoy.': 'You went way over. Better not to spend more today.',
+  'Tienes pagos vencidos. Revísalos abajo.': 'You have overdue payments. Check them below.',
+  'Tu ahorro del mes va atrasado: faltan {amount}': 'Your savings are behind this month: {amount} to go',
+  'Hola. Registra un gasto y te digo cómo vas.': 'Hi. Add an expense and I’ll tell you how you’re doing.',
+  'Cumpliste tu ahorro del mes': 'You reached this month’s savings',
+  'Hoy no gastaste nada. Bien hecho.': 'You spent nothing today. Well done.',
+  'Todo quieto por hoy': 'All quiet today',
+  'Vas bien. Sigues dentro del límite.': 'You’re doing well. Still within your limit.',
   'Te pasaste del límite de hoy': 'You went over today’s limit',
   'Mucho gasto innecesario este mes': 'A lot of unnecessary spending this month',
   'Cerca del límite de hoy': 'Close to today’s limit',

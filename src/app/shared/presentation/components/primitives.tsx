@@ -1,10 +1,9 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { type ComponentProps, type ReactNode, useState } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
   type PressableProps,
-  ScrollView,
   type StyleProp,
   StyleSheet,
   Text,
@@ -19,14 +18,17 @@ import Animated, {
   type SharedValue,
   SlideInLeft,
   SlideInRight,
+  useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '@/app/shared/i18n';
 import { useReduceMotion, useTextScale } from '@/app/shared/presentation/prefs';
 import { brand, easeOut, layout, motion, type Palette, radius, space, TOUCH, type, useTheme } from '@/app/shared/presentation/theme/tokens';
+
+const EDGE = 20;
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -43,7 +45,7 @@ type Variant = keyof typeof type;
 export const useTextStyle = (variant: Variant) => {
   const scale = useTextScale();
   const base = type[variant];
-  return scale === 1 ? base : { ...base, fontSize: base.fontSize * scale, lineHeight: base.lineHeight * scale };
+  return scale === 1 ? base : { ...base, fontSize: base.fontSize * scale, lineHeight: base.lineHeight * scale, letterSpacing: base.letterSpacing * scale };
 };
 
 export const AppText = ({
@@ -129,6 +131,16 @@ const Pager = ({ id, forward, children }: { id: string | number; forward: boolea
   );
 };
 
+/** Alto que tapan la barra flotante y el "+": se deja libre al final de cada sección. */
+export const useTabBarSpace = () => useSafeAreaInsets().bottom + layout.tabBarGap + layout.tabBar + space.lg + layout.fab + space.lg;
+
+/** Bajo la cabecera, el contenido se disuelve en vez de cortarse. Solo aparece cuando hay algo desplazado (`y`). */
+export const ScrollEdge = ({ y }: { y: SharedValue<number> }) => {
+  const c = useTheme();
+  const visible = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, y.get() / EDGE)) }));
+  return <Animated.View pointerEvents="none" style={[styles.edge, { backgroundImage: `linear-gradient(to bottom, ${c.bg} 0%, ${c.bg}00 100%)` }, visible]} />;
+};
+
 export const Screen = ({
   children,
   header,
@@ -144,29 +156,39 @@ export const Screen = ({
   /** Acción principal fija abajo. */
   footer?: ReactNode;
   scroll?: boolean;
-  /** Deja sitio para el botón "+" flotante. */
+  /** Deja sitio para la barra y el botón "+" flotantes. */
   fab?: boolean;
   /** Pantalla por pasos: al cambiar `id` solo cambia el contenido; la cabecera y el pie se quedan. */
   page?: { id: string | number; forward: boolean };
   edges?: ('top' | 'bottom')[];
 }) => {
   const c = useTheme();
+  const bottom = useTabBarSpace();
+  const y = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => y.set(e.contentOffset.y));
+  // Cada paso empieza arriba.
+  const pageId = page?.id;
+  useEffect(() => y.set(0), [pageId, y]);
   const body = scroll ? (
-    <ScrollView
+    <Animated.ScrollView
+      onScroll={onScroll}
       style={{ flex: 1 }}
-      contentContainerStyle={[styles.page, { flexGrow: 1, paddingBottom: fab ? layout.fab + space.xxl + space.md : space.xxl }]}
+      contentContainerStyle={[styles.page, { flexGrow: 1, paddingBottom: fab ? bottom : space.xxl }]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
       {children}
-    </ScrollView>
+    </Animated.ScrollView>
   ) : (
     <View style={[styles.page, { flex: 1 }]}>{children}</View>
   );
   return (
     <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: c.bg }}>
       {header}
-      {page ? <Pager {...page}>{body}</Pager> : body}
+      <View style={{ flex: 1 }}>
+        {page ? <Pager {...page}>{body}</Pager> : body}
+        {header && scroll && <ScrollEdge y={y} />}
+      </View>
       {footer && <View style={styles.footer}>{footer}</View>}
     </SafeAreaView>
   );
@@ -500,6 +522,7 @@ export const Wrap = ({ children }: { children: ReactNode }) => (
 );
 
 export const styles = StyleSheet.create({
+  edge: { position: 'absolute', left: 0, right: 0, top: 0, height: EDGE },
   tabular: { fontVariant: ['tabular-nums'] },
   page: { paddingHorizontal: space.page, paddingTop: space.xs, gap: space.lg },
   footer: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.lg, gap: space.sm },

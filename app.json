@@ -38,9 +38,9 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 96,
           "resizeMode": "contain",
-          "backgroundColor": "#F8F9FA",
+          "backgroundColor": "#F3F6F5",
           "dark": {
-            "backgroundColor": "#121515"
+            "backgroundColor": "#0F1413"
           }
         }
       ],
@@ -77,7 +77,8 @@
       "./plugins/with-small-apk",
       "./plugins/with-release-signing",
       "./plugins/with-no-device-copy",
-      "./plugins/with-payment-notifications"
+      "./plugins/with-payment-notifications",
+      "./plugins/with-aging-icon"
     ],
     "experiments": {
       "typedRoutes": true,

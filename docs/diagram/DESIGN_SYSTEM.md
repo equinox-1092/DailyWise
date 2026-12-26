@@ -35,13 +35,13 @@ colors:
     on-accent: "#2A1700"
     accent-container: "#FFEEDE"
     on-accent-container: "#472A00"
-    background: "#F8F9FA"
+    background: "#F3F6F5"
     surface: "#FFFFFF"
-    surface-container: "#EEF1F0"
-    on-surface: "#202124"
-    on-surface-variant: "#5B5F5E"
-    outline: "#80868B"
-    outline-variant: "#E0E3E1"
+    surface-container: "#E9EFED"
+    on-surface: "#14201E"
+    on-surface-variant: "#55625F"
+    outline: "#7A8784"
+    outline-variant: "#DBE3E0"
     success: "#137333"
     on-success: "#FFFFFF"
     success-container: "#E6F4EA"
@@ -55,7 +55,7 @@ colors:
     error-container: "#FCE8E6"
     on-error-container: "#690005"
   dark:
-    primary: "#479E96"
+    primary: "#5DBDB2"
     on-primary: "#00201D"
     primary-container: "#00504A"
     on-primary-container: "#9CF2E8"
@@ -63,13 +63,13 @@ colors:
     on-accent: "#2A1700"
     accent-container: "#472A00"
     on-accent-container: "#FFDDB8"
-    background: "#121515"
-    surface: "#181C1C"
-    surface-container: "#222726"
-    on-surface: "#EEF1F0"
-    on-surface-variant: "#A8ACAA"
-    outline: "#5B5F5E"
-    outline-variant: "#2D3130"
+    background: "#0F1413"
+    surface: "#19201F"
+    surface-container: "#263130"
+    on-surface: "#ECF2F0"
+    on-surface-variant: "#A3B0AD"
+    outline: "#74827F"
+    outline-variant: "#2C3735"
     success: "#81C995"
     on-success: "#003919"
     success-container: "#0F381E"
@@ -175,8 +175,8 @@ spacing:
 ## Elevation & Depth
 
 La jerarquía se construye mediante **contraste suave de superficie y sombras difusas**:
-- En **modo claro**, las tarjetas blancas (`#FFFFFF`) descansan sobre el fondo `#F8F9FA` con una sombra ambiente sutil (`0 4px 16px rgba(32, 33, 36, 0.06)`) y sin bordes pesados.
-- En **modo oscuro**, se prescinde de sombras oscuras y la profundidad se expresa escalando capas tonales (`#121515` -> `#181C1C` -> `#222726`) con bordes sutiles de `1px` en `#2D3130`.
+- En **modo claro**, las tarjetas blancas (`#FFFFFF`) descansan sobre el fondo `#F3F6F5` con una sombra ambiente sutil (`0 1px 2px` y `0 6px 20px`, teñidas de teal) y sin bordes pesados.
+- En **modo oscuro**, se prescinde de sombras oscuras y la profundidad se expresa escalando capas tonales (`#0F1413` -> `#19201F` -> `#263130`) con bordes sutiles de `1px` en `#2C3735`.
 - El botón flotante `+` utiliza una elevación pronunciada pero suave para mantenerse siempre visible sobre el contenido y la barra inferior.
 
 ---

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { type ImageSourcePropType, PixelRatio, View } from 'react-native';
 import Animated, { Easing, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
 
 /** Hoja de cuadros: una sola imagen WebP con todos los cuadros en filas de `columns`. `ratio` es ancho / alto de un cuadro. */
@@ -32,13 +33,14 @@ export const SpriteFrames = ({ sheet, height, progress, onReady }: Props) => {
 };
 
 /** Reproduce la hoja una vez, cuando ya está decodificada, y se queda en el último cuadro. Con `still` o animaciones reducidas, solo ese. */
-export const PlayOnce = ({ sheet, height, duration, still = false }: { sheet: FrameSheet; height: number; duration: number; still?: boolean }) => {
+export const PlayOnce = ({ sheet, height, duration, still = false, onEnd }: { sheet: FrameSheet; height: number; duration: number; still?: boolean; onEnd?: () => void }) => {
   const reduce = useReduceMotion() || still;
   const [ready, setReady] = useState(false);
   const progress = useSharedValue(reduce ? 1 : 0);
+  const ended = useEffectEvent(() => onEnd?.());
   useEffect(() => {
     if (reduce) progress.set(1);
-    else if (ready) progress.set(withTiming(1, { duration, easing: Easing.linear }));
+    else if (ready) progress.set(withTiming(1, { duration, easing: Easing.linear }, (done) => done && scheduleOnRN(ended)));
   }, [progress, reduce, ready, duration]);
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

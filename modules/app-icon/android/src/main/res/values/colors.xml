@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="icono_polvo_fondo">#2F6F68</color>
+  <color name="icono_fisuras_fondo">#3E625D</color>
+  <color name="icono_roto_fondo">#46534F</color>
+</resources>

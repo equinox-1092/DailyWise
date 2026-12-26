@@ -1,3 +1,4 @@
+import * as Haptics from 'expo-haptics';
 import { useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
@@ -111,6 +112,7 @@ export const PendingCard = ({ item, category, selected, onPress, onLongPress, on
       containerStyle={s.swipe}
       renderLeftActions={ready ? (_, x) => <SwipeHint x={x} side="left" icon="check" label={t('Confirmar')} bg={c.good} fg={c.onGood} /> : undefined}
       renderRightActions={(_, x) => <SwipeHint x={x} side="right" icon="trash-can-outline" label={t('Descartar')} bg={c.bad} fg={c.onBad} />}
+      onSwipeableWillOpen={() => void Haptics.selectionAsync().catch(() => undefined)}
       onSwipeableOpen={(direction) => {
         // Vuelve a su sitio: si la acción falla o pide revisar, la tarjeta sigue ahí.
         swipe.current?.close();

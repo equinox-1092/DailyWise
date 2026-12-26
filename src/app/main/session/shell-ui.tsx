@@ -12,6 +12,7 @@ import Animated, {
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
+  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,8 +23,9 @@ import { StreakClip } from '@/app/shared/presentation/components/celebration';
 import { AppText, Card, Icon, IconButton, IconTile, Press, Row, TextLink } from '@/app/shared/presentation/components/primitives';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { daysText, plural } from '@/app/shared/presentation/format/format';
+import { project, rubberband } from '@/app/shared/presentation/gesture';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
-import { easeOut, layout, motion, radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { easeOut, layout, motion, radius, space, spring, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { type Toast, type ToastTone, useAppStore } from './app-store';
 import { useContainer } from './container-context';
 import { useNotices } from './notices';
@@ -94,9 +96,10 @@ export const FirstTimeHint = ({ hintKey, text }: { hintKey: string; text: string
   };
   return (
     <Animated.View entering={FadeIn.duration(motion.base)} exiting={FadeOut.duration(motion.fast)}>
-      <Card tone="primary" style={s.hint}>
-        <Icon name="lightbulb-on-outline" size={20} color={c.onPrimarySoft} />
-        <AppText color={c.onPrimarySoft} style={{ flex: 1 }}>
+      {/* Gris: es ayuda, no una acción, y no compite con los botones. */}
+      <Card tone="neutral" style={s.hint}>
+        <Icon name="lightbulb-on-outline" size={20} color={c.primary} />
+        <AppText variant="caption" style={{ flex: 1 }}>
           {text}
         </AppText>
         <TextLink label={t('Entendido')} onPress={dismiss} />
@@ -113,8 +116,8 @@ const TOAST_ICON: Record<ToastTone, string> = {
   bad: 'alert-circle-outline',
   neutral: 'trash-can-outline',
 };
-const SWIPE_DISTANCE = 24;
-const SWIPE_VELOCITY = 400;
+const SWIPE_DISTANCE = 36;
+const TOAST_AWAY = 180; // sale del todo por arriba
 
 const ToastCard = ({ toast }: { toast: Toast }) => {
   const c = useTheme();
@@ -148,14 +151,15 @@ const ToastCard = ({ toast }: { toast: Toast }) => {
     .onBegin(() => cancelAnimation(left))
     .onUpdate((e) => {
       // Hacia abajo ofrece resistencia: la tarjeta solo se va por donde vino.
-      drag.set(e.translationY < 0 ? e.translationY : e.translationY * 0.15);
+      drag.set(e.translationY < 0 ? e.translationY : rubberband(e.translationY, TOAST_AWAY / 4));
     })
     .onFinalize((e) => {
-      if (drag.get() < -SWIPE_DISTANCE || (drag.get() < 0 && e.velocityY < -SWIPE_VELOCITY)) {
-        scheduleOnRN(close);
+      if (drag.get() < 0 && drag.get() + project(e.velocityY) < -SWIPE_DISTANCE) {
+        // Sale con la velocidad del dedo.
+        drag.set(withSpring(-TOAST_AWAY, { ...spring.dismiss, velocity: e.velocityY }, (ended) => ended && scheduleOnRN(close)));
         return;
       }
-      drag.set(withTiming(0, { duration: motion.base, easing: easeOut }));
+      drag.set(withSpring(0, { ...spring.fling, velocity: e.velocityY }));
       run();
     });
 

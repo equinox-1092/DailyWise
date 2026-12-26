@@ -41,5 +41,6 @@ AmountKeypad.displayName = 'AmountKeypad';
 
 const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  key: { width: '31.5%', height: 46, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  // Base menor que un tercio y crece: con los espacios siguen cabiendo tres por fila en 320 dp.
+  key: { flexBasis: '30%', flexGrow: 1, height: 46, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
 });

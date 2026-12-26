@@ -55,6 +55,16 @@ export const motion = {
 } as const;
 
 /**
+ * Resortes, para lo que se toca o se arrastra: si cambia de destino a mitad de camino, siguen con la velocidad
+ * que traían. Solo rebota (`fling`) lo que el dedo lanzó.
+ */
+export const spring = {
+  settle: { duration: 300, dampingRatio: 1 },
+  fling: { duration: 300, dampingRatio: 0.8 },
+  dismiss: { duration: 200, dampingRatio: 1, overshootClamping: true },
+} as const;
+
+/**
  * Introducción (ms). Total: hold + exitMs = 3 s, para que se alcance a ver (tocar la salta).
  * El splash nativo muestra el logo apagado a markSize × startScale (imageWidth en app.json = 96),
  * así el primer cuadro de la intro coincide con él y no hay salto.
@@ -92,14 +102,15 @@ export const font = {
   bold: 'Poppins_700Bold',
 } as const;
 
+/** El espacio entre letras depende del tamaño: se cierra en lo grande y se abre un poco en lo chico. */
 export const type = {
   wordmark: { fontSize: 36, lineHeight: 46, fontFamily: font.bold, letterSpacing: -0.5 },
-  display: { fontSize: 36, lineHeight: 46, fontFamily: font.bold, letterSpacing: -0.5 },
-  hero: { fontSize: 30, lineHeight: 38, fontFamily: font.bold, letterSpacing: -0.5 },
-  headline: { fontSize: 24, lineHeight: 32, fontFamily: font.semibold },
-  title: { fontSize: 20, lineHeight: 28, fontFamily: font.semibold },
-  heading: { fontSize: 16, lineHeight: 22, fontFamily: font.semibold },
-  body: { fontSize: 14, lineHeight: 21, fontFamily: font.regular },
-  label: { fontSize: 14, lineHeight: 20, fontFamily: font.semibold },
-  caption: { fontSize: 12, lineHeight: 17, fontFamily: font.medium },
+  display: { fontSize: 42, lineHeight: 50, fontFamily: font.bold, letterSpacing: -1.4 },
+  hero: { fontSize: 30, lineHeight: 37, fontFamily: font.bold, letterSpacing: -0.8 },
+  headline: { fontSize: 24, lineHeight: 31, fontFamily: font.semibold, letterSpacing: -0.5 },
+  title: { fontSize: 20, lineHeight: 27, fontFamily: font.semibold, letterSpacing: -0.35 },
+  heading: { fontSize: 16, lineHeight: 22, fontFamily: font.semibold, letterSpacing: -0.15 },
+  body: { fontSize: 15, lineHeight: 22, fontFamily: font.regular, letterSpacing: 0 },
+  label: { fontSize: 14, lineHeight: 20, fontFamily: font.semibold, letterSpacing: 0 },
+  caption: { fontSize: 12, lineHeight: 17, fontFamily: font.medium, letterSpacing: 0.1 },
 };
