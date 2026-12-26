@@ -12,7 +12,13 @@ import { formatMoney, timeLabel } from '@/app/shared/presentation/format/format'
 import { type Palette, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { NECESSITY_LABEL } from './labels';
 
-const necessityColor = (c: Palette, n: Necessity) => ({ NECESARIO: c.good, OPCIONAL: c.warn, INNECESARIO: c.bad })[n];
+/** Cada una con su forma, no solo su color: se distinguen sin ver el tono. */
+const necessityLook = (c: Palette, n: Necessity) =>
+  ({
+    NECESARIO: { icon: 'check-circle-outline', color: c.good },
+    OPCIONAL: { icon: 'minus-circle-outline', color: c.warn },
+    INNECESARIO: { icon: 'alert-circle-outline', color: c.bad },
+  })[n];
 
 interface RowProps {
   movement: Movement;
@@ -35,6 +41,7 @@ export const MovementRow = memo(({ movement, category, onPress, onDelete, onRepe
   const title = movement.description || name;
   const amount = `${isIncome ? '+' : '−'}${formatMoney(movement.amountCents)}`;
   const necessity = movement.necessity && t(NECESSITY_LABEL[movement.necessity]);
+  const look = movement.necessity && necessityLook(c, movement.necessity);
   const row = (
     <PressCard
       accessibilityLabel={[title, name !== title && name, amount, necessity, t('Toca para editar')].filter(Boolean).join(', ')}
@@ -53,10 +60,10 @@ export const MovementRow = memo(({ movement, category, onPress, onDelete, onRepe
           <AppText variant="heading" numberOfLines={1} style={{ flexShrink: 1 }}>
             {title}
           </AppText>
-          {movement.necessity && <View style={[s.dot, { backgroundColor: necessityColor(c, movement.necessity) }]} />}
+          {look && <Icon name={look.icon} size={16} color={look.color} />}
         </Row>
         <AppText variant="caption" muted numberOfLines={1}>
-          {name !== title && `${name} · `}
+          {name !== title && `${name}, `}
           {timeLabel(movement.createdAt)}
         </AppText>
       </View>
@@ -116,7 +123,6 @@ MovementRow.displayName = 'MovementRow';
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', padding: space.md },
-  dot: { width: 8, height: 8, borderRadius: radius.pill },
   swipe: { overflow: 'visible' },
   action: { flex: 1, width: 88, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', gap: 2 },
   repeat: { marginRight: space.sm },

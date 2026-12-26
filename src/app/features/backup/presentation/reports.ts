@@ -66,7 +66,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:4pt 6pt;border-bottom:1p
 th{font-size:9pt;color:#5B5F63}.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .totals td{border:none;font-size:12pt}
 </style></head><body>
-<h1>DailyWise · ${escapeHtml(monthLabel(month))}</h1>
+<h1>DailyWise, ${escapeHtml(monthLabel(month))}</h1>
 <table class="totals">
 <tr><td>${t('Ingresos')}</td><td class="n">${formatMoney(totals.incomeCents)}</td></tr>
 <tr><td>${t('Gastos')}</td><td class="n">${formatMoney(totals.expenseCents)}</td></tr>

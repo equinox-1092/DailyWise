@@ -6,7 +6,7 @@ import { AppText, Press } from './primitives';
 
 /**
  * Interruptor de opciones excluyentes. El activo se distingue por la pastilla y el color del texto.
- * El indicador se desliza con transform (hilo de UI). `solid`: pastilla con el acento, para ajustes.
+ * El indicador se desliza con transform (hilo de UI). `solid`: pastilla con el acento, solo en la entrada.
  */
 export function SegmentedControl<T extends string>({
   options,

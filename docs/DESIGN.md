@@ -79,13 +79,16 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 - **Radii** 8 / 12 / 16 (`sm` / `md` / `lg`), 24 for sheets, 32 for the sign-in sheet; pills only for status, the streak and the active tab. Spacing steps 4 / 8 / 12 / 16 / 20 / 24 / 32.
 - **Touch areas of at least 48 dp**, and the app's own number pad for amounts.
 - The tab bar floats: 64 dp high, 12 dp from the sides and bottom, with a `primarySoft` pill behind the active tab (`tabActive` text). Each tab is as wide as its label needs, so long names are never cut. It only shows on the five sections.
-- Settings are grouped rows (`ListGroup` / `ListRow`) that show their current value.
+- **The "+" button** floats over Movimientos, Metas, Resumen and Perfil. Not on Inicio, which already has "Registrar gasto": there it would repeat the button and cover amounts.
+- Settings are grouped rows (`ListGroup` / `ListRow`) that show their current value. Inside one group the icons share a column: a row that warns or deletes colors its icon (`iconColor`), and `tone` tiles are for groups where every row has one.
+- **Necessity** on a movement is an icon with its own shape (check, minus, alert), not a colored dot.
 
 ## Buttons
 
 - `brand` (teal gradient, the same in both themes) is only for the sign-in button.
 - `primary` (solid teal), `secondary` (soft teal), `neutral`, `ghost`, `danger` and `dangerSoft`. One primary per screen, in the footer when it saves.
-- **Anything that saves uses `SaveButton`**: the icon turns into a spinner, then the button turns green while the check draws itself and the phone vibrates. If validation fails it shakes. The data is already stored when the check appears; only leaving the screen waits (600 ms). Taps after the first one are ignored.
+- **Switches and one-tap choices apply at once** (Idioma, Apariencia, Recordatorios, Seguridad), with no save button. Forms with typed values do have one.
+- **Any form that saves uses `SaveButton`**: the icon turns into a spinner, then the button turns green while the check draws itself and the phone vibrates. If validation fails it shakes. The data is already stored when the check appears; only leaving the screen waits (600 ms). Taps after the first one are ignored.
 
 ## Motion
 
@@ -122,7 +125,7 @@ Material Community Icons in outline; the filled version marks the active tab.
 
 ## Language
 
-Spanish is the source text and the key: `t('Guardar')`. English lives in `shared/i18n/en.ts`, and a test fails if a text is missing, unused or loses a variable. No em dashes in interface text.
+Spanish is the source text and the key: `t('Guardar')`. English lives in `shared/i18n/en.ts`, and a test fails if a text is missing, unused or loses a variable. No em dashes, middle dots or exclamation marks in interface text; parts of a line are joined with commas. The device is always "teléfono".
 
 ## README assets
 

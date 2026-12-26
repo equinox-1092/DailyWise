@@ -33,6 +33,8 @@ describe('semana', () => {
     expect(w).toMatchObject({ changeCents: 5_000, topCategory: { categoryId: 1, spentCents: 9_000 }, biggestRise: { categoryId: 2, riseCents: 4_000 }, biggestDrop: null });
     const down = weeklySummary(weekRanges('2026-12-16'), totals(3_000, [[1, 3_000]]), totals(10_000, [[1, 8_000], [2, 2_000]]));
     expect(down).toMatchObject({ biggestRise: null, biggestDrop: { categoryId: 1, dropCents: 5_000 } });
+    // Primera semana: no hay con qué comparar, así que nada "subió".
+    expect(weeklySummary(weekRanges('2026-12-16'), totals(200, [[1, 200]]), totals(0)).biggestRise).toBeNull();
   });
 });
 

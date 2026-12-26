@@ -106,7 +106,7 @@ export const SessionEffects = () => {
     const seen = all[userId];
     if (seen === streak) return;
     if (seen !== undefined && streak > Math.max(1, seen)) {
-      useAppStore.getState().showToast({ message: t('¡{days} seguidos!', { days: daysText(streak) }), detail: t('Tu racha sigue activa'), tone: 'accent' });
+      useAppStore.getState().showToast({ message: t('{days} seguidos', { days: daysText(streak) }), detail: t('Tu racha sigue activa'), tone: 'accent' });
     }
     setPrefs({ streakSeen: { ...all, [userId]: streak } });
   }, [ready, streak, userId]);

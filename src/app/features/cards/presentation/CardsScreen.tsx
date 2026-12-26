@@ -36,7 +36,7 @@ const CardForm = ({ card, onDone }: { card: CardView | undefined; onDone: () => 
       <TextField label={t('Nombre')} hint={t('Banco o color. No acepta números: nunca escribas el de tu tarjeta.')} value={form.name} onChangeText={(name) => setForm({ ...form, name: withoutDigits(name) })} maxLength={CARD_NAME_MAX} />
       <TextField
         label={t('Día de corte')}
-        hint={t('Cuándo cierra tu estado de cuenta. 31 = fin de mes.')}
+        hint={t('Cuándo cierra tu estado de cuenta. Usa 31 para fin de mes.')}
         keyboardType="number-pad"
         maxLength={2}
         value={form.closingDay}

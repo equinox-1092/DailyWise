@@ -21,6 +21,7 @@ export const TextField = ({
   error,
   hint,
   icon,
+  prefix,
   floating,
   hideLabel,
   right,
@@ -35,6 +36,8 @@ export const TextField = ({
   error?: string;
   hint?: string;
   icon?: IconName;
+  /** Unidad fija delante de lo escrito. El lector de pantalla la omite. */
+  prefix?: string;
   floating?: boolean;
   /** Solo para lector de pantalla: el icono y el texto de ejemplo ya dicen qué es. */
   hideLabel?: boolean;
@@ -70,6 +73,11 @@ export const TextField = ({
         ]}
       >
         {icon && <Icon name={icon} size={20} color={error ? c.bad : focused ? c.primary : c.textMuted} />}
+        {prefix && (
+          <AppText muted accessibilityElementsHidden importantForAccessibility="no">
+            {prefix}
+          </AppText>
+        )}
         <TextInput
           {...rest}
           ref={ref}
@@ -177,7 +185,8 @@ export const MoneyField = ({
         if (clean !== null) onChange(clean, parseAmountInput(clean));
       }}
       keyboardType="decimal-pad"
-      placeholder="S/ 0.00"
+      prefix="S/"
+      placeholder="0.00"
       error={rejected ? t('Solo números y hasta 2 decimales.') : tooHigh ? errorMessage('MONTO_MUY_ALTO') : error}
       hint={hint}
     />

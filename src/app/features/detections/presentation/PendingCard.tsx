@@ -61,7 +61,7 @@ export const PendingCard = ({ item, category, selected, onPress, onLongPress, on
   const ready = missing.length === 0;
   const title = pending.counterparty ?? (pending.type === 'INGRESO' ? t('Ingreso') : pending.type === 'GASTO' ? t('Gasto') : t('Movimiento'));
   const amount = `${pending.type ? SIGN[pending.type] : ''}${formatMoney(pending.amountCents)}`;
-  const when = `${t(source.label)} · ${dayLabel(limaToday(pending.notifiedAt), today, addDays(today, -1))}, ${timeLabel(pending.notifiedAt)}`;
+  const when = `${dayLabel(limaToday(pending.notifiedAt), today, addDays(today, -1))}, ${timeLabel(pending.notifiedAt)}, ${t(source.label)}`;
   const state = ready ? (category ? t('Sugerida: {name}', { name: categoryLabel(category.name) }) : t('Listo para confirmar')) : missingText(missing);
 
   const card = (

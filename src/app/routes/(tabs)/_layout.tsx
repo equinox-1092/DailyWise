@@ -1,4 +1,4 @@
-import { Tabs, useIsFocused } from 'expo-router';
+import { Tabs, useIsFocused, usePathname } from 'expo-router';
 import type { BottomTabNavigationOptions } from 'expo-router/tabs';
 import { Easing, View } from 'react-native';
 import { RegisterFab, TabBar } from '@/app/features/dashboard/presentation/TabBar';
@@ -33,6 +33,7 @@ export default function TabsLayout() {
   const reduce = useReduceMotion();
   // Sin foco hay una pantalla encima (ajustes, registrar…): ahí la barra no se ve.
   const hidden = !useIsFocused();
+  const onHome = usePathname() === '/';
   return (
     <View style={{ flex: 1 }}>
       <Tabs
@@ -45,7 +46,8 @@ export default function TabsLayout() {
         <Tabs.Screen name="resumen" />
         <Tabs.Screen name="perfil" />
       </Tabs>
-      <RegisterFab hidden={hidden} />
+      {/* Inicio ya tiene "Registrar gasto": ahí el "+" repetiría el botón y taparía montos. */}
+      <RegisterFab hidden={hidden || onHome} />
     </View>
   );
 }

@@ -131,8 +131,9 @@ const Pager = ({ id, forward, children }: { id: string | number; forward: boolea
   );
 };
 
-/** Alto que tapan la barra flotante y el "+": se deja libre al final de cada sección. */
-export const useTabBarSpace = () => useSafeAreaInsets().bottom + layout.tabBarGap + layout.tabBar + space.lg + layout.fab + space.lg;
+/** Alto que tapan la barra flotante y, si está, el "+": se deja libre al final de cada sección. */
+export const useTabBarSpace = (withFab = true) =>
+  useSafeAreaInsets().bottom + layout.tabBarGap + layout.tabBar + space.lg + (withFab ? layout.fab + space.lg : 0);
 
 /** Bajo la cabecera, el contenido se disuelve en vez de cortarse. Solo aparece cuando hay algo desplazado (`y`). */
 export const ScrollEdge = ({ y }: { y: SharedValue<number> }) => {
@@ -156,14 +157,14 @@ export const Screen = ({
   /** Acción principal fija abajo. */
   footer?: ReactNode;
   scroll?: boolean;
-  /** Deja sitio para la barra y el botón "+" flotantes. */
-  fab?: boolean;
+  /** Deja sitio para la barra y el botón "+" flotantes; 'bar', solo para la barra. */
+  fab?: boolean | 'bar';
   /** Pantalla por pasos: al cambiar `id` solo cambia el contenido; la cabecera y el pie se quedan. */
   page?: { id: string | number; forward: boolean };
   edges?: ('top' | 'bottom')[];
 }) => {
   const c = useTheme();
-  const bottom = useTabBarSpace();
+  const bottom = useTabBarSpace(fab !== 'bar');
   const y = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => y.set(e.contentOffset.y));
   // Cada paso empieza arriba.
@@ -418,6 +419,7 @@ export const IconTile = ({
 /** Fila de lista: icono, título, detalle y algo a la derecha. Con onPress lleva flecha. */
 export const ListRow = ({
   icon,
+  iconColor,
   tone,
   title,
   detail,
@@ -426,6 +428,9 @@ export const ListRow = ({
   onPress,
 }: {
   icon?: string;
+  /** Para avisar o borrar en un grupo de iconos sueltos: con `tone`, esa fila quedaría desalineada. */
+  iconColor?: string;
+  /** Icono en su recuadro y título en negrita. En un grupo, todas las filas o ninguna. */
   tone?: Tone;
   title: string;
   detail?: string;
@@ -437,7 +442,7 @@ export const ListRow = ({
   const [pressed, setPressed] = useState(false);
   const body = (
     <>
-      {icon && (tone ? <IconTile icon={icon} tone={tone} round /> : <Icon name={icon} size={20} color={c.primary} />)}
+      {icon && (tone ? <IconTile icon={icon} tone={tone} round /> : <Icon name={icon} size={20} color={iconColor ?? c.primary} />)}
       <View style={{ flex: 1 }}>
         <AppText variant={tone ? 'heading' : 'body'}>{title}</AppText>
         {detail && (

@@ -86,7 +86,7 @@ export const EmptyState = ({
       <AppText muted style={{ textAlign: 'center' }}>
         {body}
       </AppText>
-      {action && <Button label={action.label} icon="plus" kind="secondary" onPress={action.onPress} style={{ alignSelf: 'stretch' }} />}
+      {action && <Button label={action.label} icon="plus" kind="secondary" onPress={action.onPress} style={{ alignSelf: 'stretch', marginTop: space.sm }} />}
     </Card>
   );
 };

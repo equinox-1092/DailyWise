@@ -76,7 +76,6 @@ export const SavingsGoalScreen = () => {
       <Card style={{ gap: space.lg }}>
         {fixed && (
           <SegmentedControl
-            solid
             options={[
               { value: 'PORCENTAJE', label: '%' },
               { value: 'MONTO', label: 'S/' },
@@ -137,7 +136,9 @@ export const SavingsGoalScreen = () => {
         </Row>
         {income !== null && (
           <Row style={{ justifyContent: 'space-between' }}>
-            <AppText color={c.onPrimarySoft}>{t('Te queda para gastar')}</AppText>
+            <AppText color={c.onPrimarySoft} style={{ flex: 1 }}>
+              {t('Te queda para gastar')}
+            </AppText>
             <AppText variant="heading" money color={c.onPrimarySoft}>
               {formatMoney(left)}
             </AppText>

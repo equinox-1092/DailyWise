@@ -80,5 +80,5 @@ export const useReduceMotion = (): boolean => {
   return usePrefs((p) => p.reduceMotion) || system;
 };
 
-export const LARGE_TEXT = 1.18;
+const LARGE_TEXT = 1.18;
 export const useTextScale = (): number => usePrefs((p) => (p.textSize === 'grande' ? LARGE_TEXT : 1));

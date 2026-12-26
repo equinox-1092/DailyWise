@@ -19,7 +19,7 @@ export const useRepeat = () => {
         invalidate();
         showToast({
           message: t('Registrado otra vez, hoy'),
-          detail: [formatMoney(created.amountCents), created.description].filter(Boolean).join(' · '),
+          detail: [formatMoney(created.amountCents), created.description].filter(Boolean).join(', '),
           actionLabel: t('Deshacer'),
           onAction: () => movements.remove(userId, created.id).then(invalidate),
         });

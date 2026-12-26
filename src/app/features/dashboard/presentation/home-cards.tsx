@@ -54,7 +54,8 @@ export const TodayCard = ({ data, onExplain }: { data: HomeData; onExplain: () =
         <AmountText variant="display" color={over ? c.bad : c.text} accessibilityLiveRegion="polite" text={formatMoney(Math.abs(remainingCents))} />
       </View>
       <View style={{ gap: space.sm }}>
-        <Row style={{ justifyContent: 'space-between' }}>
+        {/* Con montos largos y letra grande, el límite baja a otra línea. */}
+        <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 0 }}>
           <AppText variant="caption" muted money>
             {t('Gastado: {amount}', { amount: formatMoney(spentTodayCents) })}
           </AppText>
@@ -145,6 +146,11 @@ export const SalaryDueCard = ({ due, onRegister }: { due: NonNullable<HomeData['
   );
 };
 
+const dueText = (cents: number, date: string, overdue: boolean) => {
+  const vars = { amount: formatMoney(cents), date };
+  return overdue ? t('{amount}, venció el {date}', vars) : t('{amount}, vence el {date}', vars);
+};
+
 /** Pagos fijos, tarjetas y deudas que vencen antes del próximo cobro. */
 export const UpcomingPayments = ({
   items,
@@ -167,7 +173,7 @@ export const UpcomingPayments = ({
           icon={overdue ? 'alert-circle-outline' : 'calendar-clock'}
           tone={overdue ? 'bad' : 'neutral'}
           title={o.name}
-          detail={`${formatMoney(o.amountCents)} · ${overdue ? t('Venció el {date}', { date }) : t('Vence el {date}', { date })}`}
+          detail={dueText(o.amountCents, date, overdue)}
           right={<SmallButton label={t('Pagar')} accessibilityLabel={t('Pagar {name}', { name: o.name })} onPress={() => onPay(o)} />}
         />
       );
@@ -181,7 +187,7 @@ export const UpcomingPayments = ({
           icon={d.kind === 'TARJETA' ? 'credit-card-clock-outline' : 'account-cash-outline'}
           tone={overdue ? 'bad' : 'neutral'}
           title={d.name}
-          detail={`${formatMoney(d.amountCents)} · ${overdue ? t('Venció el {date}', { date }) : t('Vence el {date}', { date })}`}
+          detail={dueText(d.amountCents, date, overdue)}
           onPress={() => router.push(d.kind === 'TARJETA' ? '/tarjetas' : '/deudas')}
         />
       );

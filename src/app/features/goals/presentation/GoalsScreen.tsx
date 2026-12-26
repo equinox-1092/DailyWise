@@ -281,7 +281,7 @@ export const GoalsScreen = () => {
       </Sheet>
 
       {/* Espera a que se cierre el formulario: no se superponen dos hojas. */}
-      <Sheet visible={reached !== null && move === null} onClose={() => setReached(null)} title={reached ? t('¡Meta cumplida: {name}!', { name: reached.name }) : ''}>
+      <Sheet visible={reached !== null && move === null} onClose={() => setReached(null)} title={reached ? t('Meta cumplida: {name}', { name: reached.name }) : ''}>
         {reached && (
           <>
             <View style={s.reached}>

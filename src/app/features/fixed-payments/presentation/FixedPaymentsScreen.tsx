@@ -122,7 +122,7 @@ export const FixedPaymentsScreen = () => {
         <Skeleton parts={['total', 'button', 'item', 'item']} />
       ) : (
         <>
-          <FirstTimeHint hintKey="pagos-fijos" text={t('Guardamos su dinero hasta el vencimiento. Págalos desde Inicio.')} />
+          <FirstTimeHint hintKey="pagos-fijos" text={t('Los descontamos de tu disponible hasta que venzan. Págalos desde Inicio.')} />
           {data.payments.length === 0 ? (
             <EmptyState
               icon="calendar-sync-outline"
@@ -161,7 +161,7 @@ export const FixedPaymentsScreen = () => {
                           {p.name}
                         </AppText>
                         <AppText variant="caption" muted>
-                          {p.frequency === 'MENSUAL' ? when : `${t(FREQUENCY_LABEL[p.frequency])} · ${when}`}
+                          {p.frequency === 'MENSUAL' ? when : `${when}, ${t(FREQUENCY_LABEL[p.frequency]).toLowerCase()}`}
                         </AppText>
                       </View>
                       <View style={{ alignItems: 'flex-end', gap: space.xs }}>
@@ -192,7 +192,7 @@ export const FixedPaymentsScreen = () => {
             {form.frequency === 'MENSUAL' ? (
               <TextField
                 label={t('Día de vencimiento')}
-                hint={t('1 a 31. 31 = fin de mes.')}
+                hint={t('Del 1 al 31. Usa 31 para fin de mes.')}
                 keyboardType="number-pad"
                 value={form.dueDay}
                 onChangeText={(dueDay) => setForm({ ...form, dueDay })}

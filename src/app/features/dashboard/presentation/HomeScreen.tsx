@@ -15,7 +15,7 @@ import { EmptyState, LoadError, Sheet } from '@/app/shared/presentation/componen
 import { AppText, Button, Card, Screen, SectionTitle, TextLink } from '@/app/shared/presentation/components/primitives';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { formatMoney, monthLabel } from '@/app/shared/presentation/format/format';
+import { formatMoney } from '@/app/shared/presentation/format/format';
 import { reportHomeReady } from '@/app/shared/presentation/perf';
 import { space } from '@/app/shared/presentation/theme/tokens';
 import { MoneyCard, PaySheet, RobotCard, SalaryDueCard, StreakTiles, TodayCard, UpcomingPayments } from './home-cards';
@@ -83,7 +83,7 @@ export const HomeScreen = () => {
   const header = <TabHeader title="DailyWise" bell />;
   if (!data)
     return (
-      <Screen header={header} fab>
+      <Screen header={header} fab="bar">
         {error ? (
           <LoadError text={t('No pudimos cargar tu día.')} onRetry={reload} />
         ) : (
@@ -97,6 +97,7 @@ export const HomeScreen = () => {
     overdue: [...data.pending, ...data.owed].filter((d) => d.dueDate < home.today).length,
     hasMovements: data.hasMovements,
     noSpendToday: streak?.todayConfirmed ?? false,
+    firstMonth: monthOf(profile.openingDate) === monthOf(home.today),
   });
   const closePay = () => {
     setPicked(null);
@@ -128,15 +129,15 @@ export const HomeScreen = () => {
   };
 
   return (
-    <Screen header={header} fab>
-      <FirstTimeHint hintKey="inicio" text={t('Esto puedes gastar hoy. Registra cada gasto con +.')} />
+    <Screen header={header} fab="bar">
+      <FirstTimeHint hintKey="inicio" text={t('Esto puedes gastar hoy. Baja con cada gasto que registras.')} />
       {home.salaryDue && <SalaryDueCard due={home.salaryDue} onRegister={registerSalary} />}
       <RobotCard {...reaction} />
       <TodayCard data={home} onExplain={() => setExplaining(true)} />
       <PendingBanner />
 
       <View style={{ gap: space.md }}>
-        <SectionTitle title={t('Racha activa')} right={<TextLink label={monthLabel(monthOf(home.today)).split(' ')[0]} onPress={() => router.push('/rachas')} />} />
+        <SectionTitle title={t('Rachas')} right={<TextLink label={t('Ver calendario')} onPress={() => router.push('/rachas')} />} />
         {streak ? (
           <StreakTiles streak={streak} />
         ) : streakFailed ? (
@@ -166,7 +167,7 @@ export const HomeScreen = () => {
         <EmptyState
           icon="gesture-tap-button"
           title={t('Registra tu primer gasto')}
-          body={t('Toca + y escribe el monto.')}
+          body={t('Solo escribe el monto y guarda.')}
           action={{ label: t('Registrar ahora'), onPress: () => router.push('/registrar') }}
         />
       )}

@@ -90,7 +90,7 @@ export const SecurityScreen = () => {
         <ListRow icon="lock-reset" tone="primary" title={t('Cambiar contraseña')} detail={t('La que usas para entrar')} onPress={() => setOpen(true)} />
       </ListGroup>
       {!available && !bioLock && <Notice icon="fingerprint" text={t('Para entrar con huella, registra una en los ajustes del teléfono.')} />}
-      <Notice tone="primary" icon="cellphone-lock" text={t('Tus datos están solo en este teléfono. Si olvidas la contraseña, no se puede recuperar.')} />
+      <Notice icon="cellphone-lock" text={t('Tus datos están solo en este teléfono. Si olvidas la contraseña, no se puede recuperar.')} />
       <Sheet visible={open} onClose={() => setOpen(false)} title={t('Cambiar contraseña')}>
         {open && <PasswordForm onDone={() => setOpen(false)} />}
       </Sheet>

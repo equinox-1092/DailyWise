@@ -132,7 +132,7 @@ export default function RootLayout() {
     app = (
       <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 16, backgroundColor: palette.bg }}>
         <AppText variant="title">{t('No pudimos abrir tus datos')}</AppText>
-        <AppText muted>{t('Cierra y vuelve a abrir la app. Si continúa, reinicia el celular.')}</AppText>
+        <AppText muted>{t('Cierra y vuelve a abrir la app. Si continúa, reinicia el teléfono.')}</AppText>
         <Button
           label={t('Reintentar')}
           onPress={() => {

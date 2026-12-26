@@ -174,8 +174,8 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
             {(
               [
                 [t('Ingresos'), totals?.incomeCents, c.good],
-                [t('Gastos'), totals?.expenseCents, c.bad],
-                [t('Balance'), totals && totals.incomeCents - totals.expenseCents, c.primary],
+                [t('Gastos'), totals?.expenseCents, c.text],
+                [t('Balance'), totals && totals.incomeCents - totals.expenseCents, c.text],
               ] as const
             ).map(([label, cents, color]) => (
               <View key={label} style={{ flex: 1, alignItems: 'center' }}>

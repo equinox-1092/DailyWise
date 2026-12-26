@@ -18,7 +18,7 @@ const FAR_OVER = 0.5;
 const LATE_DAY = 20;
 
 /** Lo que siente el robot en Inicio y por qué: primero lo urgente, al final lo que va bien. */
-export const homeReaction = (home: Home, { overdue, hasMovements, noSpendToday }: { overdue: number; hasMovements: boolean; noSpendToday: boolean }): Reaction => {
+export const homeReaction = (home: Home, { overdue, hasMovements, noSpendToday, firstMonth }: { overdue: number; hasMovements: boolean; noSpendToday: boolean; firstMonth: boolean }): Reaction => {
   const { budget, remainingCents, savings, status } = home;
   if (status.reason === 'FALTA_DINERO')
     return { mood: 'desesperado', text: t('Te faltan {amount} para tus compromisos', { amount: formatMoney(budget.shortfallCents) }) };
@@ -32,7 +32,8 @@ export const homeReaction = (home: Home, { overdue, hasMovements, noSpendToday }
   if (!hasMovements) return { mood: 'saluda', text: t('Hola. Registra un gasto y te digo cómo vas.') };
   const target = savings.monthTargetCents;
   const saved = savings.setAsideThisMonthCents;
-  if (target > 0 && saved < target / 2 && Number(home.today.slice(8, 10)) >= LATE_DAY)
+  // Quien empezó este mes no tuvo el mes entero para ahorrar: no va atrasado.
+  if (!firstMonth && target > 0 && saved < target / 2 && Number(home.today.slice(8, 10)) >= LATE_DAY)
     return { mood: 'triste', text: t('Tu ahorro del mes va atrasado: faltan {amount}', { amount: formatMoney(target - saved) }) };
   if (status.reason === 'INNECESARIO_MODERADO') return { mood: 'duda', text: t('Cuida los gastos innecesarios') };
   if (target > 0 && saved >= target) return { mood: 'celebra', text: t('Cumpliste tu ahorro del mes') };

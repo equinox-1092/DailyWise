@@ -144,10 +144,10 @@ export const DetectionSettingsScreen = () => {
       </AppText>
       <ListGroup title={t('Datos')}>
         {data.pending.length > 0 && (
-          <ListRow icon="trash-can-outline" tone="bad" title={t('Borrar pendientes')} value={String(data.pending.length)} onPress={() => setAsking('pendientes')} />
+          <ListRow icon="trash-can-outline" iconColor={c.bad} title={t('Borrar pendientes')} value={String(data.pending.length)} onPress={() => setAsking('pendientes')} />
         )}
         <ListRow icon="power" title={t('Desactivar')} detail={t('Conserva tus pendientes')} onPress={() => void run(() => detections.disable(userId, false), t('Detección desactivada'))} />
-        <ListRow icon="delete-forever-outline" tone="bad" title={t('Desactivar y borrar todo lo detectado')} onPress={() => setAsking('todo')} />
+        <ListRow icon="delete-forever-outline" iconColor={c.bad} title={t('Desactivar y borrar todo lo detectado')} onPress={() => setAsking('todo')} />
       </ListGroup>
       <Sheet visible={asking !== null} onClose={() => setAsking(null)} title={asking === 'todo' ? t('¿Desactivar y borrar todo?') : t('¿Borrar tus pendientes?')}>
         <AppText>{t('Los movimientos que ya confirmaste se quedan.')}</AppText>

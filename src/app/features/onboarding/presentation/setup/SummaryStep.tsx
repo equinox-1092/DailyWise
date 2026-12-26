@@ -75,7 +75,7 @@ export const SummaryStep = ({ draft, update, today, goTo }: StepProps & { goTo: 
           <ListRow
             title={t('Cobro')}
             detail={t('Próximo: {date}', { date: formatDate(income.nextPayDate ?? today) })}
-            value={`${formatMoney(income.amountCents)} · ${t(FREQ_LABEL[income.frequency])}`}
+            value={`${formatMoney(income.amountCents)}, ${t(FREQ_LABEL[income.frequency]).toLowerCase()}`}
             onPress={() => goTo('INGRESO_FIJO')}
           />
         )}

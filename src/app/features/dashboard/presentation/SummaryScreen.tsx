@@ -163,7 +163,7 @@ export const SummaryScreen = () => {
           )}
         </>
       )}
-      <Button label={t('Exportar')} icon="export-variant" onPress={() => setExporting(true)} />
+      <Button label={t('Exportar')} icon="export-variant" kind="secondary" onPress={() => setExporting(true)} />
       <ExportSheet visible={exporting} initialMonth={view === 'MES' ? month : current} onClose={() => setExporting(false)} />
     </Screen>
   );

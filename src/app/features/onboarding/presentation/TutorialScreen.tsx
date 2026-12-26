@@ -67,7 +67,7 @@ const GoalArt = () => {
 };
 
 const PAGES = [
-  { art: MoneyArt, title: msg('Controla tu dinero'), body: msg('Registra gastos en segundos. Todo queda en tu celular.') },
+  { art: MoneyArt, title: msg('Controla tu dinero'), body: msg('Registra gastos en segundos. Todo queda en tu teléfono.') },
   { art: BudgetArt, title: msg('Gasta con límite'), body: msg('Cada mañana te damos un monto. Lo que sobra pasa a los días siguientes.') },
   { art: StreakArt, title: msg('Mantén tu racha'), body: msg('Cada día dentro de tu presupuesto suma. Tienes 2 protectores al mes.') },
   { art: GoalArt, title: msg('Cumple tus metas'), body: msg('Ahorra para algo y prueba una compra con "¿Me alcanza?" antes de hacerla.') },

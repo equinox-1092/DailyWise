@@ -117,7 +117,7 @@ export const FixedIncomeFields = ({ draft, update, errors, today }: StepProps) =
               if (days.length) choosePayDays(f.frequency as PayFrequency, days);
             }}
             error={errorFor(errors, 'diasCobro')}
-            hint={t('31 = fin de mes.')}
+            hint={t('Usa 31 para fin de mes.')}
           />
         </>
       )}

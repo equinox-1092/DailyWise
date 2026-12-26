@@ -11,15 +11,17 @@ import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
 import { ListGroup, ListRow, Screen } from '@/app/shared/presentation/components/primitives';
 import { formatMoney } from '@/app/shared/presentation/format/format';
 import { type Prefs, usePrefs } from '@/app/shared/presentation/prefs';
+import { useTheme } from '@/app/shared/presentation/theme/tokens';
 import { DeleteDataSheet } from './DeleteDataSheet';
 
 const THEME_LABEL: Record<Prefs['theme'], string> = { claro: msg('Claro'), oscuro: msg('Oscuro'), sistema: msg('Sistema') };
 
 /** Todos los ajustes en un solo lugar; cada fila muestra su valor actual. */
 export const SettingsScreen = () => {
+  const c = useTheme();
   const userId = useUserId();
   const profile = useProfile();
-  const { budget, cards, categoryCatalog, debts, detections, fixedPayments } = useContainer();
+  const { budget, cards, categoryCatalog, debts, detections, fixedPayments, notifier } = useContainer();
   const theme = usePrefs((p) => p.theme);
   const lang = usePrefs((p) => p.lang);
   const reminders = usePrefs((p) => p.reminders);
@@ -27,15 +29,17 @@ export const SettingsScreen = () => {
   const [exporting, setExporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const { data } = useAsync(async () => {
-    const [categories, payments, detection, cardList, debtList] = await Promise.all([
+    const [categories, payments, detection, cardList, debtList, notify] = await Promise.all([
       categoryCatalog.listCategories(userId),
       fixedPayments.listFixedPayments(userId),
       detections.status(userId),
       cards.list(userId),
       debts.list(userId),
+      notifier.granted(),
     ]);
     const active = payments.filter((p) => p.active);
     return {
+      notify,
       cards: cardList.length,
       debts: debtList.filter((d) => d.pendingCents > 0).length,
       detecting: detection.enabled && detection.granted, categories: categories.length, payments: active.length, total: active.reduce((sum, p) => sum + p.amountCents, 0) };
@@ -59,11 +63,11 @@ export const SettingsScreen = () => {
         <ListRow
           icon="calendar-sync-outline"
           title={t('Pagos fijos')}
-          value={data && (data.payments > 0 ? `${data.payments} · ${formatMoney(data.total)}` : '0')}
+          value={data && (data.payments > 0 ? t('{n} por {total}', { n: data.payments, total: formatMoney(data.total) }) : t('Ninguno'))}
           onPress={() => router.push('/pagos-fijos')}
         />
-        <ListRow icon="credit-card-clock-outline" title={t('Tarjetas de crédito')} value={data && String(data.cards)} onPress={() => router.push('/tarjetas')} />
-        <ListRow icon="account-cash-outline" title={t('Deudas y préstamos')} value={data && String(data.debts)} onPress={() => router.push('/deudas')} />
+        <ListRow icon="credit-card-clock-outline" title={t('Tarjetas de crédito')} value={data && (data.cards > 0 ? String(data.cards) : t('Ninguna'))} onPress={() => router.push('/tarjetas')} />
+        <ListRow icon="account-cash-outline" title={t('Deudas y préstamos')} value={data && (data.debts > 0 ? String(data.debts) : t('Ninguna'))} onPress={() => router.push('/deudas')} />
         {detections.available() && (
           <ListRow
             icon="cellphone-check"
@@ -77,7 +81,7 @@ export const SettingsScreen = () => {
         <ListRow
           icon="bell-outline"
           title={t('Recordatorios')}
-          value={on > 0 ? t('{n} activos', { n: on }) : t('Desactivados')}
+          value={on === 0 ? t('Desactivados') : data?.notify === false ? t('Sin permiso') : t('{n} activos', { n: on })}
           onPress={() => router.push('/recordatorios')}
         />
         <ListRow icon="palette-outline" title={t('Apariencia')} value={t(THEME_LABEL[theme])} onPress={() => router.push('/apariencia')} />
@@ -86,13 +90,13 @@ export const SettingsScreen = () => {
       <ListGroup title={t('Datos')}>
         <ListRow
           icon={backup.stale ? 'cloud-alert-outline' : 'cloud-check-outline'}
-          tone={backup.stale ? 'warn' : undefined}
+          iconColor={backup.stale ? c.warn : undefined}
           title={t('Respaldo y restauración')}
           detail={backup.text}
           onPress={() => router.push('/respaldo')}
         />
         <ListRow icon="export-variant" title={t('Exportar PDF o CSV')} onPress={() => setExporting(true)} />
-        <ListRow icon="trash-can-outline" tone="bad" title={t('Borrar mis datos')} onPress={() => setDeleting(true)} />
+        <ListRow icon="trash-can-outline" iconColor={c.bad} title={t('Borrar mis datos')} onPress={() => setDeleting(true)} />
       </ListGroup>
       <ListGroup title={t('Ayuda')}>
         <ListRow icon="school-outline" title={t('Tutorial')} onPress={() => router.push('/tutorial')} />

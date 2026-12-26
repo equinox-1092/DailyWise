@@ -25,10 +25,11 @@ const LOOK: Record<string, { icon: string; tone: Tone }> = {
   respaldo: { icon: 'cloud-alert-outline', tone: 'warn' },
 };
 
-const OFFER: { icon: string; tone: Tone; title: string; detail: string }[] = [
-  { icon: 'fire', tone: 'accent', title: msg('Cuida tu racha'), detail: msg('Cada día a las 9:00 p. m.') },
-  { icon: 'calendar-clock', tone: 'primary', title: msg('Pagos a tiempo'), detail: msg('Antes de cada vencimiento') },
-  { icon: 'chart-box-outline', tone: 'good', title: msg('Resumen semanal'), detail: msg('Domingos a las 7:00 p. m.') },
+/** Los mismos nombres e iconos que en Recordatorios, donde se cambian después. */
+const OFFER: { icon: string; title: string; detail: string }[] = [
+  { icon: 'pencil-outline', title: msg('Registrar gastos'), detail: msg('Cada día a las 9:00 p. m.') },
+  { icon: 'calendar-clock', title: msg('Pagos fijos'), detail: msg('Antes de cada vencimiento') },
+  { icon: 'chart-box-outline', title: msg('Resumen semanal'), detail: msg('Domingos a las 7:00 p. m.') },
 ];
 
 /** Se explica para qué sirven antes de que Android pregunte. Solo se ofrece una vez. */
@@ -61,7 +62,7 @@ const AskCard = () => {
       </View>
       {OFFER.map((o) => (
         <Row key={o.title} gap={space.md}>
-          <IconTile icon={o.icon} tone={o.tone} round />
+          <IconTile icon={o.icon} round />
           <View style={{ flex: 1 }}>
             <AppText variant="heading">{t(o.title)}</AppText>
             <AppText variant="caption" muted>
@@ -102,7 +103,7 @@ const NoticeRow = ({ notice, unread, onPress }: { notice: Notice; unread: boolea
   const c = useTheme();
   const [pressed, setPressed] = useState(false);
   const look = LOOK[notice.key.split('-')[0]];
-  const foot = [notice.amountCents !== undefined && formatMoney(notice.amountCents), timeLabel(notice.at)].filter(Boolean).join(' · ');
+  const foot = [notice.amountCents !== undefined && formatMoney(notice.amountCents), timeLabel(notice.at)].filter(Boolean).join(', ');
   return (
     <Pressable
       accessibilityRole="button"

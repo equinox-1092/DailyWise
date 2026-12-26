@@ -7,7 +7,7 @@ import { useAppStore, useProfile } from '@/app/main/session/app-store';
 import { useContainer } from '@/app/main/session/container-context';
 import { TabHeader } from '@/app/main/session/shell-ui';
 import { t } from '@/app/shared/i18n';
-import { Pill, Sheet } from '@/app/shared/presentation/components/feedback';
+import { Sheet } from '@/app/shared/presentation/components/feedback';
 import { AppText, Button, Card, Icon, IconTile, PressCard, Row, Screen, type Tone } from '@/app/shared/presentation/components/primitives';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatDate } from '@/app/shared/presentation/format/format';
@@ -94,7 +94,7 @@ export const ProfileScreen = () => {
       <LinkCard
         icon="tune-variant"
         title={t('Perfil financiero')}
-        detail={`${profile.incomeType === 'FIJO' ? t('Ingreso fijo') : t('Ingreso variable')} · ${profile.expenseStyle === 'FIJOS' ? t('Gastos fijos') : t('Gastos fluctuantes')}`}
+        detail={`${profile.incomeType === 'FIJO' ? t('Ingreso fijo') : t('Ingreso variable')}, ${(profile.expenseStyle === 'FIJOS' ? t('Gastos fijos') : t('Gastos fluctuantes')).toLowerCase()}`}
         onPress={() => router.push('/mi-perfil')}
       />
       <LinkCard
@@ -114,19 +114,10 @@ export const ProfileScreen = () => {
         tone={backup.stale ? 'warn' : 'good'}
         title={t('Último respaldo')}
         detail={backup.text}
-        right={backup.stale ? <Pill tone="warn" text={t('Pendiente')} /> : <Pill tone="good" icon="check-circle-outline" text={t('Al día')} />}
         onPress={() => router.push('/respaldo')}
       />
-      <PressCard tone="primary" onPress={() => router.push('/ajustes')} accessibilityLabel={t('Ajustes')}>
-        <Row gap={space.md}>
-          <IconTile icon="cog-outline" solid round />
-          <AppText variant="heading" color={c.onPrimarySoft} style={{ flex: 1 }}>
-            {t('Ajustes')}
-          </AppText>
-          <Icon name="chevron-right" size={20} color={c.onPrimarySoft} />
-        </Row>
-      </PressCard>
-      <Button label={t('Cerrar sesión')} icon="logout" kind="dangerSoft" onPress={() => setLeaving(true)} />
+      <LinkCard icon="cog-outline" title={t('Ajustes')} detail={t('Categorías, recordatorios y datos')} onPress={() => router.push('/ajustes')} />
+      <Button label={t('Cerrar sesión')} icon="logout" kind="neutral" onPress={() => setLeaving(true)} />
 
       <Sheet visible={leaving} onClose={() => setLeaving(false)} title={t('¿Cerrar sesión?')}>
         <AppText muted>{t('Tus datos siguen en este teléfono. Necesitarás tu contraseña para volver a entrar.')}</AppText>

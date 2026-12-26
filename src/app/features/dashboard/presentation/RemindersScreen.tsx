@@ -1,14 +1,11 @@
-import { useState } from 'react';
 import { Linking } from 'react-native';
-import { useUserId } from '@/app/main/session/app-store';
-import { useContainer } from '@/app/main/session/container-context';
+import { useAppStore } from '@/app/main/session/app-store';
+import { useAsync, useContainer } from '@/app/main/session/container-context';
 import { msg, t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
 import { ToggleRow } from '@/app/shared/presentation/components/controls';
-import { ErrorText, Notice } from '@/app/shared/presentation/components/feedback';
+import { Notice } from '@/app/shared/presentation/components/feedback';
 import { Button, ListGroup, Screen } from '@/app/shared/presentation/components/primitives';
-import { SaveButton } from '@/app/shared/presentation/components/save-button';
-import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { type Prefs, setPrefs, usePrefs } from '@/app/shared/presentation/prefs';
 
 type Key = keyof Prefs['reminders'];
@@ -21,54 +18,34 @@ const ROWS: { key: Key; icon: string; title: string; detail: string }[] = [
   { key: 'respaldo', icon: 'cloud-alert-outline', title: msg('Respaldo'), detail: msg('Si pasas 30 días sin crear uno') },
 ];
 
-/** Qué avisos enviar. El permiso del sistema se pide al guardar, y solo si hay algo activado. */
+/** Qué avisos enviar. Cada interruptor se aplica al tocarlo; al activar uno se pide el permiso del sistema. */
 export const RemindersScreen = () => {
-  const userId = useUserId();
-  const { detections, notifier, onboarding } = useContainer();
+  const { detections, notifier } = useContainer();
+  const invalidate = useAppStore((s) => s.invalidate);
+  const reminders = usePrefs((p) => p.reminders);
   const rows = ROWS.filter((r) => r.key !== 'detectados' || detections.available());
-  const saved = usePrefs((p) => p.reminders);
-  const [draft, setDraft] = useState(saved);
-  const [blocked, setBlocked] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const changed = ROWS.some(({ key }) => draft[key] !== saved[key]);
+  // Se vuelve a leer al regresar de los ajustes del teléfono.
+  const { data: granted } = useAsync(() => notifier.granted(), [notifier]);
 
-  const save = async () => {
-    setError(null);
-    setPrefs({ reminders: draft });
-    const wanted = rows.some((r) => draft[r.key]);
-    setBlocked(wanted && !(await notifier.ensurePermission()));
-    await onboarding.refreshReminders(userId);
+  const toggle = async (key: Key, on: boolean) => {
+    setPrefs({ reminders: { ...usePrefs.getState().reminders, [key]: on } });
+    if (on) await notifier.ensurePermission().catch(() => false);
+    invalidate(); // reprograma los recordatorios y vuelve a leer el permiso
   };
 
   return (
-    <Screen
-      header={<BackHeader title={t('Recordatorios')} />}
-      edges={['top', 'bottom']}
-      footer={
+    <Screen header={<BackHeader title={t('Recordatorios')} />} edges={['top', 'bottom']}>
+      {granted === false && rows.some((r) => reminders[r.key]) && (
         <>
-          <ErrorText text={error} />
-          <SaveButton
-            label={changed ? t('Guardar cambios') : t('Sin cambios')}
-            savedLabel={t('Cambios guardados')}
-            icon="check"
-            disabled={!changed}
-            save={save}
-            onError={(e) => setError(describeError(e))}
-          />
-        </>
-      }
-    >
-      <ListGroup>
-        {rows.map((r) => (
-          <ToggleRow key={r.key} icon={r.icon} title={t(r.title)} detail={t(r.detail)} value={draft[r.key]} onChange={(v) => setDraft({ ...draft, [r.key]: v })} />
-        ))}
-      </ListGroup>
-      {blocked && (
-        <>
-          <Notice tone="warn" icon="bell-off-outline" text={t('Tu teléfono tiene bloqueadas las notificaciones de DailyWise. Actívalas para recibir avisos.')} />
+          <Notice tone="warn" icon="bell-off-outline" text={t('Activa las notificaciones de DailyWise en tu teléfono para recibir estos avisos.')} />
           <Button label={t('Abrir ajustes del teléfono')} icon="open-in-new" kind="secondary" onPress={() => void Linking.openSettings()} />
         </>
       )}
+      <ListGroup>
+        {rows.map((r) => (
+          <ToggleRow key={r.key} icon={r.icon} title={t(r.title)} detail={t(r.detail)} value={reminders[r.key]} onChange={(on) => void toggle(r.key, on)} />
+        ))}
+      </ListGroup>
     </Screen>
   );
 };

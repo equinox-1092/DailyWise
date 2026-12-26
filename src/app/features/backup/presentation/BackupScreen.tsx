@@ -59,7 +59,7 @@ export const BackupScreen = () => {
           <View>
             <AppText variant="heading">{t('Guardar respaldo')}</AppText>
             <AppText variant="caption" muted>
-              {t('Tus datos viven solo en este celular. Guarda el archivo en otro lugar.')}
+              {t('Tus datos viven solo en este teléfono. Guarda el archivo en otro lugar.')}
             </AppText>
           </View>
           {photos > 0 && (

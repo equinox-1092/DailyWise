@@ -42,7 +42,7 @@ const PaymentRow = ({
       defaultValue={payment.dueDay ? String(payment.dueDay) : ''}
       onChangeText={(text) => onChange({ ...payment, dueDay: Number(text) || 0 })}
       error={errorFor(errors, `pago.${index}.vencimiento`)}
-      hint={t('1 a 31. 31 = fin de mes.')}
+      hint={t('Del 1 al 31. Usa 31 para fin de mes.')}
     />
     <AppText variant="label">{t('Categoría')}</AppText>
     <Choice
@@ -153,7 +153,6 @@ export const SavingsStep = ({ draft, update, errors, today }: StepProps) => {
     <>
       <Question title={t('Meta de ahorro mensual')} help={t('En % o en soles.')} />
       <SegmentedControl
-        solid
         options={[
           { value: 'PORCENTAJE', label: '%' },
           { value: 'MONTO', label: 'S/' },
