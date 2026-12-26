@@ -16,6 +16,7 @@ import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { daysText, formatMoney } from '@/app/shared/presentation/format/format';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
 import { easeOut, motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { useGoBack } from '@/app/shared/presentation/use-go-back';
 
 const ANSWER: Record<AffordReason, string> = {
   CABE_HOY: msg('Sí te alcanza'),
@@ -48,6 +49,7 @@ const explain = (r: Affordability): string => {
 /** Simula una compra sin registrarla: nada se guarda. */
 export const AffordScreen = () => {
   const c = useTheme();
+  const goBack = useGoBack();
   const reduce = useReduceMotion();
   const userId = useUserId();
   const profile = useProfile();
@@ -86,7 +88,7 @@ export const AffordScreen = () => {
   return (
     <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: c.bg }}>
       <Row style={{ paddingHorizontal: space.sm, justifyContent: 'space-between' }}>
-        <IconButton icon="close" label={t('Cerrar')} onPress={() => router.back()} />
+        <IconButton icon="close" label={t('Cerrar')} onPress={goBack} />
         <AppText variant="title" accessibilityRole="header">
           {t('¿Me alcanza?')}
         </AppText>

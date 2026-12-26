@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { monthlyEquivalent } from '@/app/features/budget/domain/financial-profile';
@@ -17,12 +16,14 @@ import { SegmentedControl } from '@/app/shared/presentation/components/segmented
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatMoney, formatPercent } from '@/app/shared/presentation/format/format';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { useGoBack } from '@/app/shared/presentation/use-go-back';
 
 /** El dominio admite hasta 90 %. */
 const MAX_PERCENT = 90;
 
 /** Meta de ahorro mensual en % o en S/. Con ingreso variable solo hay %: se aplica a cada ingreso. */
 export const SavingsGoalScreen = () => {
+  const goBack = useGoBack();
   const c = useTheme();
   const userId = useUserId();
   const profile = useProfile();
@@ -66,7 +67,7 @@ export const SavingsGoalScreen = () => {
             label={t('Guardar')}
             icon="check"
             save={save}
-            onSaved={() => router.back()}
+            onSaved={goBack}
             onError={(e) => setError(describeError(e))}
           />
         </>

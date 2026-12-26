@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { BackHandler, Image, StyleSheet, View } from 'react-native';
 import { useAppStore } from '@/app/main/session/app-store';
@@ -10,6 +9,7 @@ import { ProgressBar } from '@/app/shared/presentation/components/feedback';
 import { AppText, Button, Card, Icon, IconTile, Row, Screen, TextLink } from '@/app/shared/presentation/components/primitives';
 import { daysText, formatMoney } from '@/app/shared/presentation/format/format';
 import { radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { useGoBack } from '@/app/shared/presentation/use-go-back';
 
 const ART = require('../../../../../assets/images/savings-illustration.webp') as number;
 const MoneyArt = () => <Image source={ART} style={s.illustration} />;
@@ -75,6 +75,7 @@ const PAGES = [
 
 /** Tutorial breve: cuatro pantallas, con avance, Atrás y Omitir. */
 export const TutorialScreen = () => {
+  const goBack = useGoBack();
   const c = useTheme();
   const { onboarding } = useContainer();
   const userId = useAppStore((st) => st.user?.id);
@@ -98,7 +99,7 @@ export const TutorialScreen = () => {
   const finish = async () => {
     if (userId) await onboarding.setTutorialSeen(userId, true).catch(() => undefined);
     setTutorialSeen(true);
-    if (hasProfile && router.canGoBack()) router.back();
+    if (hasProfile) goBack();
   };
 
   return (

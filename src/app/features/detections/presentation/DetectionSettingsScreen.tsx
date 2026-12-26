@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
@@ -11,6 +10,7 @@ import { EmptyState, LoadError, Notice, Sheet } from '@/app/shared/presentation/
 import { AppText, Button, Card, Icon, ListGroup, ListRow, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { useGoBack } from '@/app/shared/presentation/use-go-back';
 import { usePendingActions } from './use-pending-actions';
 
 const DISCLOSURE: { icon: string; title: string; detail: string }[] = [
@@ -33,6 +33,7 @@ const RestrictedHelp = () => (
 
 /** Aviso previo, estado del permiso, apps permitidas y borrado. */
 export const DetectionSettingsScreen = () => {
+  const goBack = useGoBack();
   const c = useTheme();
   const userId = useUserId();
   const { detections } = useContainer();
@@ -88,7 +89,7 @@ export const DetectionSettingsScreen = () => {
                 })
               }
             />
-            <Button label={t('Ahora no')} kind="ghost" onPress={() => router.back()} />
+            <Button label={t('Ahora no')} kind="ghost" onPress={goBack} />
           </>
         }
       >

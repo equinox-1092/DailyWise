@@ -166,9 +166,6 @@ export default function RootLayout() {
               <Stack.Screen name="detectados" />
               <Stack.Screen name="completar" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             </Stack.Protected>
-            <Stack.Protected guard={__DEV__ && signedIn}>
-              <Stack.Screen name="simulador" />
-            </Stack.Protected>
             <Stack.Protected guard={signedIn && (hasProfile || !tutorialSeen)}>
               <Stack.Screen name="tutorial" options={{ animation: 'fade' }} />
             </Stack.Protected>
@@ -179,6 +176,10 @@ export default function RootLayout() {
             </Stack.Protected>
             <Stack.Protected guard={!signedIn}>
               <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
+            </Stack.Protected>
+            {/* Al final: cuando cambian los guardias, el navegador abre la primera pantalla disponible. */}
+            <Stack.Protected guard={__DEV__ && signedIn && hasProfile}>
+              <Stack.Screen name="simulador" />
             </Stack.Protected>
           </Stack>
           <SessionEffects />

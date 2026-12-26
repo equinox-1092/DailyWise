@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -20,11 +20,13 @@ import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatMoney, timeLabel } from '@/app/shared/presentation/format/format';
 import { motion, space } from '@/app/shared/presentation/theme/tokens';
+import { useGoBack } from '@/app/shared/presentation/use-go-back';
 import { missingText, SOURCE } from './labels';
 import { usePendingActions } from './use-pending-actions';
 
 /** Completa un pago detectado. Solo al confirmar se convierte en un movimiento. */
 export const CompleteScreen = () => {
+  const goBack = useGoBack();
   const { id } = useLocalSearchParams<{ id: string }>();
   const pendingId = Number(id);
   const userId = useUserId();
@@ -71,7 +73,7 @@ export const CompleteScreen = () => {
 
   const header = (
     <Row style={{ paddingHorizontal: space.sm, justifyContent: 'space-between' }}>
-      <IconButton icon="close" label={t('Cerrar')} onPress={() => router.back()} />
+      <IconButton icon="close" label={t('Cerrar')} onPress={goBack} />
       <AppText variant="title" accessibilityRole="header">
         {t('Completar')}
       </AppText>
@@ -84,7 +86,7 @@ export const CompleteScreen = () => {
         {error ? (
           <>
             <Notice icon="information-outline" text={t('Este pendiente ya no está. Quizá lo confirmaste o descartaste.')} />
-            <Button label={t('Volver')} kind="secondary" onPress={() => router.back()} />
+            <Button label={t('Volver')} kind="secondary" onPress={goBack} />
           </>
         ) : (
           <Loading height={320} />
@@ -111,7 +113,7 @@ export const CompleteScreen = () => {
       throw e;
     }
     setAsking(false);
-    router.back();
+    goBack();
     return true;
   };
   const fail = (e: unknown) => {
@@ -126,7 +128,7 @@ export const CompleteScreen = () => {
       return;
     }
     setAsking(false);
-    router.back();
+    goBack();
   };
 
   return (

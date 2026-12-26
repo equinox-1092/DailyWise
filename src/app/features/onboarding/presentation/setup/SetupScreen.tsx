@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, View } from 'react-native';
 import { type SetupDraft, type SetupStep, type StepErrors, setupSteps, validateStep } from '@/app/features/onboarding/domain/setup-draft';
@@ -12,6 +11,7 @@ import { AppText, Button, IconButton, Row, Screen } from '@/app/shared/presentat
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { useGoBack } from '@/app/shared/presentation/use-go-back';
 import { BalanceStep, CushionStep, EstimatesStep, FixedPaymentsStep, SavingsStep } from './expense-steps';
 import { ExpenseStyleStep, FixedIncomeStep, IncomeTypeStep, VariableIncomeStep } from './income-steps';
 import type { StepProps } from './step-kit';
@@ -31,6 +31,7 @@ const STEP_VIEWS: Record<Exclude<SetupStep, 'RESUMEN'>, (p: StepProps) => React.
 
 /** Configuración guiada: una pregunta por pantalla, avance visible y guardado automático para retomarla si se cierra la app. */
 export const SetupScreen = () => {
+  const goBack = useGoBack();
   const c = useTheme();
   const userId = useUserId();
   const { onboarding, notifier } = useContainer();
@@ -73,7 +74,7 @@ export const SetupScreen = () => {
   };
   const back = () => {
     if (index > 0) goTo(steps[index - 1]);
-    else if (router.canGoBack()) router.back();
+    else goBack();
   };
 
   // El botón Atrás del teléfono retrocede una pregunta, no sale de la configuración.

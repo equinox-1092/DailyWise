@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -23,6 +23,7 @@ import { centsToInput, formatMoney } from '@/app/shared/presentation/format/form
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
 import { useContainer, useToday } from '@/app/main/session/container-context';
 import { motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { useGoBack } from '@/app/shared/presentation/use-go-back';
 import { type Details, MovementDetails, necessityOptions } from './movement-details';
 import { savedExpenseToast } from './saved-expense-toast';
 import { useRepeat } from './use-repeat';
@@ -32,6 +33,7 @@ import { useRepeat } from './use-repeat';
  * Todo lo demás tiene valores por defecto. Con ?id= edita y permite eliminar con deshacer.
  */
 export const RegisterScreen = () => {
+  const close = useGoBack();
   const c = useTheme();
   const userId = useUserId();
   const profile = useProfile();
@@ -86,8 +88,6 @@ export const RegisterScreen = () => {
   }, [categoryCatalog, editingId, movements, userId]);
 
   const cents = parseAmountInput(amount) ?? 0;
-  /** Desde el widget no hay pantalla anterior. */
-  const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   /** Cómo quedó el día. Si no se puede calcular, el aviso sale sin ese dato: el gasto ya está guardado. */
   const afterExpense = async () => {

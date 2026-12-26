@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView } from 'react-native';
 import { profileToDraft } from '@/app/features/onboarding/application/onboarding';
@@ -13,12 +12,14 @@ import { AppText, Card, Row, Screen } from '@/app/shared/presentation/components
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { useGoBack } from '@/app/shared/presentation/use-go-back';
 import { CushionField } from './expense-steps';
 import { FixedIncomeFields, VariableIncomeFields } from './income-steps';
 import { errorFor, type StepProps } from './step-kit';
 
 /** Cambiar el perfil financiero en una sola pantalla. El historial no se toca. */
 export const ProfileEditScreen = () => {
+  const goBack = useGoBack();
   const c = useTheme();
   const userId = useUserId();
   const profile = useProfile();
@@ -59,7 +60,7 @@ export const ProfileEditScreen = () => {
               savedLabel={t('Cambios guardados')}
               icon="check"
               save={save}
-              onSaved={() => router.back()}
+              onSaved={goBack}
               onError={(e) => setSaveError(describeError(e))}
             />
           </>
