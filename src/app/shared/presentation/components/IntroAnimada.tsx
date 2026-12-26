@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { Easing, ReduceMotion, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, ReduceMotion, type SharedValue, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { t } from '@/app/shared/i18n';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
 import { brand, easeOut, intro, type, useTheme } from '@/app/shared/presentation/theme/tokens';
-import { FRAME, MarkD, MarkFlame } from './brand-mark';
-import { bump, Burst, Ignite, pop, seg } from './brand-motion';
+import { BrandBadge } from './brand-badge';
+import { bump, pop, seg } from './brand-motion';
 
 /** Logo horizontal centrado: símbolo, espacio y palabra. */
 const MARK_X = -(intro.lockupGap + intro.wordWidth) / 2;
@@ -41,7 +41,7 @@ const LETTERS = [...'DailyWise'].map((char, i) => ({
  * - `ready`: la carga (base de datos y sesión) terminó. Se espera sin bucles: el logo queda quieto.
  * - `onShown`: el primer cuadro ya está en pantalla; momento de ocultar el splash nativo.
  * - `onDone`: el fundido de salida terminó; la pantalla de debajo ya es la siguiente.
- * La D crece, se enciende la llama, se corre a la izquierda y aparece el nombre. Todo con opacity y
+ * El logo apagado crece, se enciende la llama, se corre a la izquierda y aparece el nombre. Todo con opacity y
  * transform en el hilo de UI, desde una sola línea de tiempo (`now`, en ms). Tocar la salta.
  */
 export const IntroAnimada = ({ ready, onShown, onDone }: { ready: boolean; onShown: () => void; onDone: () => void }) => {
@@ -87,11 +87,7 @@ export const IntroAnimada = ({ ready, onShown, onDone }: { ready: boolean; onSho
     const grown = intro.startScale + (1 - intro.startScale) * pop(now.get(), 0, 450);
     return { transform: [{ translateX: MARK_X * slide }, { scale: grown + (intro.lockupScale - grown) * slide }] };
   });
-  // La llama del splash se apaga y vuelve a encenderse.
-  const splashFlame = useAnimatedStyle(() => {
-    const out = seg(now.get(), 120, 320);
-    return { opacity: 1 - out, transform: [{ scale: 1 - 0.75 * out }] };
-  });
+  const flame = useDerivedValue(() => Math.min(1, Math.max(0, (now.get() - intro.flameAt) / intro.flameMs)));
   const glint = useAnimatedStyle(() => {
     const p = bump(now.get(), intro.total - 350, intro.total);
     return { opacity: p, transform: [{ scale: 0.5 + 0.5 * p }] };
@@ -99,7 +95,7 @@ export const IntroAnimada = ({ ready, onShown, onDone }: { ready: boolean; onSho
 
   const size = intro.markSize;
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }, rootStyle]} onLayout={onShown} accessibilityViewIsModal>
+    <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }, rootStyle]} accessibilityViewIsModal>
       <Pressable
         style={s.fill}
         onPress={skip}
@@ -109,13 +105,7 @@ export const IntroAnimada = ({ ready, onShown, onDone }: { ready: boolean; onSho
       >
         {/* Centrado en la pantalla completa, igual que el splash nativo. */}
         <Animated.View style={[{ width: size, height: size }, markStyle]}>
-          <Burst now={now} from={0} to={520} size={size} kind="arcs" color={c.primary} />
-          <MarkD size={size} color={c.primary} />
-          <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: FRAME.symbol.flameOrigin }, splashFlame]}>
-            <MarkFlame size={size} />
-          </Animated.View>
-          <Ignite now={now} from={intro.flameAt} to={intro.flameAt + 350} size={size} />
-          <Burst now={now} from={intro.flameAt + 50} to={intro.flameAt + 450} size={size} kind="rays" color={brand.flame} />
+          <BrandBadge size={size} sheet="ignite" progress={flame} onReady={onShown} />
         </Animated.View>
 
         <View style={[StyleSheet.absoluteFill, s.word]} pointerEvents="none" importantForAccessibility="no-hide-descendants">

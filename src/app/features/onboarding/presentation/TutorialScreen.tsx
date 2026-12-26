@@ -148,7 +148,7 @@ export const TutorialScreen = () => {
 const s = StyleSheet.create({
   page: { gap: space.md, paddingTop: space.xl },
   art: { minHeight: 260, alignItems: 'center', justifyContent: 'center' },
-  illustration: { width: 257, height: 250 },
+  illustration: { width: 232, height: 250 },
   card: { alignSelf: 'stretch', marginHorizontal: space.lg },
   // Se achican en pantallas angostas: siete círculos fijos se salían de la tarjeta.
   day: { flex: 1, maxWidth: 32, aspectRatio: 1, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },

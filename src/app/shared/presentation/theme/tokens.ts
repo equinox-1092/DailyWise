@@ -57,30 +57,30 @@ export const motion = {
 
 /**
  * Introducción (ms). Total: hold + exitMs = 3 s, para que se alcance a ver (tocar la salta).
- * El splash nativo muestra el símbolo a markSize × startScale (imageWidth en app.json = 77),
+ * El splash nativo muestra el logo apagado a markSize × startScale (imageWidth en app.json = 96),
  * así el primer cuadro de la intro coincide con él y no hay salto.
  */
 export const intro = {
-  markSize: 96,
+  markSize: 120,
   startScale: 0.8,
-  lockupScale: 0.6, // tamaño del símbolo junto al nombre
+  lockupScale: 0.46, // tamaño del símbolo junto al nombre
   lockupGap: 12,
   wordWidth: 185, // "DailyWise" en type.wordmark, sin escalar
-  flameAt: 480,
-  slideAt: 950,
-  textAt: 1150,
-  wiseAt: 1450,
-  total: 2350,
+  flameAt: 200,
+  flameMs: 1100,
+  slideAt: 1150,
+  textAt: 1350,
+  wiseAt: 1650,
+  total: 2550,
   hold: 2600,
   exitMs: 400,
   reducedHold: 900,
 } as const;
 
-/** Animación de carga (ms). Sale de escena entre `rest` y `total`, y vuelve a empezar. */
+/** Animación de carga (ms). */
 export const loader = {
   size: 112,
-  rest: 1900,
-  total: 2150,
+  loopMs: 2900, // una vuelta de la llama
   showAfter: 300, // las esperas más cortas no la muestran
 } as const;
 

@@ -27,7 +27,7 @@ import { passwordChecks } from './password-checks';
 import { brand, easeOut, layout, motion, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
 const ART = require('../../../../../assets/images/savings-illustration.webp') as number;
-const ART_RATIO = 640 / 623;
+const ART_RATIO = 927 / 1000;
 /** Lo que la ilustración baja sobre la hoja, sin llegar al interruptor. */
 const ART_OVERLAP = 20;
 

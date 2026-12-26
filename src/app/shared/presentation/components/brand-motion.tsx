@@ -14,6 +14,7 @@ import Svg, { Path } from 'react-native-svg';
 import { t } from '@/app/shared/i18n';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
 import { brand, loader, motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { BrandBadge } from './brand-badge';
 import { D_STROKES, FRAME, type Frame, MarkD, MarkFlame, MarkTile } from './brand-mark';
 import { AppText } from './primitives';
 
@@ -56,28 +57,24 @@ export const Ignite = ({ now, from, to, size, frame = 'symbol' }: Timed & { size
 };
 
 const RAYS = 'M50 22V13 M66 27L71 19 M78 40L87 36 M34 27L29 19 M22 40L13 36 M79 58H88 M21 58H12';
-const ARCS = 'M36 6A46 46 0 0 1 64 6 M83 18A46 46 0 0 1 94 36 M94 64A46 46 0 0 1 83 82 M64 94A46 46 0 0 1 36 94 M17 82A46 46 0 0 1 6 64 M6 36A46 46 0 0 1 17 18';
 
-/** Trazos que se abren desde el centro y se apagan: rayos de la llama o arcos alrededor de la pieza. */
-export const Burst = ({ now, from, to, size, kind, color }: Timed & { size: number; kind: 'rays' | 'arcs'; color: string }) => {
-  // Los arcos rodean la pieza: lienzo más grande que ella, centrado (Android recorta lo que sale del Svg).
-  const canvas = kind === 'arcs' ? size * 1.5 : size;
-  const offset = (size - canvas) / 2;
+/** Rayos que se abren desde la llama y se apagan. */
+export const Burst = ({ now, from, to, size, color }: Timed & { size: number; color: string }) => {
   const style = useAnimatedStyle(() => ({
     opacity: bump(now.get(), from, to),
     transform: [{ scale: 0.7 + 0.3 * seg(now.get(), from, to) }],
   }));
   return (
-    <Animated.View style={[{ position: 'absolute', left: offset, top: offset }, style]}>
-      <Svg width={canvas} height={canvas} viewBox="0 0 100 100">
-        <Path d={kind === 'rays' ? RAYS : ARCS} stroke={color} strokeWidth={kind === 'rays' ? 2.6 : 1.6} strokeLinecap="round" fill="none" />
+    <Animated.View style={[StyleSheet.absoluteFill, style]}>
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Path d={RAYS} stroke={color} strokeWidth={2.6} strokeLinecap="round" fill="none" />
       </Svg>
     </Animated.View>
   );
 };
 
-/** Pone en marcha la línea de tiempo. Con animaciones reducidas queda quieta en `still`. */
-const useTimeline = (total: number, still: number, loop = false) => {
+/** Lleva la línea de tiempo de 0 a `total`. Con animaciones reducidas queda quieta en `still`. */
+const useTimeline = (total: number, still: number, duration = total, loop = false) => {
   const reduce = useReduceMotion();
   const now = useSharedValue(reduce ? still : 0);
   useEffect(() => {
@@ -86,40 +83,16 @@ const useTimeline = (total: number, still: number, loop = false) => {
       return;
     }
     now.set(0);
-    const run = withTiming(total, { duration: total, easing: Easing.linear });
+    const run = withTiming(total, { duration, easing: Easing.linear });
     now.set(loop ? withRepeat(run, -1) : run);
-  }, [now, reduce, total, still, loop]);
+  }, [now, reduce, total, still, duration, loop]);
   return now;
 };
 
-/** Animación de carga: crece la placa, aparece la D y se enciende la llama. Se repite mientras dure la espera. */
+/** Animación de carga: el logo quieto y su llama meciéndose, sin cortes, mientras dure la espera. */
 export const BrandLoader = ({ size = loader.size }: { size?: number }) => {
-  const c = useTheme();
-  const now = useTimeline(loader.total, loader.rest, true);
-  const tile = useAnimatedStyle(() => {
-    const n = now.get();
-    const squash = 0.07 * bump(n, 260, 480);
-    const out = seg(n, loader.rest, loader.total);
-    const scale = (0.3 + 0.7 * pop(n, 0, 420)) * (1 - 0.1 * out);
-    return { opacity: seg(n, 0, 120) * (1 - out), transform: [{ scaleX: scale * (1 + squash) }, { scaleY: scale * (1 - squash) }] };
-  });
-  const letter = useAnimatedStyle(() => ({
-    opacity: seg(now.get(), 480, 620),
-    transform: [{ scale: 0.8 + 0.2 * pop(now.get(), 480, 760) }],
-  }));
-  return (
-    <View style={{ width: size, height: size }}>
-      <Burst now={now} from={80} to={620} size={size} kind="arcs" color={c.primary} />
-      <Animated.View style={[StyleSheet.absoluteFill, tile]}>
-        <MarkTile size={size} />
-        <Animated.View style={[StyleSheet.absoluteFill, letter]}>
-          <MarkD size={size} frame="tile" color={brand.paper} />
-        </Animated.View>
-        <Ignite now={now} from={820} to={1200} size={size} frame="tile" />
-        <Burst now={now} from={860} to={1320} size={size} kind="rays" color={brand.flame} />
-      </Animated.View>
-    </View>
-  );
+  const progress = useTimeline(1, 0, loader.loopMs, true);
+  return <BrandBadge size={size} sheet="loop" progress={progress} />;
 };
 
 /**
@@ -186,7 +159,7 @@ export const BrandDraw = ({ size = 112 }: { size?: number }) => {
         <MarkD size={size} frame="tile" color={brand.paper} />
       </Animated.View>
       <Ignite now={now} from={1100} to={1500} size={size} frame="tile" />
-      <Burst now={now} from={1150} to={1650} size={size} kind="rays" color={brand.flame} />
+      <Burst now={now} from={1150} to={1650} size={size} color={brand.flame} />
     </View>
   );
 };

@@ -3,7 +3,7 @@ import { brand } from '@/app/shared/presentation/theme/tokens';
 
 /**
  * Símbolo de DailyWise en vectores: una D con la llama dentro. Va en capas para poder animar cada pieza.
- * Los PNG del ícono y del splash se generan con estas mismas formas (assets/brand/generate-icons.py).
+ * Los PNG de los íconos se generan con estas mismas formas (assets/brand/generate-icons.py).
  */
 const OUTER = 'M140,98.5 H256 A154,157.5 0 0 1 256,413.5 H140 A38,38 0 0 1 102,375.5 V136.5 A38,38 0 0 1 140,98.5 Z';
 const HOLE = 'M157,154.6 H256 A98.7,101.4 0 0 1 256,357.4 H157 Z';

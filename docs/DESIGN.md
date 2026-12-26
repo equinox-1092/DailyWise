@@ -43,9 +43,10 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 
 - The mark is a D with a flame inside. On a tile it uses **fixed brand colors** (`brand`): teal `#0F766E`, deep teal `#0A524C`, flame `#F59E0B`, glow `#FCD34D` (the light core, only in animations). Without a tile the D uses `primary`, because the brand teal is too dark on the dark background.
 - The mark appears on the icon, the notification icon, the splash, the intro (3 s, once per cold start, skipped on tap), the loading animation, the headers and the welcome screen.
-- **Brand animations are vectors, not video files** (`brand-motion.tsx`, `IntroAnimada.tsx`): sharp at any size, correct in both themes, and they respect reduced motion.
+- **The raised logo** (`brand-badge.tsx`) is used by the splash, the intro and the loading animation. It is a still plate (`badge.webp`) with only the flame area animated on top, from two WebP frame sheets: `badge-flame-ignite.webp` (32 frames, the flame lights) and `badge-flame-loop.webp` (78 frames, the flame sways). The frames come from video, but the app has no video player. The alpha works on both themes, and reduced motion shows one still frame.
+- Everything else in the brand stays in vectors: icons, headers and the logo that draws itself on the welcome screen (`brand-motion.tsx`).
 - The 3D illustration (`savings-illustration.webp`) is only for sign-in and the first tutorial page.
-- The PNGs are generated from the vector mark with `python assets/brand/generate-icons.py`.
+- The icon PNGs are generated from the vector mark with `python assets/brand/generate-icons.py`. `splash-icon.png` is the unlit raised logo, so the splash and the first intro frame match.
 
 ## Typography
 
@@ -96,8 +97,8 @@ Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with 
 | Tab sections | The old one fades out, the new one fades in with a 24 dp slide from its tab's side (240 ms) | Softens the change, shows direction |
 | Setup and tutorial steps | The new step slides over the old one; header and footer stay still | Forward or back, never an empty screen |
 | Movement rows | Swipe left to delete, right to repeat today, both with undo | Shortcut; editing also does both |
-| Intro | The D grows, the flame lights, the mark slides left and the name appears | Presents the brand while data loads |
-| `Loading`, `LoadingOverlay` | The tile grows, the D appears and the flame lights, in a loop | Something is taking a while; hidden for the first 300 ms so short waits do not flash |
+| Intro | The unlit logo grows, the flame lights, the mark slides left and the name appears | Presents the brand while data loads |
+| `Loading`, `LoadingOverlay` | The logo stays still and its flame sways, in a loop | Something is taking a while; hidden for the first 300 ms so short waits do not flash |
 | Welcome screen | The logo draws itself once | The account was created |
 | Sign-in sheet | Slides up over the header while the keyboard is open (240 ms); the headline and illustration fade | Leaves room for the form |
 | Streak flame | One spring on opening Rachas | The one celebration |
