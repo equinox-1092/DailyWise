@@ -118,6 +118,12 @@ Rules that apply to every table:
 
 Migration 008 also adds to `movements`: `card_id` (NULL unless it is an expense paid with a tracked card), `installments` (1 to 60) and `receipt` (file name of the photo).
 
+Migration 009 only adds indexes: `ix_mov_money` (balance and range sums without opening the rows), `ix_mov_as` (last expense with the same description), `ix_mov_receipt`, `ix_pend_resolved` and `ix_debt_pay_debt`.
+
+**Repeated reads:** `openDatabase` returns the connection wrapped in `withReadCache`. Two equal reads share one query until something is written; any write, transaction end or `exec` clears it all. Results over 200 rows and the `users` table are never kept.
+
+**Background work:** `main/session/background.ts` is a queue that runs one task at a time when the app is idle (2 s at most): startup purges, reminders, widget, notices and the reload of screens that are covered. A covered screen that comes back into view loads at once.
+
 **Delete with undo:** soft delete (`deleted_at`) plus a 5 s notice with a "Deshacer" (Undo) button. On startup the app purges rows deleted more than 24 h ago. Thanks to the partial indexes, deleted rows do not affect queries.
 
 **No double saves (migration 003):** three layers.

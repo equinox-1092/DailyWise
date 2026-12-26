@@ -7,6 +7,8 @@ export interface BackupRepository {
   /** Borra los datos del usuario, no su cuenta. Debe correr dentro de una transacción. */
   clear(userId: number): Promise<void>;
   read(userId: number): Promise<BackupData>;
+  /** Cuántos movimientos tienen foto. */
+  photoCount(userId: number): Promise<number>;
   /** Borra los datos del usuario y escribe los del respaldo con ids nuevos. Debe correr dentro de una transacción. */
   replace(userId: number, data: BackupData): Promise<void>;
 }

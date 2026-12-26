@@ -12,16 +12,16 @@ import type { MovementCursor } from '@/app/features/movements/domain/movement-re
 import { type MovementSearch, movementSearch } from '@/app/features/movements/domain/movement-search';
 import { t } from '@/app/shared/i18n';
 import { AmountText } from '@/app/shared/presentation/components/amount-text';
-import { Loading } from '@/app/shared/presentation/components/brand-motion';
 import { EmptyState, LoadError } from '@/app/shared/presentation/components/feedback';
 import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
 import { TextField } from '@/app/shared/presentation/components/inputs';
 import { MonthPicker } from '@/app/shared/presentation/components/month-picker';
 import { AppText, Card, Chip, IconButton, Row, ScrollEdge, useTabBarSpace } from '@/app/shared/presentation/components/primitives';
+import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { dayLabel, formatMoney } from '@/app/shared/presentation/format/format';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
-import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
+import { useAsync, useContainer, useLoadWhenSeen, useToday } from '@/app/main/session/container-context';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { MovementRow } from './MovementRow';
 import { useRepeat } from './use-repeat';
@@ -77,6 +77,7 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const pager = useRef<Pager | null>(null);
+  const loadWhenSeen = useLoadWhenSeen();
 
   const { data: meta } = useAsync(
     async () => {
@@ -107,8 +108,12 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
       fail: () => setFailed(true),
     });
     pager.current = current;
-    void current.next();
-    return current.close;
+    const cancel = loadWhenSeen(current.next);
+    return () => {
+      cancel();
+      current.close();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, dataVersion]);
 
   const loadMore = useCallback(() => void pager.current?.next(), []);
@@ -248,8 +253,8 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
             showPending ? null : failed ? (
               <LoadError text={t('No pudimos cargar tus movimientos.')} onRetry={loadMore} />
             ) : !loaded ? (
-              <View style={{ gap: space.sm, paddingTop: space.md }}>
-                <Loading height={230} />
+              <View style={{ paddingTop: space.md }}>
+                <Skeleton parts={['row', 'row', 'row', 'row', 'row']} gap={space.sm} />
               </View>
             ) : searching ? (
               <EmptyState icon="magnify" title={t('Sin resultados')} body={t('Prueba otra palabra, un monto o quita el filtro.')} />

@@ -90,6 +90,9 @@ export const Robot = ({ mood, height }: { mood: RobotMood; height: number }) => 
   const focused = useIsFocused();
   const pose = POSE[mood];
   const [plays, setPlays] = useState(0);
+  // La hoja de la mirada pesa unos 12 MB en memoria: con una pose encima, solo se carga al tocar el robot.
+  const [touched, setTouched] = useState(false);
+  const lookReady = useSharedValue(0);
   const clock = useSharedValue(0);
   const yaw = useSharedValue(0);
   const pitch = useSharedValue(0);
@@ -141,6 +144,7 @@ export const Robot = ({ mood, height }: { mood: RobotMood; height: number }) => 
     Gesture.Pan()
       .activeOffsetX([-8, 8])
       .failOffsetY([-12, 12])
+      .onBegin(() => scheduleOnRN(setTouched, true))
       .onStart((e) => {
         looking.set(1);
         lookAt(e.x, e.y);
@@ -159,16 +163,18 @@ export const Robot = ({ mood, height }: { mood: RobotMood; height: number }) => 
   const poseFrame = useDerivedValue(() => (row * POSE_FRAMES + Math.floor((clock.get() % 1) * POSE_FRAMES) + 0.5) / MOODS.frames);
   const body = useAnimatedStyle(() => ({ transform: [{ translateY: hop.get() * height * 0.07 }] }));
   // La mirada tapa la pose solo mientras el dedo la mueve.
-  const lookLayer = useAnimatedStyle(() => ({ opacity: pose && looking.get() === 0 ? 0 : 1 }));
-  const poseLayer = useAnimatedStyle(() => ({ opacity: looking.get() === 0 ? 1 : 0 }));
+  const lookLayer = useAnimatedStyle(() => ({ opacity: pose && looking.get() * lookReady.get() === 0 ? 0 : 1 }));
+  const poseLayer = useAnimatedStyle(() => ({ opacity: looking.get() * lookReady.get() === 0 ? 1 : 0 }));
   return (
     <GestureDetector gesture={gesture}>
-      <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={body}>
-        <Animated.View style={lookLayer}>
-          <SpriteFrames sheet={LOOK} height={height} progress={lookFrame} />
-          <Eye side={-1} {...{ height, yaw, pitch, blink, mood }} />
-          <Eye side={1} {...{ height, yaw, pitch, blink, mood }} />
-        </Animated.View>
+      <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[{ width: height * RATIO, height }, body]}>
+        {(!pose || touched) && (
+          <Animated.View style={lookLayer}>
+            <SpriteFrames sheet={LOOK} height={height} progress={lookFrame} onReady={() => lookReady.set(1)} />
+            <Eye side={-1} {...{ height, yaw, pitch, blink, mood }} />
+            <Eye side={1} {...{ height, yaw, pitch, blink, mood }} />
+          </Animated.View>
+        )}
         {pose && (
           <Animated.View style={[StyleSheet.absoluteFill, poseLayer]}>
             <SpriteFrames sheet={MOODS} height={height} progress={poseFrame} />

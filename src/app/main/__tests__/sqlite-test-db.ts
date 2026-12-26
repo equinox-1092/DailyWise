@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import type { Db } from '@/app/shared/data/sqlite/open-database';
 import { MIGRATIONS } from '@/app/shared/data/sqlite/migrations';
+import { withReadCache } from '@/app/shared/data/sqlite/read-cache';
 
 type Param = string | number | null | undefined;
 const norm = (params: Param[]) => params.map((p) => (p === undefined ? null : p));
@@ -15,12 +16,19 @@ export const createTestDb = (): Db => {
   const raw = new DatabaseSync(':memory:');
   raw.exec('PRAGMA foreign_keys = ON;');
   MIGRATIONS.forEach((m) => raw.exec(m));
+  /** Lo que llegó de verdad a SQLite, sin lo que respondió la memoria de lecturas. */
+  const queries: { sql: string; params: Param[] }[] = [];
+  const prepare = (sql: string, params: Param[]) => {
+    queries.push({ sql, params });
+    return raw.prepare(sql);
+  };
   const db = {
+    queries,
     execAsync: async (sql: string) => raw.exec(sql),
-    getFirstAsync: async (sql: string, ...params: Param[]) => raw.prepare(sql).get(...norm(flat(params))) ?? null,
-    getAllAsync: async (sql: string, ...params: Param[]) => raw.prepare(sql).all(...norm(flat(params))),
+    getFirstAsync: async (sql: string, ...params: Param[]) => prepare(sql, params).get(...norm(flat(params))) ?? null,
+    getAllAsync: async (sql: string, ...params: Param[]) => prepare(sql, params).all(...norm(flat(params))),
     runAsync: async (sql: string, ...params: Param[]) => {
-      const r = raw.prepare(sql).run(...norm(flat(params)));
+      const r = prepare(sql, params).run(...norm(flat(params)));
       return { lastInsertRowId: Number(r.lastInsertRowid), changes: Number(r.changes) };
     },
     withTransactionAsync: async (fn: () => Promise<void>) => {
@@ -36,5 +44,6 @@ export const createTestDb = (): Db => {
     explain: (sql: string, ...params: Param[]) =>
       raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...norm(params)).map((r: unknown) => String((r as { detail: string }).detail)),
   };
-  return db as unknown as Db;
+  // Con la misma memoria de lecturas que la app: si alguna quedara vieja, fallan los flujos.
+  return withReadCache(db as unknown as Db);
 };

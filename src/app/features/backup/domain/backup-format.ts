@@ -29,7 +29,7 @@ const nonNegative = cents(0);
 const signed = cents(-MAX_STORED_CENTS);
 const timestamp = z.number().int().min(0);
 const name = (max: number) => z.string().trim().min(1).max(max);
-const photoName = z.string().regex(/^[a-z0-9-]{1,60}\.jpg$/, 'foto');
+const photoName = z.string().regex(/^[a-z0-9-]{1,60}\.(jpg|webp)$/, 'foto');
 const rows = <T extends z.ZodType>(item: T) => z.array(item).max(MAX_ROWS);
 
 const paySchedule = z.strictObject({
@@ -134,7 +134,7 @@ export const backupSchema = z.strictObject({
   ).default([]),
   debtPayments: rows(z.strictObject({ debtId: id, date, amountCents: amount, createdAt: timestamp })).default([]),
   /** Fotos de recibos en base64, por nombre. Vacío si se creó sin fotos. */
-  photos: z.record(photoName, z.string().regex(/^\/9j\/[A-Za-z0-9+/]*={0,2}$/, 'foto')).default({}),
+  photos: z.record(photoName, z.string().regex(/^(\/9j\/|UklGR)[A-Za-z0-9+/]*={0,2}$/, 'foto')).default({}),
   goals: rows(z.strictObject({ id, name: name(40), targetCents: amount, createdOn: date, archivedAt: timestamp.nullable(), deadline: date.nullable().default(null) })),
   savingsEntries: rows(z.strictObject({ date, amountCents: signed, goalId: id.nullable(), createdAt: timestamp })),
   budgetSnapshots: rows(

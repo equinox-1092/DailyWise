@@ -8,11 +8,11 @@ import { useAsync, useContainer, useToday } from '@/app/main/session/container-c
 import { monthOf } from '@/app/shared/domain/calendar';
 import { msg, t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
-import { Loading } from '@/app/shared/presentation/components/brand-motion';
 import { StreakClip } from '@/app/shared/presentation/components/celebration';
 import { LoadError, Pill, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
 import { MonthPicker } from '@/app/shared/presentation/components/month-picker';
 import { AppText, Button, Card, IconButton, IconTile, Row, Screen } from '@/app/shared/presentation/components/primitives';
+import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { daysText, formatMoney, monthLabel, plural } from '@/app/shared/presentation/format/format';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { useNoSpend } from './use-no-spend';
@@ -47,7 +47,7 @@ export const StreaksScreen = () => {
   if (!streak)
     return (
       <Screen header={header}>
-        {failed ? <LoadError text={t('No pudimos calcular tu racha.')} onRetry={invalidate} /> : <Loading height={280} />}
+        {failed ? <LoadError text={t('No pudimos calcular tu racha.')} onRetry={invalidate} /> : <Skeleton parts={['flame', 'group']} />}
       </Screen>
     );
   const { monthly } = streak;

@@ -6,11 +6,11 @@ import { useAsync, useContainer } from '@/app/main/session/container-context';
 import { monthOf } from '@/app/shared/domain/calendar';
 import { msg, t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
-import { Loading } from '@/app/shared/presentation/components/brand-motion';
 import { ErrorText, LoadError, Notice, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, Chip, Icon, IconTile, PressCard, Row, Screen, Wrap } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
+import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatMoney } from '@/app/shared/presentation/format/format';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
@@ -122,7 +122,7 @@ export const CategoriesScreen = () => {
       {loadError ? (
         <LoadError text={t('No pudimos cargar tus categorías.')} onRetry={reload} />
       ) : !data ? (
-        <Loading height={336} />
+        <Skeleton parts={['button', 'item', 'item', 'item', 'item']} />
       ) : (
         <>
           {limit > 0 && (

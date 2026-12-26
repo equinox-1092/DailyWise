@@ -45,7 +45,8 @@ export const ReceiptField = ({ name, onChange }: { name: string | null; onChange
           ) : (
             <>
               <Press accessibilityLabel={t('Ver la foto del recibo')} onPress={() => setViewing(true)}>
-                <Image source={{ uri: receipts.uri(name) }} onError={() => setMissing(name)} style={[s.thumb, { borderColor: c.border, backgroundColor: c.surfaceAlt }]} />
+                {/* `resize`: se decodifica al tamaño de la miniatura, no entera. */}
+                <Image source={{ uri: receipts.uri(name) }} resizeMethod="resize" onError={() => setMissing(name)} style={[s.thumb, { borderColor: c.border, backgroundColor: c.surfaceAlt }]} />
               </Press>
               <AppText muted style={{ flex: 1 }}>
                 {t('Toca la foto para verla completa.')}

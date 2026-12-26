@@ -4,10 +4,10 @@ import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer } from '@/app/main/session/container-context';
 import { msg, t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
-import { Loading } from '@/app/shared/presentation/components/brand-motion';
 import { Accordion, ToggleRow } from '@/app/shared/presentation/components/controls';
 import { EmptyState, LoadError, Notice, Sheet } from '@/app/shared/presentation/components/feedback';
 import { AppText, Button, Card, Icon, ListGroup, ListRow, Row, Screen } from '@/app/shared/presentation/components/primitives';
+import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { useGoBack } from '@/app/shared/presentation/use-go-back';
@@ -68,7 +68,7 @@ export const DetectionSettingsScreen = () => {
   if (!data) {
     return (
       <Screen header={header} edges={['top', 'bottom']}>
-        {error ? <LoadError text={t('No pudimos cargar esta pantalla.')} onRetry={reload} /> : <Loading height={320} />}
+        {error ? <LoadError text={t('No pudimos cargar esta pantalla.')} onRetry={reload} /> : <Skeleton parts={['group', 'group']} />}
       </Screen>
     );
   }

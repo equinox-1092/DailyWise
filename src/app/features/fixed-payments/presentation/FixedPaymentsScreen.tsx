@@ -8,11 +8,11 @@ import { FirstTimeHint } from '@/app/main/session/shell-ui';
 import { type LocalDate, monthOf, startOfWeek } from '@/app/shared/domain/calendar';
 import { msg, t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
-import { Loading } from '@/app/shared/presentation/components/brand-motion';
 import { EmptyState, ErrorText, LoadError, Pill, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, Checkbox, Choice, DateInput, TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, IconTile, PressCard, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
+import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatDate, formatMoney, plural } from '@/app/shared/presentation/format/format';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
@@ -119,7 +119,7 @@ export const FixedPaymentsScreen = () => {
       {loadError ? (
         <LoadError text={t('No pudimos cargar tus pagos fijos.')} onRetry={reload} />
       ) : !data ? (
-        <Loading height={302} />
+        <Skeleton parts={['total', 'button', 'item', 'item']} />
       ) : (
         <>
           <FirstTimeHint hintKey="pagos-fijos" text={t('Guardamos su dinero hasta el vencimiento. Págalos desde Inicio.')} />

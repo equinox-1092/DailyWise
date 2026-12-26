@@ -7,9 +7,9 @@ import { openNotice, useNotices } from '@/app/main/session/notices';
 import { addDays } from '@/app/shared/domain/calendar';
 import { msg, t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
-import { Loading } from '@/app/shared/presentation/components/brand-motion';
 import { EmptyState, LoadError, Pill } from '@/app/shared/presentation/components/feedback';
 import { AppText, Button, Card, Icon, IconTile, ListGroup, Row, Screen, SectionTitle, TextLink, type Tone } from '@/app/shared/presentation/components/primitives';
+import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { dayLabel, formatMoney, plural, timeLabel } from '@/app/shared/presentation/format/format';
 import { setPrefs, usePrefs } from '@/app/shared/presentation/prefs';
 import { radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
@@ -141,7 +141,7 @@ export const NoticesScreen = () => {
 
   let list;
   if (!notices) {
-    list = failed ? <LoadError text={t('No pudimos cargar tus avisos.')} onRetry={invalidate} /> : <Loading height={240} />;
+    list = failed ? <LoadError text={t('No pudimos cargar tus avisos.')} onRetry={invalidate} /> : <Skeleton parts={['title', 'group']} />;
   } else if (notices.length === 0) {
     list = <EmptyState icon="bell-outline" title={t('Estás al día')} body={t('Aquí verás tus pagos, cobros y resúmenes pendientes.')} />;
   } else {

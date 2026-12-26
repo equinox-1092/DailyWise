@@ -7,12 +7,12 @@ import { FirstTimeHint } from '@/app/main/session/shell-ui';
 import type { LocalDate } from '@/app/shared/domain/calendar';
 import { t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
-import { Loading } from '@/app/shared/presentation/components/brand-motion';
 import { EmptyState, ErrorText, LoadError, Pill, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, Checkbox, Choice, DateInput, TextField } from '@/app/shared/presentation/components/inputs';
 import { PaymentForm, PaymentList } from '@/app/shared/presentation/components/payments';
 import { AppText, Button, Card, IconTile, PressCard, Row, Screen, SectionTitle } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
+import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatDate, formatMoney } from '@/app/shared/presentation/format/format';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
@@ -162,7 +162,7 @@ export const DebtsScreen = () => {
       {error ? (
         <LoadError text={t('No pudimos cargar tus deudas.')} onRetry={reload} />
       ) : !data ? (
-        <Loading height={302} />
+        <Skeleton parts={['total', 'button', 'title', 'item', 'item']} />
       ) : data.length === 0 ? (
         <EmptyState
           icon="account-cash-outline"

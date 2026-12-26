@@ -48,10 +48,8 @@ export const makeGoals = ({ clock, uow, goals, savings, spendable }: GoalsDeps) 
   return {
     async list(userId: number): Promise<GoalView[]> {
       const date = today();
-      const items = await goals.list(userId);
-      return Promise.all(
-        items.map(async (g) => ({ ...g, progress: goalProgress(g), plan: goalPlan(g, date), estimate: estimateGoal(g, await savings.goalEntries(userId, g.id), date) })),
-      );
+      const [items, entries] = await Promise.all([goals.list(userId), savings.goalEntries(userId)]);
+      return items.map((g) => ({ ...g, progress: goalProgress(g), plan: goalPlan(g, date), estimate: estimateGoal(g, entries.filter((e) => e.goalId === g.id), date) }));
     },
 
     save: (userId: number, id: number | null, draft: GoalDraft): Promise<void> =>

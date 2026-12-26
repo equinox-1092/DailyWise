@@ -248,6 +248,19 @@ describe('fotos de recibos', () => {
     expect(await other.backup.photoCount(user.id)).toBe(0);
   });
 
+  it('un respaldo lleva fotos nuevas en WebP y antiguas en JPEG', async () => {
+    const { app, id, food } = await start();
+    app.photos.set('a.jpg', jpeg('AAAA')).set('b.webp', 'UklGRBBB');
+    await app.movements.add(id, { ...expense(1_000, food), receipt: 'a.jpg' });
+    await app.movements.add(id, { ...expense(2_000, food), receipt: 'b.webp' });
+    await app.backup.shareBackup(id, undefined, true);
+    const other = setupApp();
+    const user = await other.auth.register('ana', 'clave1234');
+    other.pick(app.shared[0].content);
+    await other.backup.restore(user.id, (await other.backup.pickBackup())!.text);
+    expect([...other.photos.values()].sort()).toEqual([jpeg('AAAA'), 'UklGRBBB']);
+  });
+
   it('si pesan demasiado lo dice, en vez de dejar fotos fuera', async () => {
     const { app, id, food } = await start();
     app.photos.set('a.jpg', jpeg('A'.repeat(MAX_BACKUP_BYTES)));

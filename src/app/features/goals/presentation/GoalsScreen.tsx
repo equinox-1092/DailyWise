@@ -9,12 +9,12 @@ import { isValidLocalDate, type LocalDate } from '@/app/shared/domain/calendar';
 import { t } from '@/app/shared/i18n';
 import { AmountText } from '@/app/shared/presentation/components/amount-text';
 import { ProgressRing } from '@/app/shared/presentation/components/charts';
-import { Loading } from '@/app/shared/presentation/components/brand-motion';
 import { GoalReachedCoins } from '@/app/shared/presentation/components/celebration';
 import { EmptyState, ErrorText, LoadError, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, DateInput, TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, Icon, Press, Row, Screen, SmallButton } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
+import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatDate, formatMoney, plural } from '@/app/shared/presentation/format/format';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
@@ -166,7 +166,7 @@ export const GoalsScreen = () => {
       {loadError ? (
         <LoadError text={t('No pudimos cargar tus metas.')} onRetry={reload} />
       ) : !data ? (
-        <Loading height={404} />
+        <Skeleton parts={['progress', 'progress', 'progress']} />
       ) : (
         <>
           <FirstTimeHint hintKey="metas" text={t('Lo que aportas se aparta. Puedes retirarlo cuando quieras.')} />

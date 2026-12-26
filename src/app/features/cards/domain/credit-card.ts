@@ -77,11 +77,20 @@ export const cardDues = (card: CreditCard, purchases: readonly Omit<CardPurchase
   const byDate = new Map<LocalDate, Cents>();
   const charge = (date: LocalDate, cents: Cents) => byDate.set(date, (byDate.get(date) ?? 0) + cents);
   if (card.openingCents > 0) charge(nextOn(card.dueDay, card.createdOn), card.openingCents);
+  // Las fechas de cada mes se calculan una vez: con cientos de compras en cuotas, repetirlas era lo más lento al abrir la app.
+  const months = new Map<number, { closing: LocalDate; due: LocalDate }>();
+  const cycle = (index: number) => {
+    const known = months.get(index);
+    if (known) return known;
+    const closing = dateInMonth(addMonths('0000-01', index), card.closingDay);
+    const dates = { closing, due: dueAfter(card, closing) };
+    months.set(index, dates);
+    return dates;
+  };
   for (const p of purchases) {
-    const first = monthOf(closingFor(card, p.date));
-    for (let i = 0; i < p.installments; i += 1) {
-      charge(dueAfter(card, dateInMonth(addMonths(first, i), card.closingDay)), installmentCents(p.amountCents, p.installments, i));
-    }
+    const month = Number(p.date.slice(0, 4)) * 12 + Number(p.date.slice(5, 7)) - 1;
+    const first = p.date <= cycle(month).closing ? month : month + 1;
+    for (let i = 0; i < p.installments; i += 1) charge(cycle(first + i).due, installmentCents(p.amountCents, p.installments, i));
   }
   let left = paidCents;
   return [...byDate]

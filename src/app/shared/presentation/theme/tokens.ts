@@ -92,6 +92,9 @@ export const loader = {
   loopMs: 2900, // una vuelta de la llama
   igniteMs: 1300, // la llama se enciende
   showAfter: 300, // las esperas más cortas no la muestran
+  skeletonAfter: 120, // antes que la llama: tiene la forma de lo que viene y no distrae
+  pulseAfter: 1000, // el esqueleto late solo en esperas largas
+  pulseMs: 800, // medio latido del esqueleto
 } as const;
 
 /** En Android cada peso de una fuente propia es una familia: nunca se usa `fontWeight`. */

@@ -4,9 +4,9 @@ import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanim
 import { useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer } from '@/app/main/session/container-context';
 import { t } from '@/app/shared/i18n';
-import { Loading } from '@/app/shared/presentation/components/brand-motion';
 import { EmptyState, LoadError } from '@/app/shared/presentation/components/feedback';
 import { AppText, Button, Card, SectionTitle, TextLink } from '@/app/shared/presentation/components/primitives';
+import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { easeOut, motion, space } from '@/app/shared/presentation/theme/tokens';
 import { PendingCard } from './PendingCard';
 import { openPending, usePendingActions } from './use-pending-actions';
@@ -33,7 +33,7 @@ export const PendingSection = ({ full, onSeeAll }: { full: boolean; onSeeAll: ()
 
   if (!data) {
     if (!full) return null;
-    return error ? <LoadError text={t('No pudimos cargar tus pendientes.')} onRetry={reload} /> : <Loading height={230} />;
+    return error ? <LoadError text={t('No pudimos cargar tus pendientes.')} onRetry={reload} /> : <Skeleton parts={['title', 'item', 'item', 'item']} />;
   }
   const { items, categories } = data;
   if (items.length === 0) {

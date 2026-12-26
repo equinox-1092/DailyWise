@@ -12,11 +12,11 @@ import { useUserId } from '@/app/main/session/app-store';
 import { useContainer, useToday } from '@/app/main/session/container-context';
 import { isDomainError } from '@/app/shared/domain/errors';
 import { t } from '@/app/shared/i18n';
-import { Loading } from '@/app/shared/presentation/components/brand-motion';
 import { ErrorText, Notice, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, Choice } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Chip, IconButton, Row, Screen, Wrap } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
+import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatMoney, timeLabel } from '@/app/shared/presentation/format/format';
 import { motion, space } from '@/app/shared/presentation/theme/tokens';
@@ -89,7 +89,7 @@ export const CompleteScreen = () => {
             <Button label={t('Volver')} kind="secondary" onPress={goBack} />
           </>
         ) : (
-          <Loading height={320} />
+          <Skeleton parts={['total', 'field', 'field', 'field']} />
         )}
       </Screen>
     );

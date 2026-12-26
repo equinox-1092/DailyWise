@@ -11,9 +11,9 @@ import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
 import { monthOf } from '@/app/shared/domain/calendar';
 import { newRequestId } from '@/app/shared/domain/request-id';
 import { t } from '@/app/shared/i18n';
-import { Loading } from '@/app/shared/presentation/components/brand-motion';
 import { EmptyState, LoadError, Sheet } from '@/app/shared/presentation/components/feedback';
 import { AppText, Button, Card, Screen, SectionTitle, TextLink } from '@/app/shared/presentation/components/primitives';
+import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatMoney, monthLabel } from '@/app/shared/presentation/format/format';
 import { reportHomeReady } from '@/app/shared/presentation/perf';
@@ -87,7 +87,7 @@ export const HomeScreen = () => {
         {error ? (
           <LoadError text={t('No pudimos cargar tu día.')} onRetry={reload} />
         ) : (
-          <Loading height={528} />
+          <Skeleton parts={['robot', 'today', 'title', 'tiles']} />
         )}
       </Screen>
     );
@@ -142,7 +142,7 @@ export const HomeScreen = () => {
         ) : streakFailed ? (
           <LoadError text={t('No pudimos calcular tu racha.')} onRetry={invalidate} />
         ) : (
-          <Loading height={130} />
+          <Skeleton parts={['tiles']} />
         )}
       </View>
 

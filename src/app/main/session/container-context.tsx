@@ -1,7 +1,9 @@
-import { createContext, type ReactNode, use, useCallback, useEffect, useState } from 'react';
+import { useIsFocused } from 'expo-router';
+import { createContext, type ReactNode, use, useCallback, useEffect, useRef, useState } from 'react';
 import type { Container } from '@/app/main/container';
 import type { LocalDate } from '@/app/shared/domain/calendar';
 import { useAppStore } from './app-store';
+import { background } from './background';
 
 const ContainerContext = createContext<Container | null>(null);
 
@@ -25,6 +27,37 @@ export const useToday = (): LocalDate => {
   return useAppStore(() => budget.today());
 };
 
+/**
+ * Cómo empezar una carga según se vea o no la pantalla. Un cambio recarga todas las pestañas abiertas: la que se ve, ya; las
+ * tapadas esperan en la cola, o a que se vuelva a ellas. Devuelve cómo cancelarla.
+ */
+export const useLoadWhenSeen = () => {
+  const focused = useIsFocused();
+  const waiting = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (focused) waiting.current?.();
+  }, [focused]);
+  return (work: () => Promise<unknown>): (() => void) => {
+    const start = () => {
+      waiting.current = null;
+      return work();
+    };
+    if (focused) {
+      void start();
+      return () => undefined;
+    }
+    const cancel = background(start, start);
+    waiting.current = () => {
+      cancel();
+      void start();
+    };
+    return () => {
+      cancel();
+      waiting.current = null;
+    };
+  };
+};
+
 interface AsyncState<T> {
   data: T | undefined;
   error: unknown;
@@ -33,22 +66,26 @@ interface AsyncState<T> {
 
 /**
  * Carga asíncrona simple. Vuelve a cargar cuando cambian `deps` o tras cualquier escritura
- * (dataVersion). Ignora respuestas que llegan tarde.
+ * (dataVersion). Ignora respuestas que llegan tarde. Con la pantalla tapada espera: ver useLoadWhenSeen.
  */
 export const useAsync = <T,>(load: () => Promise<T>, deps: readonly unknown[]): AsyncState<T> => {
   const dataVersion = useAppStore((s) => s.dataVersion);
   const [tick, setTick] = useState(0);
+  const loadWhenSeen = useLoadWhenSeen();
   // Mientras recarga se siguen mostrando los datos anteriores (sin parpadeo).
   const [state, setState] = useState<{ data: T | undefined; error: unknown }>({ data: undefined, error: null });
 
   useEffect(() => {
     let alive = true;
-    load().then(
-      (data) => alive && setState({ data, error: null }),
-      (error: unknown) => alive && setState((s) => ({ ...s, error })),
+    const cancel = loadWhenSeen(() =>
+      load().then(
+        (data) => alive && setState({ data, error: null }),
+        (error: unknown) => alive && setState((s) => ({ ...s, error })),
+      ),
     );
     return () => {
       alive = false;
+      cancel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, dataVersion, tick]);

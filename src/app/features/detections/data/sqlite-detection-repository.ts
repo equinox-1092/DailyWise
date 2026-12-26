@@ -108,25 +108,23 @@ export const sqliteDetectionRepository = (db: Db): DetectionRepository => ({
   },
 
   async resolve(userId, ids, status, at) {
-    for (const id of ids) {
-      await db.runAsync(
-        `UPDATE pending_movements SET status = ?, resolved_at = ?, counterparty = NULL, reason = NULL
-         WHERE id = ? AND user_id = ? AND status = 'PENDIENTE'`,
-        status,
-        at,
-        id,
-        userId,
-      );
-    }
+    await db.runAsync(
+      `UPDATE pending_movements SET status = ?, resolved_at = ?, counterparty = NULL, reason = NULL
+       WHERE id IN (SELECT value FROM json_each(?)) AND user_id = ? AND status = 'PENDIENTE'`,
+      status,
+      at,
+      JSON.stringify(ids),
+      userId,
+    );
   },
 
-  async reopen(userId, p) {
+  async reopen(userId, pending) {
     await db.runAsync(
-      `UPDATE pending_movements SET status = 'PENDIENTE', resolved_at = NULL, counterparty = ?, reason = ?, attempt = attempt + 1
-       WHERE id = ? AND user_id = ? AND status <> 'PENDIENTE'`,
-      p.counterparty,
-      p.reason,
-      p.id,
+      `UPDATE pending_movements SET status = 'PENDIENTE', resolved_at = NULL, attempt = attempt + 1,
+         counterparty = json_extract(old.value, '$.counterparty'), reason = json_extract(old.value, '$.reason')
+       FROM json_each(?) old
+       WHERE pending_movements.id = json_extract(old.value, '$.id') AND user_id = ? AND status <> 'PENDIENTE'`,
+      JSON.stringify(pending.map(({ id, counterparty, reason }) => ({ id, counterparty, reason }))),
       userId,
     );
   },

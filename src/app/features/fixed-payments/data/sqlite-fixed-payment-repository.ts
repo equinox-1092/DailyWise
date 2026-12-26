@@ -117,21 +117,24 @@ export const sqliteFixedPaymentRepository = (db: Db): FixedPaymentRepository => 
     );
   },
 
+  // Se pide en cada cálculo del presupuesto y casi nunca falta nada: primero se lee, y solo se escribe si hace falta.
   async ensureOccurrences(userId, items) {
-    for (const item of items) {
-      await db.runAsync(
-        `INSERT OR IGNORE INTO fixed_occurrences (user_id, fixed_payment_id, due_date, amount_cents)
-         SELECT ?, ?, ?, ?
-         WHERE NOT EXISTS (SELECT 1 FROM fixed_occurrences WHERE fixed_payment_id = ? AND due_date BETWEEN ? AND ?)`,
-        userId,
-        item.fixedPaymentId,
-        item.dueDate,
-        item.amountCents,
-        item.fixedPaymentId,
-        item.from,
-        item.to,
-      );
-    }
+    const missing = await db.getAllAsync<{ value: string }>(
+      `SELECT value FROM json_each(?) WHERE NOT EXISTS (
+         SELECT 1 FROM fixed_occurrences
+         WHERE fixed_payment_id = value ->> 'fixedPaymentId' AND due_date BETWEEN value ->> 'from' AND value ->> 'to')`,
+      JSON.stringify(items),
+    );
+    if (missing.length === 0) return;
+    await db.runAsync(
+      `INSERT OR IGNORE INTO fixed_occurrences (user_id, fixed_payment_id, due_date, amount_cents)
+       SELECT ?, value ->> 'fixedPaymentId', value ->> 'dueDate', value ->> 'amountCents' FROM json_each(?)
+       WHERE NOT EXISTS (
+         SELECT 1 FROM fixed_occurrences
+         WHERE fixed_payment_id = value ->> 'fixedPaymentId' AND due_date BETWEEN value ->> 'from' AND value ->> 'to')`,
+      userId,
+      `[${missing.map((m) => m.value).join(',')}]`,
+    );
   },
 
   // Los pendientes de un pago eliminado se ocultan: ya no se deben. Los pagados quedan como historial.

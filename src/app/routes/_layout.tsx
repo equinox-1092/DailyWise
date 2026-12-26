@@ -21,6 +21,7 @@ import { markJsStart } from '@/app/shared/presentation/perf';
 import { usePrefs } from '@/app/shared/presentation/prefs';
 import { LockGate } from '@/app/main/session/lock-gate';
 import { useAppStore } from '@/app/main/session/app-store';
+import { background } from '@/app/main/session/background';
 import { ContainerProvider } from '@/app/main/session/container-context';
 import { SessionEffects } from '@/app/main/session/notices';
 import { ToastHost } from '@/app/main/session/shell-ui';
@@ -38,9 +39,7 @@ const boot = async (): Promise<Container> => {
   const state = user ? await container.onboarding.state(user.id) : { profile: null, tutorialSeen: false };
   useAppStore.getState().setSession({ user, profile: state.profile, tutorialSeen: state.tutorialSeen });
   if (user && usePrefs.getState().bioLock[user.id]) useAppStore.getState().setLocked(true);
-  void container.movements.purgeDeleted();
-  void container.debts.purgeDeleted();
-  void container.detections.purge();
+  background('limpieza', () => Promise.all([container.movements.purgeDeleted(), container.debts.purgeDeleted(), container.detections.purge()]));
   return container;
 };
 
@@ -48,6 +47,8 @@ const boot = async (): Promise<Container> => {
 const WIDGET_DAYS = 7;
 const updateWidget = async (container: Container, userId: number, profile: FinancialProfile) => {
   const days = await container.budget.forecast(userId, profile, WIDGET_DAYS);
+  // Pudo cerrar la sesión mientras se calculaba: el widget ya no muestra montos.
+  if (useAppStore.getState().user?.id !== userId) return;
   container.widget.show(
     days.map(({ date, cents }) => ({ date, label: cents < 0 ? t('Te pasaste hoy por') : t('Disponible hoy'), amount: formatMoney(Math.abs(cents)) })),
     t('Registrar gasto'),
@@ -90,16 +91,14 @@ export default function RootLayout() {
   const lastBackup = usePrefs((p) => (userId ? p.lastBackup[userId] : undefined));
   useEffect(() => {
     if (!container || !userId || !hasProfile) return;
-    const timer = setTimeout(() => void container.onboarding.refreshReminders(userId).catch(() => undefined), 1000);
-    return () => clearTimeout(timer);
+    return background('recordatorios', () => container.onboarding.refreshReminders(userId));
   }, [container, userId, hasProfile, dataVersion, lang, lastBackup]);
 
   // El widget muestra lo mismo que Inicio. Sin sesión no muestra ningún monto.
   useEffect(() => {
     if (!container) return;
     if (!userId || !profile) return container.widget.clear();
-    const timer = setTimeout(() => void updateWidget(container, userId, profile).catch(() => undefined), 1000);
-    return () => clearTimeout(timer);
+    return background('widget', () => updateWidget(container, userId, profile));
   }, [container, userId, profile, dataVersion, lang]);
 
   // La racha se calcula una vez por cambio de datos para toda la app.

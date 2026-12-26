@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Modal, StyleSheet, View } from 'react-native';
-import Animated, {
+import {
   Easing,
-  FadeIn,
   useSharedValue,
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { t } from '@/app/shared/i18n';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
-import { loader, motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { loader, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { BrandBadge } from './brand-badge';
 import { AppText } from './primitives';
 
@@ -57,18 +55,6 @@ export const BrandLoader = ({ size = loader.size }: { size?: number }) => {
   const progress = useTimeline(1, 0, loader.loopMs, true);
   return <BrandBadge size={size} sheet="loop" progress={progress} />;
 };
-
-/**
- * Espera dentro de una pantalla. Casi todas las lecturas tardan milisegundos: la animación solo aparece si
- * la espera se nota, para que no parpadee. `height` reserva el sitio del contenido.
- */
-export const Loading = ({ height }: { height: number }) => (
-  <View accessible accessibilityRole="progressbar" accessibilityLabel={t('Cargando')} style={[s.center, { height }]}>
-    <Animated.View entering={FadeIn.duration(motion.base).delay(loader.showAfter)}>
-      <BrandLoader size={Math.min(72, height * 0.6)} />
-    </Animated.View>
-  </View>
-);
 
 /** Espera que bloquea la pantalla (entrar, restaurar un respaldo). Tampoco aparece si termina enseguida. */
 export const LoadingOverlay = ({ visible, label }: { visible: boolean; label: string }) => {

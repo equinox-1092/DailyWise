@@ -9,9 +9,9 @@ import { useAsync, useContainer } from '@/app/main/session/container-context';
 import { t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
 import { Accordion } from '@/app/shared/presentation/components/controls';
-import { Loading } from '@/app/shared/presentation/components/brand-motion';
 import { LoadError, Sheet } from '@/app/shared/presentation/components/feedback';
 import { AppText, Button, Card, Icon, IconTile, ListGroup, PressCard, Row, Screen } from '@/app/shared/presentation/components/primitives';
+import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
@@ -109,7 +109,7 @@ export const HelpScreen = () => {
       </View>
       {dev && <PerformanceTool />}
       <Sheet visible={formula} onClose={() => setFormula(false)} title={t('Cómo se calcula')}>
-        {home ? <BudgetBreakdown budget={home.budget} /> : error ? <LoadError text={t('No pudimos cargar tu día.')} onRetry={reload} /> : <Loading height={220} />}
+        {home ? <BudgetBreakdown budget={home.budget} /> : error ? <LoadError text={t('No pudimos cargar tu día.')} onRetry={reload} /> : <Skeleton parts={['group']} />}
       </Sheet>
     </Screen>
   );

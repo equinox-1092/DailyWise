@@ -106,7 +106,8 @@ Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with 
 | Setup and tutorial steps | The new step slides over the old one; header and footer stay still | Forward or back, never an empty screen |
 | Movement rows | Swipe left to delete, right to repeat today, both with undo | Shortcut; editing also does both |
 | Intro | The unlit logo grows, the flame lights, the mark slides left and the name appears | Presents the brand while data loads |
-| `Loading`, `LoadingOverlay` | The logo stays still and its flame sways, in a loop | Something is taking a while; hidden for the first 300 ms so short waits do not flash |
+| `Skeleton` | Gray blocks shaped like the cards about to arrive, still at first, with one soft opacity pulse after 1 s; no pulse with reduced motion | The screen is loading and nothing will jump; hidden for the first 120 ms so short waits do not flash |
+| `LoadingOverlay` | The logo stays still and its flame sways, in a loop | Something that blocks the screen is taking a while; hidden for the first 300 ms |
 | Welcome screen | The raised logo lights its flame once | The account was created |
 | Sign-in sheet | Slides up over the header while the keyboard is open (240 ms); the headline and illustration fade | Leaves room for the form |
 | Streak flame | Flares once in the streak notice and on opening Rachas | The streak went up |

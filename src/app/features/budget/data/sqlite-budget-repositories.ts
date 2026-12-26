@@ -166,11 +166,10 @@ export const sqliteSavingsRepository = (db: Db): SavingsRepository => ({
       before,
     ),
 
-  goalEntries: (userId, goalId) =>
-    db.getAllAsync<{ date: string; amountCents: number }>(
-      `SELECT local_date AS date, amount_cents AS amountCents FROM savings_entries
-       WHERE user_id = ? AND goal_id = ? ORDER BY local_date, id`,
+  goalEntries: (userId) =>
+    db.getAllAsync<{ goalId: number; date: string; amountCents: number }>(
+      `SELECT goal_id AS goalId, local_date AS date, amount_cents AS amountCents FROM savings_entries
+       WHERE user_id = ? AND goal_id IS NOT NULL ORDER BY goal_id, local_date, id`,
       userId,
-      goalId,
     ),
 });

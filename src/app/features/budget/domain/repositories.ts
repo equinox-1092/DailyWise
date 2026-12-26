@@ -46,5 +46,5 @@ export interface SavingsRepository {
   /** Ahorro del mes (sin metas) con fecha < before. */
   monthlyBefore(userId: number, month: MonthKey, before: LocalDate): Promise<Cents>;
   /** Aportes y retiros de una meta, en orden de fecha. */
-  goalEntries(userId: number, goalId: number): Promise<{ date: LocalDate; amountCents: Cents }[]>;
+  goalEntries(userId: number): Promise<{ goalId: number; date: LocalDate; amountCents: Cents }[]>;
 }

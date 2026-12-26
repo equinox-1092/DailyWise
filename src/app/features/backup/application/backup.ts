@@ -105,7 +105,7 @@ export const makeBackup = ({ clock, uow, backups, files, cipher, schemaVersion, 
     },
 
     /** Cuántos gastos tienen foto. */
-    photoCount: async (userId: number): Promise<number> => (await backups.read(userId)).movements.filter((m) => m.receipt !== null).length,
+    photoCount: (userId: number): Promise<number> => backups.photoCount(userId),
 
     /** Elige un archivo sin restaurarlo: antes hay que confirmar y, si está cifrado, pedir la contraseña. null si cancela. */
     async pickBackup(): Promise<{ text: string; encrypted: boolean } | null> {
