@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { PROTECTORS_PER_MONTH } from '@/app/features/streaks/domain/daily-streak';
 import type { MonthOutcome } from '@/app/features/streaks/domain/monthly-streak';
 import { StreakCalendar, StreakLegend, StreakRules } from '@/app/features/streaks/presentation/streak-calendar';
@@ -10,36 +9,18 @@ import { monthOf } from '@/app/shared/domain/calendar';
 import { msg, t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
 import { Loading } from '@/app/shared/presentation/components/brand-motion';
+import { StreakClip } from '@/app/shared/presentation/components/celebration';
 import { LoadError, Pill, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
 import { MonthPicker } from '@/app/shared/presentation/components/month-picker';
-import { AppText, Button, Card, Icon, IconButton, IconTile, Row, Screen } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button, Card, IconButton, IconTile, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { daysText, formatMoney, monthLabel, plural } from '@/app/shared/presentation/format/format';
-import { useReduceMotion } from '@/app/shared/presentation/prefs';
-import { radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { useNoSpend } from './use-no-spend';
 
 const MONTH_TEXT: Record<MonthOutcome, string> = {
   CUMPLIDO: msg('{month}: meta cumplida'),
   NO_CUMPLIDO: msg('{month}: meta no cumplida'),
   SIN_INGRESOS: msg('{month}: sin ingresos'),
-};
-
-/** La llama se enciende al entrar: crece desde casi su tamaño, una vez. */
-const Flame = () => {
-  const c = useTheme();
-  const reduce = useReduceMotion();
-  const p = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => {
-    if (!reduce) p.set(withSpring(1, { duration: 600, dampingRatio: 0.55 }));
-  }, [p, reduce]);
-  const style = useAnimatedStyle(() => ({ opacity: Math.min(1, p.get() * 2), transform: [{ scale: 0.8 + 0.2 * p.get() }] }));
-  return (
-    <View style={{ width: 88, height: 88, borderRadius: radius.pill, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
-      <Animated.View style={style}>
-        <Icon name="fire" size={48} color={c.accent} />
-      </Animated.View>
-    </View>
-  );
 };
 
 export const StreaksScreen = () => {
@@ -76,7 +57,7 @@ export const StreaksScreen = () => {
   return (
     <Screen header={header} edges={['top', 'bottom']}>
       <Card style={{ alignItems: 'center' }}>
-        <Flame />
+        <StreakClip height={120} still={streak.current === 0} />
         <AppText variant="display">{daysText(streak.current)}</AppText>
         <View style={{ alignItems: 'center' }}>
           <Pill tone="neutral" icon="trophy-outline" text={t('Mejor racha: {n}', { n: streak.best })} />

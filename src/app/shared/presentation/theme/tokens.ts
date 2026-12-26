@@ -13,7 +13,6 @@ export const brand = {
   tealDeep: '#0A524C',
   tealBright: '#11847B', // extremo claro del botón de acceso: 4.5:1 con blanco
   flame: '#F59E0B',
-  glow: '#FCD34D',
   paper: '#FFFFFF',
 } as const;
 
@@ -81,6 +80,7 @@ export const intro = {
 export const loader = {
   size: 112,
   loopMs: 2900, // una vuelta de la llama
+  igniteMs: 1300, // la llama se enciende
   showAfter: 300, // las esperas más cortas no la muestran
 } as const;
 

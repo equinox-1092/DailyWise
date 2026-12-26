@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Image, type ImageSourcePropType, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -64,11 +64,14 @@ export const ErrorText = ({ text }: { text: string | null | undefined }) => {
 
 export const EmptyState = ({
   icon,
+  art,
   title,
   body,
   action,
 }: {
   icon: IconName;
+  /** Ilustración en lugar del icono, para las listas que aún no tienen nada. */
+  art?: ImageSourcePropType;
   title: string;
   body: string;
   action?: { label: string; onPress: () => void };
@@ -76,7 +79,7 @@ export const EmptyState = ({
   const c = useTheme();
   return (
     <Card style={[s.empty, { borderColor: c.borderStrong }]}>
-      <IconTile icon={icon} tone="neutral" size={48} round />
+      {art ? <Image source={art} style={s.art} accessibilityElementsHidden importantForAccessibility="no" /> : <IconTile icon={icon} tone="neutral" size={48} round />}
       <AppText variant="heading" style={{ textAlign: 'center' }}>
         {title}
       </AppText>
@@ -203,6 +206,7 @@ const s = StyleSheet.create({
   pill: { alignSelf: 'flex-start', flexShrink: 1, paddingHorizontal: space.sm + 2, paddingVertical: space.xs, borderRadius: radius.pill },
   notice: { borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm + 2 },
   empty: { alignItems: 'center', gap: space.sm, paddingVertical: space.xl, borderStyle: 'dashed', boxShadow: 'none' },
+  art: { width: 120, height: 120, resizeMode: 'contain' },
   sheet: { borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet },
   sheetHead: { paddingHorizontal: space.page, paddingTop: space.sm, gap: space.xs },
   grabber: { width: 36, height: 4, borderRadius: radius.pill, alignSelf: 'center' },

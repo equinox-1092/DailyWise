@@ -18,6 +18,8 @@ import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatDate, formatMoney, plural } from '@/app/shared/presentation/format/format';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
+const EMPTY_ART = require('../../../../../assets/images/empty-cards.webp');
+
 const CardForm = ({ card, onDone }: { card: CardView | undefined; onDone: () => void }) => {
   const userId = useUserId();
   const { cards, notifier } = useContainer();
@@ -154,6 +156,7 @@ export const CardsScreen = () => {
       ) : data.length === 0 ? (
         <EmptyState
           icon="credit-card-clock-outline"
+          art={EMPTY_ART}
           title={t('Sin tarjetas')}
           body={t('Un gasto con tarjeta baja tu saldo cuando la pagas, no el día de la compra.')}
           action={{ label: t('Agregar tarjeta'), onPress: () => setSheet({ kind: 'form', id: null }) }}

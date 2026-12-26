@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { t } from '@/app/shared/i18n';
 import { BrandLogo } from '@/app/shared/presentation/components/brand-mark';
+import { StreakClip } from '@/app/shared/presentation/components/celebration';
 import { AppText, Card, Icon, IconButton, IconTile, Press, Row, TextLink } from '@/app/shared/presentation/components/primitives';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { daysText, plural } from '@/app/shared/presentation/format/format';
@@ -163,7 +164,7 @@ const ToastCard = ({ toast }: { toast: Toast }) => {
   return (
     <GestureDetector gesture={pan}>
       <Animated.View style={[s.toast, { backgroundColor: c.surface, borderColor: c.cardBorder, boxShadow: c.floatShadow }, dragStyle]}>
-        <IconTile icon={TOAST_ICON[tone]} tone={tone} size={36} round />
+        {tone === 'accent' ? <StreakClip height={56} /> : <IconTile icon={TOAST_ICON[tone]} tone={tone} size={36} round />}
         <View accessible accessibilityLiveRegion="polite" style={s.toastText}>
           <AppText variant={toast.detail ? 'heading' : 'label'}>{toast.message}</AppText>
           {toast.detail && (

@@ -25,6 +25,8 @@ import { layout, space, useTheme } from '@/app/shared/presentation/theme/tokens'
 import { MovementRow } from './MovementRow';
 import { useRepeat } from './use-repeat';
 
+const EMPTY_ART = require('../../../../../assets/images/empty-movements.webp');
+
 const PAGE_SIZE = 50;
 /** Espera a que se deje de escribir antes de buscar. */
 const SEARCH_DELAY = 250;
@@ -251,6 +253,7 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
           ) : (
             <EmptyState
               icon="receipt-text-outline"
+              art={EMPTY_ART}
               title={t('Sin movimientos este mes')}
               body={t('Registra el primero con +.')}
               action={{ label: t('Registrar'), onPress: () => router.push('/registrar') }}

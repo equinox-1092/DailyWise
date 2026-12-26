@@ -4,7 +4,7 @@ import { RestoreBackup } from '@/app/features/backup/presentation/restore-backup
 import { useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer } from '@/app/main/session/container-context';
 import { t } from '@/app/shared/i18n';
-import { BrandDraw } from '@/app/shared/presentation/components/brand-motion';
+import { BrandIgnite } from '@/app/shared/presentation/components/brand-motion';
 import { AppText, Button, Card, IconTile, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { space } from '@/app/shared/presentation/theme/tokens';
 
@@ -17,7 +17,7 @@ export const WelcomeScreen = () => {
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={{ alignItems: 'center', gap: space.md, paddingTop: space.xxl, paddingBottom: space.lg }}>
-        <BrandDraw />
+        <BrandIgnite />
         <AppText variant="headline" accessibilityRole="header" style={{ textAlign: 'center' }}>
           {t('Tu cuenta está lista')}
         </AppText>

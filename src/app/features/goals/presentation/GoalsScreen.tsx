@@ -10,6 +10,7 @@ import { t } from '@/app/shared/i18n';
 import { AmountText } from '@/app/shared/presentation/components/amount-text';
 import { ProgressRing } from '@/app/shared/presentation/components/charts';
 import { Loading } from '@/app/shared/presentation/components/brand-motion';
+import { GoalReachedClip } from '@/app/shared/presentation/components/celebration';
 import { EmptyState, ErrorText, LoadError, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, DateInput, TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, Icon, Press, Row, Screen, SmallButton } from '@/app/shared/presentation/components/primitives';
@@ -17,6 +18,8 @@ import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatDate, formatMoney, plural } from '@/app/shared/presentation/format/format';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
+
+const EMPTY_ART = require('../../../../../assets/images/empty-goals.webp');
 
 type Form = { id: number | null; name: string; targetCents: number | null; savedCents: number; deadline: LocalDate | null };
 type Move = { goal: GoalView; kind: 'APORTAR' | 'RETIRAR'; amountCents: number | null };
@@ -85,6 +88,8 @@ export const GoalsScreen = () => {
   const [form, setForm] = useState<Form | null>(null);
   const [move, setMove] = useState<Move | null>(null);
   const [options, setOptions] = useState<GoalView | null>(null);
+  /** Meta que acaba de llegar a su monto: se celebra al cerrar el formulario de aporte. */
+  const [reached, setReached] = useState<{ name: string; savedCents: number; undo: () => Promise<void> } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const {
@@ -115,18 +120,18 @@ export const GoalsScreen = () => {
     invalidate();
     const vars = { amount: formatMoney(amount), name: goal.name };
     const saved = goal.savedCents + amount;
-    let text: { message: string; detail?: string } = { message: t('Retiraste {amount} de {name}.', vars) };
-    if (kind === 'APORTAR') {
-      text =
-        goal.savedCents < goal.targetCents && saved >= goal.targetCents
-          ? { message: t('¡Meta cumplida: {name}!', { name: goal.name }), detail: t('Ahorraste {amount}', { amount: formatMoney(saved) }) }
-          : { message: t('Apartaste {amount} para {name}', vars), detail: t('Cuenta desde mañana') };
+    const undo = () =>
+      (kind === 'APORTAR' ? goals.withdraw(userId, goal.id, amount) : goals.contribute(userId, profile, goal.id, amount)).then(invalidate);
+    if (kind === 'APORTAR' && goal.savedCents < goal.targetCents && saved >= goal.targetCents) {
+      setReached({ name: goal.name, savedCents: saved, undo });
+      return;
     }
     showToast({
-      ...text,
+      ...(kind === 'APORTAR'
+        ? { message: t('Apartaste {amount} para {name}', vars), detail: t('Cuenta desde mañana') }
+        : { message: t('Retiraste {amount} de {name}.', vars) }),
       actionLabel: t('Deshacer'),
-      onAction: () =>
-        (kind === 'APORTAR' ? goals.withdraw(userId, goal.id, amount) : goals.contribute(userId, profile, goal.id, amount)).then(invalidate),
+      onAction: undo,
     });
   };
 
@@ -168,6 +173,7 @@ export const GoalsScreen = () => {
           {items.length === 0 ? (
             <EmptyState
               icon="flag-outline"
+              art={EMPTY_ART}
               title={t('Crea tu primera meta')}
               body={t('Ponle nombre y cuánto quieres juntar.')}
               action={{ label: t('Crear meta'), onPress: newGoal }}
@@ -273,10 +279,34 @@ export const GoalsScreen = () => {
           </>
         )}
       </Sheet>
+
+      {/* Espera a que se cierre el formulario: no se superponen dos hojas. */}
+      <Sheet visible={reached !== null && move === null} onClose={() => setReached(null)} title={reached ? t('¡Meta cumplida: {name}!', { name: reached.name }) : ''}>
+        {reached && (
+          <>
+            <View style={s.reached}>
+              <GoalReachedClip height={200} />
+              <AppText variant="heading" money style={{ textAlign: 'center' }}>
+                {t('Ahorraste {amount}', { amount: formatMoney(reached.savedCents) })}
+              </AppText>
+            </View>
+            <Button label={t('Listo')} icon="check" onPress={() => setReached(null)} />
+            <Button
+              label={t('Deshacer')}
+              kind="neutral"
+              onPress={() => {
+                setReached(null);
+                reached.undo().catch((e: unknown) => showToast({ message: describeError(e), tone: 'bad' }));
+              }}
+            />
+          </>
+        )}
+      </Sheet>
     </Screen>
   );
 };
 
 const s = StyleSheet.create({
+  reached: { alignItems: 'center', gap: space.md },
   info: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md },
 });

@@ -17,6 +17,8 @@ import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatDate, formatMoney } from '@/app/shared/presentation/format/format';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
+const EMPTY_ART = require('../../../../../assets/images/empty-debts.webp');
+
 const DIRECTION_ICON: Record<DebtDirection, string> = { ME_DEBEN: 'arrow-top-right', DEBO: 'arrow-bottom-left' };
 
 const DebtForm = ({ debt, onDone }: { debt: DebtView | undefined; onDone: () => void }) => {
@@ -164,6 +166,7 @@ export const DebtsScreen = () => {
       ) : data.length === 0 ? (
         <EmptyState
           icon="account-cash-outline"
+          art={EMPTY_ART}
           title={t('Sin deudas')}
           body={t('Anota lo que prestas y lo que te prestan. No cuenta como gasto ni como ingreso.')}
           action={{ label: t('Agregar deuda'), onPress: () => setSheet({ kind: 'form', id: null }) }}
