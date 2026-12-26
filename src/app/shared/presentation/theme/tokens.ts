@@ -60,6 +60,7 @@ export const motion = {
  */
 export const spring = {
   settle: { duration: 300, dampingRatio: 1 },
+  follow: { duration: 150, dampingRatio: 1 }, // sigue al dedo de cerca sin pegarse a él
   fling: { duration: 300, dampingRatio: 0.8 },
   dismiss: { duration: 200, dampingRatio: 1, overshootClamping: true },
 } as const;

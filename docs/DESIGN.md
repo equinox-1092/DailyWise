@@ -47,9 +47,9 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 - **The raised logo** (`brand-badge.tsx`) is used by the splash, the intro, the loading animation and the welcome screen. It is a still plate (`badge.webp`) with only the flame area animated on top, from two WebP frame sheets: `badge-flame-ignite.webp` (32 frames, the flame lights) and `badge-flame-loop.webp` (78 frames, the flame sways). The frames come from video, but the app has no video player. The alpha works on both themes, and reduced motion shows one still frame.
 - Everything else in the brand stays in vectors: icons and headers.
 - The 3D illustration (`savings-illustration.webp`) is only for sign-in and the first tutorial page. Four smaller ones in the same style (`empty-*.webp`) replace the icon when Metas, Deudas, Tarjetas or Movimientos have nothing yet; a search or filter without results keeps its icon.
-- **Celebrations** (`celebration.tsx`) are frame sheets too, played once and left on the last frame: `goal-reached.webp` (56 frames, coins stack up and a flag rises) and `streak-flame.webp` (48 frames, the flame flares and settles). Reduced motion shows only the last frame.
+- **Celebrations** (`celebration.tsx`) are frame sheets too, played once and left on the last frame: `goal-reached.webp` (56 frames, coins stack up and a flag rises) and `streak-flame.webp` (48 frames, the flame flares and settles). Reduced motion shows only the last frame. Like every frame sheet, neither side passes 2048 px.
 - **Spinning coins** (`GoalReachedCoins`): after the coins land, the stack makes one turn and then follows a sideways drag, with inertia. `goal-spin.webp` holds the same stack at 60 angles; its frame 0 matches the last frame of `goal-reached.webp`.
-- **Robot** (`robot.tsx`): shows with its body how the money is going, on Home and in "¿Me alcanza?". The text next to it always says the same thing. `robot-moods.webp` has one pose per row (celebrates, despairs, sad, asleep, waves); `robot-look.webp` has 45 head angles with a blank screen, and the eyes are views drawn on top. Each pose plays four loops and stops. The rules for Home live in `robot-mood.ts`: urgent things first, good news last.
+- **Robot** (`robot.tsx`): shows with its body how the money is going, on Home and in "¿Me alcanza?". The text next to it always says the same thing. Each pose has its own cropped sheet (`robot-celebrate`, `-despair`, `-sad`, `-asleep`, `-wave`), and only the visible one is loaded: 60 frames per second for fast poses, 30 for slow ones. Poses that swing back and forth store half the loop. `robot-look.webp` has 75 head angles with a blank screen; two neighbouring angles are blended, and the eyes are views drawn on top. No sheet side may pass 2048 px: Android halves larger images and they look blurry. Each pose plays four loops and stops. The rules for Home live in `robot-mood.ts`: urgent things first, good news last.
 - **Launcher icon** (`modules/app-icon`, Android only): it ages when the app is not opened. Dust and a cobweb after 3 days, cracks after 7, broken in half after 14. Opening the app restores it. Android can only switch between `activity-alias` entries, and it closes any task started from an entry that gets disabled, so aged entries go through `WakeActivity`.
 - The icon PNGs are generated from the vector mark with `python assets/brand/generate-icons.py`. `splash-icon.png` is the unlit raised logo, so the splash and the first intro frame match.
 
@@ -78,7 +78,7 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 - **Content runs under the floating bar** and dissolves into the background, there and under the header once scrolled (`ScrollEdge`). Sections reserve the space with `useTabBarSpace`.
 - **Radii** 8 / 12 / 16 (`sm` / `md` / `lg`), 24 for sheets, 32 for the sign-in sheet; pills only for status, the streak and the active tab. Spacing steps 4 / 8 / 12 / 16 / 20 / 24 / 32.
 - **Touch areas of at least 48 dp**, and the app's own number pad for amounts.
-- The tab bar floats: 64 dp high, 12 dp from the sides and bottom, with a `primarySoft` pill behind the active tab (`tabActive` text). Each tab is as wide as its label needs, so long names are never cut. It only shows on the five sections.
+- The tab bar floats: 64 dp high, 12 dp from the sides and bottom, with a `primarySoft` pill behind the active tab (`tabActive`). Tabs show only their icon; the active one also shows its name below. All five have the same width and never move, so targets stay in place. TalkBack reads every name. It only shows on the five sections.
 - **The "+" button** floats over Movimientos, Metas, Resumen and Perfil. Not on Inicio, which already has "Registrar gasto": there it would repeat the button and cover amounts.
 - Settings are grouped rows (`ListGroup` / `ListRow`) that show their current value. Inside one group the icons share a column: a row that warns or deletes colors its icon (`iconColor`), and `tone` tiles are for groups where every row has one.
 - **Necessity** on a movement is an icon with its own shape (check, minus, alert), not a colored dot.
@@ -92,7 +92,7 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 
 ## Motion
 
-Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with one ease-out curve; exits are faster than entrances. What the finger moves uses `spring`: it keeps its speed when released or redirected, and only bounces when it was thrown. Only transform and opacity move, except the tab bar pill, which also changes width, and the sign-in sheet, which changes its margin.
+Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with one ease-out curve; exits are faster than entrances. What the finger moves uses `spring`: it keeps its speed when released or redirected, and only bounces when it was thrown. Only transform and opacity move, except the sign-in sheet, which changes its margin.
 
 | Where | What moves | Why |
 |---|---|---|
@@ -103,7 +103,7 @@ Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with 
 | Segmented control, switches | The thumb slides | Shows the change |
 | Swipe actions | The phone ticks when the action locks open | You feel it is ready |
 | Bars, rings, charts | Fill once (500 ms) | Draws a figure |
-| Tab bar | The pill slides to the active tab and takes its width (240 ms) | Shows the change |
+| Tab bar | Starts on tap, before the section loads: the pill slides and stretches to the new name (300 ms spring), the icon rises and fills, and the old name leaves first (160 ms) | Shows the change |
 | Tab bar and "+" | Slide down when another screen opens, back up on return | Inner screens have no bar |
 | Tab sections | The old one fades out, the new one fades in with a 24 dp slide from its tab's side (240 ms) | Softens the change, shows direction |
 | Setup and tutorial steps | The new step slides over the old one; header and footer stay still | Forward or back, never an empty screen |

@@ -115,6 +115,7 @@ export const makeBackup = ({ clock, uow, backups, files, cipher, schemaVersion, 
 
     shareText: files.shareText,
     sharePdf: files.sharePdf,
+    previewPdf: files.previewPdf,
   };
 };
 

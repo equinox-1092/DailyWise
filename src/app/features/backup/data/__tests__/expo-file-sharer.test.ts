@@ -35,7 +35,11 @@ jest.mock('expo-file-system', () => {
     }
   }
   class Directory {
-    constructor(readonly uri: string) {}
+    uri: string;
+    // Sin `readonly` en el parámetro: Babel lo toma por una variable de fuera del mock y no corre el archivo.
+    constructor(uri: string) {
+      this.uri = uri;
+    }
     get name() {
       return this.uri.split('/').at(-1);
     }

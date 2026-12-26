@@ -8,8 +8,8 @@ import { useReduceMotion } from '@/app/shared/presentation/prefs';
 import { motion } from '@/app/shared/presentation/theme/tokens';
 import { type FrameSheet, PlayOnce, SpriteFrames } from './sprite-frames';
 
-/* Celebraciones: clips cortos que se ven una vez y quedan quietos en su último cuadro. */
-const GOAL = { source: require('../../../../../assets/images/goal-reached.webp'), frames: 56, columns: 8, ratio: 222 / 440 } as const;
+/* Celebraciones: clips cortos que se ven una vez y quedan quietos en su último cuadro. Ninguna hoja pasa de 2048 px. */
+const GOAL = { source: require('../../../../../assets/images/goal-reached.webp'), frames: 56, columns: 11, ratio: 222 / 440 } as const;
 const STREAK = { source: require('../../../../../assets/images/streak-flame.webp'), frames: 48, columns: 8, ratio: 248 / 360 } as const;
 /** Las mismas monedas en 60 ángulos; el cuadro 0 es la pose en la que termina GOAL. */
 const SPIN: FrameSheet = { source: require('../../../../../assets/images/goal-spin.webp'), frames: 60, columns: 10, ratio: 264 / 440 };

@@ -442,9 +442,9 @@ Domain tests (jest):
 - Repeating copies a movement with today's date. Payments of a fixed payment cannot be repeated: they are paid from their due date.
 
 ### Export (Resumen → chosen month)
-- **PDF:** the month's report (totals, spending per category with its budget, movements). It is built as HTML and `expo-print` converts it. All user text is escaped.
+- **PDF:** the month's report on A4: brand header, totals, share of fixed and unnecessary spending, spending per category (bar, budget, how much it went over) and movements grouped by day with the day's total. It says when the month is still open. It is built as HTML and `expo-print` converts it, with a fixed text size. It can be previewed in the system print screen (which also saves it to the phone) or shared. An empty month shows a message instead of a blank file. All user text is escaped.
 - **CSV:** one row per movement. UTF-8 BOM (so Excel shows ñ and accents), dates dd/mm/yyyy, amounts `1234.50` with no thousands separator, quoted text and cells starting with `= + - @` neutralized so they do not run as formulas. Separator: comma.
-- Both are written to the cache with a clear name (`dailywise-2026-12.pdf`) and the share sheet opens. Closing the sheet is not an error.
+- Shared files are written to the cache with a clear name (`dailywise-2026-12.pdf`) and the share sheet opens. Closing the sheet is not an error.
 - Movements are read in pages of 500 with the same keyset as the list.
 
 ### JSON backup and import (Ajustes → Respaldo y restauración)

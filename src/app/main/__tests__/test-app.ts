@@ -107,6 +107,7 @@ export const setupApp = () => {
     files: {
       shareText: async (name, _mime, content) => void shared.push({ name, content }),
       sharePdf: async (name, content) => void shared.push({ name, content }),
+      previewPdf: async () => undefined,
       pickText: async () => picked,
     },
     cipher: {
