@@ -2,6 +2,7 @@ import { openDatabase, sqliteUnitOfWork } from '@/app/shared/data/sqlite/open-da
 import { androidNotificationReader, sha256 } from '@/app/features/detections/data/android-notification-reader';
 import { sqliteDetectionRepository } from '@/app/features/detections/data/sqlite-detection-repository';
 import { argon2PasswordHasher } from '@/app/features/auth/data/argon2-password-hasher';
+import { expoProfilePhotoStore } from '@/app/features/auth/data/expo-profile-photo-store';
 import { expoBiometrics } from '@/app/features/auth/data/expo-biometrics';
 import { secureAttemptStore } from '@/app/features/auth/data/secure-attempt-store';
 import { secureSessionStore } from '@/app/features/auth/data/secure-session-store';
@@ -16,6 +17,7 @@ import { sqliteFixedPaymentRepository } from '@/app/features/fixed-payments/data
 import { expoReceiptStore } from '@/app/features/movements/data/expo-receipt-store';
 import { seedMovements } from '@/app/features/movements/data/seed-movements';
 import { sqliteMovementRepository } from '@/app/features/movements/data/sqlite-movement-repository';
+import { androidTextReader } from '@/app/features/scan/data/android-text-reader';
 import { expoNotifier } from '@/app/features/onboarding/data/expo-notifier';
 import { sqliteSetupRepository } from '@/app/features/onboarding/data/sqlite-setup-repository';
 import { sqliteGoalRepository } from '@/app/features/goals/data/sqlite-goal-repository';
@@ -54,6 +56,7 @@ const createContainer = async () => {
     cards: sqliteCardRepository(db),
     debts: sqliteDebtRepository(db),
     receipts: expoReceiptStore,
+    profilePhotos: expoProfilePhotoStore,
     widget: androidDailyWidget,
     streaks: sqliteStreakRepository(db),
     goals: sqliteGoalRepository(db),
@@ -63,6 +66,7 @@ const createContainer = async () => {
     detections: sqliteDetectionRepository(db),
     reader: androidNotificationReader,
     hash: sha256,
+    textReader: androidTextReader,
   });
   return {
     ...services,

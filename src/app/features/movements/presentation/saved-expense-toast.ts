@@ -33,5 +33,5 @@ export const savedExpenseToast = (
       };
     }
   }
-  return { tone: 'good', message: t('Gasto guardado'), detail: [amount, name].filter(Boolean).join(' · ') };
+  return { tone: 'good', message: t('Gasto guardado'), detail: [amount, name].filter(Boolean).join(', ') };
 };

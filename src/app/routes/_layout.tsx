@@ -11,15 +11,18 @@ import { AppState, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
 import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
+import { markAppOpened } from '@/app/main/app-icon';
 import { getContainer, type Container } from '@/app/main/container';
 import { t } from '@/app/shared/i18n';
+import { EntradaAnimada } from '@/app/shared/presentation/components/EntradaAnimada';
 import { IntroAnimada } from '@/app/shared/presentation/components/IntroAnimada';
 import { AppText, Button } from '@/app/shared/presentation/components/primitives';
 import { formatMoney } from '@/app/shared/presentation/format/format';
 import { markJsStart } from '@/app/shared/presentation/perf';
-import { usePrefs } from '@/app/shared/presentation/prefs';
+import { setPrefs, usePrefs } from '@/app/shared/presentation/prefs';
 import { LockGate } from '@/app/main/session/lock-gate';
 import { useAppStore } from '@/app/main/session/app-store';
+import { background } from '@/app/main/session/background';
 import { ContainerProvider } from '@/app/main/session/container-context';
 import { SessionEffects } from '@/app/main/session/notices';
 import { ToastHost } from '@/app/main/session/shell-ui';
@@ -28,18 +31,13 @@ import { palettes } from '@/app/shared/presentation/theme/tokens';
 markJsStart();
 void SplashScreen.preventAutoHideAsync();
 
-/** La intro se reproduce una vez por proceso: al abrir la app desde cero, no al volver de segundo plano. */
-let introPlayed = false;
-
 const boot = async (): Promise<Container> => {
   const container = await getContainer();
   const user = await container.auth.restore();
-  const state = user ? await container.onboarding.state(user.id) : { profile: null, tutorialSeen: false };
-  useAppStore.getState().setSession({ user, profile: state.profile, tutorialSeen: state.tutorialSeen });
+  const state = user ? await container.onboarding.state(user.id) : { profile: null };
+  useAppStore.getState().setSession({ user, profile: state.profile });
   if (user && usePrefs.getState().bioLock[user.id]) useAppStore.getState().setLocked(true);
-  void container.movements.purgeDeleted();
-  void container.debts.purgeDeleted();
-  void container.detections.purge();
+  background('limpieza', () => Promise.all([container.movements.purgeDeleted(), container.debts.purgeDeleted(), container.detections.purge()]));
   return container;
 };
 
@@ -47,6 +45,8 @@ const boot = async (): Promise<Container> => {
 const WIDGET_DAYS = 7;
 const updateWidget = async (container: Container, userId: number, profile: FinancialProfile) => {
   const days = await container.budget.forecast(userId, profile, WIDGET_DAYS);
+  // Pudo cerrar la sesión mientras se calculaba: el widget ya no muestra montos.
+  if (useAppStore.getState().user?.id !== userId) return;
   container.widget.show(
     days.map(({ date, cents }) => ({ date, label: cents < 0 ? t('Te pasaste hoy por') : t('Disponible hoy'), amount: formatMoney(Math.abs(cents)) })),
     t('Registrar gasto'),
@@ -62,15 +62,19 @@ export default function RootLayout() {
   const palette = scheme === 'dark' ? palettes.dark : palettes.light;
   const [container, setContainer] = useState<Container | null>(null);
   const [failed, setFailed] = useState(false);
-  const [showIntro, setShowIntro] = useState(!introPlayed);
+  // La intro se reproduce cada vez que la app se abre; volver de segundo plano no es abrirla.
+  const [showIntro, setShowIntro] = useState(true);
   const setIntroDone = useAppStore((s) => s.setIntroDone);
   useEffect(() => {
-    if (!showIntro) setIntroDone();
+    setIntroDone(!showIntro);
   }, [showIntro, setIntroDone]);
   const user = useAppStore((s) => s.user);
   const profile = useAppStore((s) => s.profile);
   const hasProfile = profile !== null;
-  const tutorialSeen = useAppStore((s) => s.tutorialSeen);
+  const restoring = useAppStore((s) => s.restoring);
+  const locked = useAppStore((s) => s.locked);
+  const entering = useAppStore((s) => s.entering);
+  const covered = showIntro || entering;
 
   const start = () => boot().then(setContainer, () => setFailed(true));
 
@@ -89,16 +93,14 @@ export default function RootLayout() {
   const lastBackup = usePrefs((p) => (userId ? p.lastBackup[userId] : undefined));
   useEffect(() => {
     if (!container || !userId || !hasProfile) return;
-    const timer = setTimeout(() => void container.onboarding.refreshReminders(userId).catch(() => undefined), 1000);
-    return () => clearTimeout(timer);
+    return background('recordatorios', () => container.onboarding.refreshReminders(userId));
   }, [container, userId, hasProfile, dataVersion, lang, lastBackup]);
 
   // El widget muestra lo mismo que Inicio. Sin sesión no muestra ningún monto.
   useEffect(() => {
     if (!container) return;
     if (!userId || !profile) return container.widget.clear();
-    const timer = setTimeout(() => void updateWidget(container, userId, profile).catch(() => undefined), 1000);
-    return () => clearTimeout(timer);
+    return background('widget', () => updateWidget(container, userId, profile));
   }, [container, userId, profile, dataVersion, lang]);
 
   // La racha se calcula una vez por cambio de datos para toda la app.
@@ -114,20 +116,28 @@ export default function RootLayout() {
     };
   }, [container, userId, profile, dataVersion]);
 
-  // Al volver a la app (p. ej. al día siguiente) se recargan los datos.
+  // Al volver a la app (p. ej. al día siguiente) se recargan los datos y el ícono vuelve a estar limpio.
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (st) => st === 'active' && useAppStore.getState().invalidate());
+    markAppOpened();
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') return;
+      markAppOpened();
+      useAppStore.getState().invalidate();
+    });
     return () => sub.remove();
   }, []);
 
   const navTheme = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const signedIn = user !== null;
+  useEffect(() => {
+    if (signedIn) setPrefs({ hasAccount: true });
+  }, [signedIn]);
   let app = null;
   if (failed) {
     app = (
       <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 16, backgroundColor: palette.bg }}>
         <AppText variant="title">{t('No pudimos abrir tus datos')}</AppText>
-        <AppText muted>{t('Cierra y vuelve a abrir la app. Si continúa, reinicia el celular.')}</AppText>
+        <AppText muted>{t('Cierra y vuelve a abrir la app. Si continúa, reinicia el teléfono.')}</AppText>
         <Button
           label={t('Reintentar')}
           onPress={() => {
@@ -147,6 +157,7 @@ export default function RootLayout() {
             <Stack.Protected guard={signedIn && hasProfile}>
               <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
               <Stack.Screen name="registrar" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+              <Stack.Screen name="escanear" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
               <Stack.Screen name="me-alcanza" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
               <Stack.Screen name="categorias" />
               <Stack.Screen name="pagos-fijos" />
@@ -154,7 +165,6 @@ export default function RootLayout() {
               <Stack.Screen name="deudas" />
               <Stack.Screen name="rachas" />
               <Stack.Screen name="avisos" />
-              <Stack.Screen name="ajustes" />
               <Stack.Screen name="apariencia" />
               <Stack.Screen name="idioma" />
               <Stack.Screen name="recordatorios" />
@@ -163,22 +173,24 @@ export default function RootLayout() {
               <Stack.Screen name="ayuda" />
               <Stack.Screen name="meta-ahorro" />
               <Stack.Screen name="mi-perfil" />
+              <Stack.Screen name="tutorial" />
               <Stack.Screen name="detectados" />
               <Stack.Screen name="completar" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             </Stack.Protected>
-            <Stack.Protected guard={__DEV__ && signedIn}>
-              <Stack.Screen name="simulador" />
-            </Stack.Protected>
-            <Stack.Protected guard={signedIn && (hasProfile || !tutorialSeen)}>
-              <Stack.Screen name="tutorial" options={{ animation: 'fade' }} />
+            {/* Quien trae un respaldo empieza por él; los demás, por las preguntas. */}
+            <Stack.Protected guard={signedIn && !hasProfile && restoring}>
+              <Stack.Screen name="bienvenida" options={{ animation: 'fade' }} />
             </Stack.Protected>
             <Stack.Protected guard={signedIn && !hasProfile}>
-              <Stack.Screen name="bienvenida" options={{ animation: 'fade' }} />
               {/* Con perfil deja de existir: al terminar la configuración, el guardia lleva a Inicio. */}
-              <Stack.Screen name="configuracion" />
+              <Stack.Screen name="configuracion" options={{ animation: 'fade' }} />
             </Stack.Protected>
             <Stack.Protected guard={!signedIn}>
               <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
+            </Stack.Protected>
+            {/* Al final: cuando cambian los guardias, el navegador abre la primera pantalla disponible. */}
+            <Stack.Protected guard={__DEV__ && signedIn && hasProfile}>
+              <Stack.Screen name="simulador" />
             </Stack.Protected>
           </Stack>
           <SessionEffects />
@@ -189,18 +201,18 @@ export default function RootLayout() {
     );
   }
 
-  // La app se monta debajo de la intro mientras esta se reproduce; la intro solo se desvanece encima.
+  // La app se monta debajo de la intro mientras esta se reproduce; la intro se abre en círculo sobre ella.
   if (!fontsReady) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: palette.bg }}>
       <ReducedMotionConfig mode={reduceMotion ? ReduceMotion.Always : ReduceMotion.System} />
-      {/* La cabecera de acceso es verde azulado: íconos claros ahí; en el resto, según el tema. */}
-      <StatusBar style={!showIntro && !signedIn ? 'light' : scheme === 'dark' ? 'light' : 'dark'} />
-      {/* Mientras dura la intro, la app de debajo no existe para TalkBack ni VoiceOver. */}
+      {/* El acceso y el bloqueo son verdes: íconos claros ahí; en el resto, según el tema. */}
+      <StatusBar style={!showIntro && (!signedIn || locked) ? 'light' : scheme === 'dark' ? 'light' : 'dark'} />
+      {/* Mientras dura la intro o la bienvenida, la app de debajo no existe para TalkBack ni VoiceOver. */}
       <View
         style={{ flex: 1 }}
-        importantForAccessibility={showIntro ? 'no-hide-descendants' : 'auto'}
-        accessibilityElementsHidden={showIntro}
+        importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
+        accessibilityElementsHidden={covered}
       >
         {app}
       </View>
@@ -208,12 +220,11 @@ export default function RootLayout() {
         <IntroAnimada
           ready={container !== null || failed}
           onShown={() => void SplashScreen.hideAsync()}
-          onDone={() => {
-            introPlayed = true;
-            setShowIntro(false);
-          }}
+          onDone={() => setShowIntro(false)}
         />
       )}
+      {/* Solo al ingresar o crear la cuenta; con la sesión recordada no aparece. */}
+      {entering && <EntradaAnimada onDone={useAppStore.getState().setEntered} />}
     </GestureHandlerRootView>
   );
 }

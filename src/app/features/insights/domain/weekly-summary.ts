@@ -63,7 +63,8 @@ export const weeklySummary = (ranges: WeekRanges, current: MonthTotals, previous
     previousDailyCents,
     changeCents: dailyCents - previousDailyCents,
     topCategory: top,
-    biggestRise: rises[0] ?? null,
+    // Sin gasto la semana pasada no hay con qué comparar: nada "subió".
+    biggestRise: previousDailyCents > 0 ? (rises[0] ?? null) : null,
     biggestDrop: drops[0] ?? null,
   };
 };

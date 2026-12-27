@@ -1,174 +1,219 @@
-import { msg, t } from '@/app/shared/i18n';
-import { addDays } from '@/app/shared/domain/calendar';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { nextPayDateAfter, type PayFrequency } from '@/app/features/budget/domain/financial-profile';
+import { addDays, dayOfMonth, type LocalDate } from '@/app/shared/domain/calendar';
+import { nextDates } from '@/app/shared/domain/date-wheel';
 import { parsePercentInput } from '@/app/shared/domain/money';
+import { msg, t } from '@/app/shared/i18n';
+import { DateField, DayField } from '@/app/shared/presentation/components/date-wheel';
 import { ErrorText } from '@/app/shared/presentation/components/feedback';
-import { Choice, OptionCard, TextField } from '@/app/shared/presentation/components/inputs';
-import { AppText, Chip, Wrap } from '@/app/shared/presentation/components/primitives';
-import { CentsInput, DateInput, errorFor, NotSureHelper, Question, type StepProps } from './step-kit';
+import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
+import { AppText, Chip, Press, Row } from '@/app/shared/presentation/components/primitives';
+import { longDate, weekdayShort } from '@/app/shared/presentation/format/format';
+import { font, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { errorFor, type StepProps, SubTitle } from './step-kit';
 
-export const IncomeTypeStep = ({ draft, update, errors }: StepProps) => (
-  <>
-    <Question title={t('¿Cómo recibes tu dinero?')} help={t('Puedes cambiarlo después.')} />
-    <OptionCard
-      title={t('Fijo')}
-      example={t('Mismo monto, misma fecha. Ej.: sueldo.')}
-      icon="calendar-check-outline"
-      selected={draft.incomeType === 'FIJO'}
-      onPress={() => update({ incomeType: 'FIJO' })}
-    />
-    <OptionCard
-      title={t('Variable')}
-      example={t('Cambia cada vez. Ej.: ventas, taxi.')}
-      icon="chart-line-variant"
-      selected={draft.incomeType === 'VARIABLE'}
-      onPress={() => update({ incomeType: 'VARIABLE' })}
-    />
-    <NotSureHelper
-      question={t('¿Los últimos 3 meses cobraste igual y en la misma fecha?')}
-      onYes={() => update({ incomeType: 'FIJO' })}
-      onNo={() => update({ incomeType: 'VARIABLE' })}
-    />
-    {errors.tipoIngreso && <ErrorText text={t('Elige una opción para continuar.')} />}
-  </>
-);
-
-export const ExpenseStyleStep = ({ draft, update, errors }: StepProps) => (
-  <>
-    <Question title={t('¿Cómo son tus gastos?')} />
-    <OptionCard
-      title={t('Mayormente fijos')}
-      example={t('Alquiler, servicios, cuotas.')}
-      icon="repeat"
-      selected={draft.expenseStyle === 'FIJOS'}
-      onPress={() => update({ expenseStyle: 'FIJOS' })}
-    />
-    <OptionCard
-      title={t('Fluctuantes')}
-      example={t('Comida, salidas, compras.')}
-      icon="swap-vertical"
-      selected={draft.expenseStyle === 'FLUCTUANTES'}
-      onPress={() => update({ expenseStyle: 'FLUCTUANTES' })}
-    />
-    <NotSureHelper
-      question={t('¿Más de la mitad de tus gastos se repite cada mes?')}
-      onYes={() => update({ expenseStyle: 'FIJOS' })}
-      onNo={() => update({ expenseStyle: 'FLUCTUANTES' })}
-    />
-    {errors.tipoGasto && <ErrorText text={t('Elige una opción para continuar.')} />}
-  </>
-);
-
-const FREQUENCIES = [
-  { value: 'SEMANAL', label: msg('Semanal') },
-  { value: 'QUINCENAL', label: msg('Quincenal') },
-  { value: 'MENSUAL', label: msg('Mensual') },
+const HOW_OFTEN = [
+  { value: 'MENSUAL', label: msg('Cada mes') },
+  { value: 'QUINCENAL', label: msg('Quincena') },
+  { value: 'SEMANAL', label: msg('Semana') },
+  { value: 'VARIA', label: msg('Varía') },
 ] as const;
 
-const PAY_DAY_PRESETS: Record<PayFrequency, { label: string; days: number[] }[]> = {
-  SEMANAL: [],
-  QUINCENAL: [
-    { label: msg('15 y fin de mes'), days: [15, 31] },
-    { label: msg('1 y 15'), days: [1, 15] },
-    { label: msg('10 y 25'), days: [10, 25] },
-  ],
-  MENSUAL: [
-    { label: msg('Fin de mes'), days: [31] },
-    { label: msg('Día 1'), days: [1] },
-    { label: msg('Día 15'), days: [15] },
-    { label: msg('Día 30'), days: [30] },
-  ],
+/** Cada cuánto entra el dinero. "Varía" es para quien no tiene un sueldo fijo. */
+export const HowOften = ({ draft, update }: Pick<StepProps, 'draft' | 'update'>) => {
+  const f = draft.fixedIncome ?? {};
+  const value = draft.incomeType === 'VARIABLE' ? 'VARIA' : f.frequency;
+  const choose = (next: PayFrequency | 'VARIA') => {
+    if (next === value) return;
+    if (next === 'VARIA') return update({ incomeType: 'VARIABLE' });
+    // Al volver de "Varía" se conserva lo ya elegido; otra frecuencia tiene otros días.
+    const kept = next === f.frequency ? f : { amountCents: f.amountCents, payDays: next === 'SEMANAL' ? [] : undefined };
+    update({ incomeType: 'FIJO', fixedIncome: { ...kept, frequency: next } });
+  };
+  return (
+    <Row gap={space.xs + 2} style={{ flexWrap: 'wrap' }}>
+      {HOW_OFTEN.map((x) => (
+        <View key={x.value} style={s.often}>
+          <Chip label={t(x.label)} selected={x.value === value} tight onPress={() => choose(x.value)} />
+        </View>
+      ))}
+    </Row>
+  );
 };
 
-export const FixedIncomeFields = ({ draft, update, errors, today }: StepProps) => {
+const PAIRS = [
+  { label: msg('1 y 15'), days: [1, 15] },
+  { label: msg('15 y fin de mes'), days: [15, 31] },
+  { label: msg('10 y 25'), days: [10, 25] },
+];
+const same = (a: readonly number[] | undefined, b: readonly number[]) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Los próximos siete días: quien cobra por semana toca el suyo. */
+const WeekStrip = ({ today, value, onPick }: { today: LocalDate; value: LocalDate | undefined; onPick: (d: LocalDate) => void }) => {
+  const c = useTheme();
+  return (
+    <Row gap={space.xs} style={{ marginHorizontal: -space.sm }}>
+      {Array.from({ length: 7 }, (_, i) => addDays(today, i)).map((d) => {
+        const on = d === value;
+        const fg = on ? c.onPrimarySoft : c.text;
+        return (
+          <Press key={d} accessibilityRole="radio" accessibilityLabel={longDate(d, today)} accessibilityState={{ checked: on }} onPress={() => onPick(d)} style={[s.day, { backgroundColor: on ? c.primarySoft : c.surfaceAlt }]}>
+            <AppText variant="caption" color={on ? fg : c.textMuted}>
+              {weekdayShort(d)}
+            </AppText>
+            <AppText variant="row" color={fg} style={on && { fontFamily: font.semibold }}>
+              {dayOfMonth(d)}
+            </AppText>
+          </Press>
+        );
+      })}
+    </Row>
+  );
+};
+
+/** Cuándo cobras. Al elegir los días se propone la próxima fecha, que se puede cambiar. */
+export const PayDays = ({ draft, update, errors, today }: StepProps) => {
   const f = draft.fixedIncome ?? {};
+  const [others, setOthers] = useState(false);
   const setFixed = (patch: typeof f) => update({ fixedIncome: { ...f, ...patch } });
-
-  // Al elegir días de cobro proponemos la próxima fecha (editable).
-  const choosePayDays = (frequency: PayFrequency, payDays: number[]) => {
-    const next = nextPayDateAfter({ frequency, payDays, anchorDate: today }, addDays(today, -1));
-    setFixed({ frequency, payDays, nextPayDate: next });
+  if (!f.frequency) return null;
+  const frequency = f.frequency;
+  const choose = (days: number[]) => {
+    const ready = days.every((d) => d > 0);
+    const payDays = ready ? [...days].sort((a, b) => a - b) : days;
+    setFixed({ payDays, nextPayDate: ready ? nextPayDateAfter({ frequency, payDays, anchorDate: today }, addDays(today, -1)) : undefined });
   };
-
+  const next = (label: string) => (
+    <DateField
+      label={label}
+      title={t('¿Cuándo cobras la próxima vez?')}
+      today={today}
+      min={today}
+      max={nextDates(today, 366).max}
+      value={f.nextPayDate}
+      onDate={(d) => setFixed({ nextPayDate: d ?? undefined, ...(frequency === 'SEMANAL' ? { payDays: [] } : {}) })}
+      error={errorFor(errors, 'proximoCobro')}
+    />
+  );
+  if (frequency === 'SEMANAL')
+    return (
+      <>
+        <SubTitle text={t('¿Cuándo es tu próximo cobro?')} />
+        <WeekStrip today={today} value={f.nextPayDate} onPick={(nextPayDate) => setFixed({ nextPayDate, payDays: [] })} />
+        {f.nextPayDate && (
+          <AppText variant="note" muted>
+            {t('{date}, y cada 7 días', { date: longDate(f.nextPayDate, today) })}
+          </AppText>
+        )}
+        {next(t('Otra fecha'))}
+      </>
+    );
+  if (frequency === 'MENSUAL')
+    return (
+      <>
+        <DayField label={t('Cobro el día')} title={t('¿Qué día cobras?')} value={f.payDays?.[0]} onDay={(d) => choose([d])} error={errorFor(errors, 'diasCobro')} />
+        {f.nextPayDate && next(t('Próximo cobro'))}
+      </>
+    );
+  const custom = others || (f.payDays !== undefined && !PAIRS.some((p) => same(f.payDays, p.days)));
+  const [first = 0, second = 0] = custom ? (f.payDays ?? []) : [];
   return (
     <>
-      <CentsInput label={t('Monto por cobro')} cents={f.amountCents} onCents={(c) => setFixed({ amountCents: c ?? undefined })} error={errorFor(errors, 'monto')} />
-      <AppText variant="label">{t('¿Cada cuánto cobras?')}</AppText>
-      <Choice options={FREQUENCIES.map((x) => ({ ...x, label: t(x.label) }))} value={f.frequency} onChange={(frequency) => setFixed({ frequency, payDays: frequency === 'SEMANAL' ? [] : undefined, nextPayDate: undefined })} />
-      {f.frequency && f.frequency !== 'SEMANAL' && (
-        <>
-          <AppText variant="label">{t('¿Qué días cobras?')}</AppText>
-          <Wrap>
-            {PAY_DAY_PRESETS[f.frequency].map((p) => (
-              <Chip
-                key={p.label}
-                label={t(p.label)}
-                selected={JSON.stringify(f.payDays) === JSON.stringify(p.days)}
-                onPress={() => choosePayDays(f.frequency as PayFrequency, p.days)}
-              />
-            ))}
-          </Wrap>
-          <TextField
-            label={f.frequency === 'QUINCENAL' ? t('U otros días (ej.: 7 y 22)') : t('U otro día (1 a 31)')}
-            keyboardType="numbers-and-punctuation"
-            placeholder={f.frequency === 'QUINCENAL' ? t('7 y 22') : '25'}
-            onChangeText={(text) => {
-              const days = (text.match(/\d+/g) ?? []).map(Number).sort((a, b) => a - b);
-              if (days.length) choosePayDays(f.frequency as PayFrequency, days);
-            }}
-            error={errorFor(errors, 'diasCobro')}
-            hint={t('31 = fin de mes.')}
-          />
-        </>
+      <SubTitle text={t('¿Qué días cobras?')} />
+      <View style={s.grid}>
+        {PAIRS.map((p) => (
+          <View key={p.label} style={s.half}>
+            <Chip
+              label={t(p.label)}
+              selected={!custom && same(f.payDays, p.days)}
+              onPress={() => {
+                setOthers(false);
+                choose(p.days);
+              }}
+            />
+          </View>
+        ))}
+        <View style={s.half}>
+          <Chip label={t('Otros días')} selected={custom} onPress={() => setOthers(true)} />
+        </View>
+      </View>
+      {custom && (
+        <Row style={{ alignItems: 'flex-start' }}>
+          <View style={{ flex: 1 }}>
+            <DayField label={t('Primero')} title={t('Primer día de cobro')} value={first} onDay={(d) => choose([d, second])} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <DayField label={t('Segundo')} title={t('Segundo día de cobro')} value={second} onDay={(d) => choose([first, d])} />
+          </View>
+        </Row>
       )}
-      {f.frequency && (
-        <DateInput
-          key={`${f.frequency}-${(f.payDays ?? []).join(',')}`}
-          label={t('Próxima fecha de cobro')}
-          value={f.nextPayDate}
-          onDate={(d) => setFixed({ nextPayDate: d ?? undefined, ...(f.frequency === 'SEMANAL' ? { payDays: [] } : {}) })}
-          error={errorFor(errors, 'proximoCobro')}
-        />
-      )}
+      <ErrorText text={errorFor(errors, 'diasCobro')} />
+      {f.nextPayDate && next(t('Próximo cobro'))}
     </>
   );
 };
 
-export const VariableIncomeFields = ({ draft, update, errors, editing }: StepProps) => {
+const SHARES = [500, 1_000, 1_500, 2_000];
+
+/** Ingreso que cambia cada vez: qué parte se ahorra y, si se sabe, cuándo entra el próximo. */
+export const VariableFields = ({ draft, update, errors, today }: StepProps) => {
   const v = draft.variableIncome ?? {};
   const setVar = (patch: typeof v) => update({ variableIncome: { ...v, ...patch } });
+  const share = v.savingsPercent ?? 1_000;
+  const [other, setOther] = useState(!SHARES.includes(share));
   return (
     <>
-      {!editing && <CentsInput label={t('Dinero disponible hoy')} cents={v.availableCents} onCents={(c) => setVar({ availableCents: c ?? undefined })} error={errorFor(errors, 'disponible')} hint={t('Efectivo, cuentas y Yape/Plin.')} />}
-      <DateInput label={t('Próximo cobro (opcional)')} value={v.nextEstimatedDate} onDate={(d) => setVar({ nextEstimatedDate: d })} error={errorFor(errors, 'proximoCobro')} hint={t('Sin fecha, se reparte hasta fin de mes.')} />
-      <CentsInput label={t('Promedio al mes (opcional)')} cents={v.referenceMonthlyCents} onCents={(c) => setVar({ referenceMonthlyCents: c })} error={errorFor(errors, 'promedio')} hint={t('Solo para sugerirte montos.')} />
-      <AppText variant="label">{t('¿Cuánto de cada ingreso ahorras?')}</AppText>
-      <Choice
-        options={[500, 1000, 1500, 2000].map((bp) => ({ value: String(bp), label: `${bp / 100} %` }))}
-        value={v.savingsPercent === undefined ? undefined : String(v.savingsPercent)}
-        onChange={(bp) => setVar({ savingsPercent: Number(bp) })}
+      <SubTitle text={t('¿Cuánto ahorras de cada ingreso?')} />
+      <Row gap={space.xs + 2} style={{ flexWrap: 'wrap' }}>
+        {SHARES.map((bp) => (
+          <View key={bp} style={s.often}>
+            <Chip
+              label={`${bp / 100} %`}
+              tight
+              selected={!other && share === bp}
+              onPress={() => {
+                setOther(false);
+                setVar({ savingsPercent: bp });
+              }}
+            />
+          </View>
+        ))}
+        <View style={s.often}>
+          <Chip label={t('Otro')} tight selected={other} onPress={() => setOther(true)} />
+        </View>
+      </Row>
+      {other && (
+        <TextField
+          label={t('Porcentaje')}
+          icon="percent-outline"
+          keyboardType="decimal-pad"
+          placeholder="12"
+          defaultValue={share >= 0 ? String(share / 100) : ''}
+          onChangeText={(text) => setVar({ savingsPercent: parsePercentInput(text) ?? -1 })}
+          error={errorFor(errors, 'ahorro')}
+        />
+      )}
+      <DateField
+        label={t('Próximo cobro (opcional)')}
+        title={t('¿Cuándo cobras la próxima vez?')}
+        today={today}
+        {...nextDates(today, 366)}
+        optional
+        value={v.nextEstimatedDate}
+        onDate={(nextEstimatedDate) => setVar({ nextEstimatedDate })}
+        error={errorFor(errors, 'proximoCobro')}
+        hint={t('Sin fecha, se reparte hasta fin de mes')}
       />
-      <TextField
-        label={t('U otro porcentaje')}
-        keyboardType="number-pad"
-        placeholder={t('Ej.: 12')}
-        onChangeText={(text) => setVar({ savingsPercent: text.trim() === '' ? undefined : (parsePercentInput(text) ?? -1) })}
-        error={errorFor(errors, 'ahorro')}
-      />
+      <CentsInput label={t('Promedio al mes (opcional)')} cents={v.referenceMonthlyCents} onCents={(c) => setVar({ referenceMonthlyCents: c })} error={errorFor(errors, 'promedio')} hint={t('Solo para sugerirte montos')} />
     </>
   );
 };
 
-export const FixedIncomeStep = (props: StepProps) => (
-  <>
-    <Question title={t('Tu ingreso fijo')} help={t('Te avisaremos el día de cobro.')} />
-    <FixedIncomeFields {...props} />
-  </>
-);
-
-export const VariableIncomeStep = (props: StepProps) => (
-  <>
-    <Question title={t('Tu ingreso variable')} help={t('Solo contamos el dinero que ya tienes.')} />
-    <VariableIncomeFields {...props} />
-  </>
-);
+const s = StyleSheet.create({
+  // Los cuatro caben en una fila; con letra grande bajan a la siguiente.
+  often: { flexGrow: 1 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  half: { flexBasis: '45%', flexGrow: 1 },
+  day: { flex: 1, minHeight: 72, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
+});

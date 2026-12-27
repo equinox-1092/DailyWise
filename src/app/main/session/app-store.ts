@@ -21,9 +21,12 @@ export interface Toast {
 interface AppState {
   user: User | null;
   profile: FinancialProfile | null;
-  tutorialSeen: boolean;
+  /** Llegó con un respaldo: después de crear la cuenta se le pide el archivo. */
+  restoring: boolean;
   /** La intro de marca terminó (o no se reprodujo): las pantallas pueden empezar su entrada. */
   introDone: boolean;
+  /** Acaba de ingresar o de crear su cuenta: se reproduce la bienvenida sobre la siguiente pantalla. */
+  entering: boolean;
   /** Hay sesión, pero falta la huella o la contraseña para verla. */
   locked: boolean;
   /** Sube tras cada escritura: las pantallas que lo leen recargan sus datos. */
@@ -38,10 +41,11 @@ interface AppState {
   /** Último usuario/perfil no nulos: evitan fallos en el último render tras cerrar sesión. */
   lastUserId: number;
   lastProfile: FinancialProfile | null;
-  setSession: (s: { user: User | null; profile: FinancialProfile | null; tutorialSeen: boolean }) => void;
+  setSession: (s: { user: User | null; profile: FinancialProfile | null }, entering?: boolean) => void;
+  setEntered: () => void;
   setProfile: (profile: FinancialProfile) => void;
-  setTutorialSeen: (seen: boolean) => void;
-  setIntroDone: () => void;
+  setRestoring: (restoring: boolean) => void;
+  setIntroDone: (done: boolean) => void;
   setLocked: (locked: boolean) => void;
   setStreak: (streak: StreakSummary | null) => void;
   invalidate: () => void;
@@ -52,8 +56,9 @@ interface AppState {
 export const useAppStore = create<AppState>((set) => ({
   user: null,
   profile: null,
-  tutorialSeen: false,
+  restoring: false,
   introDone: false,
+  entering: false,
   locked: false,
   dataVersion: 0,
   toast: null,
@@ -63,9 +68,12 @@ export const useAppStore = create<AppState>((set) => ({
   noticesFailed: false,
   lastUserId: 0,
   lastProfile: null,
-  setSession: (s) =>
+  setSession: (s, entering = false) =>
     set((st) => ({
       ...s,
+      entering,
+      // Al salir se olvida; al entrar decide a dónde se va.
+      restoring: s.user !== null && st.restoring,
       locked: false,
       // Un aviso de la sesión anterior (y su "Deshacer") no pasa a la siguiente.
       toast: null,
@@ -77,10 +85,11 @@ export const useAppStore = create<AppState>((set) => ({
       lastProfile: s.profile ?? st.lastProfile,
     })),
   setProfile: (profile) => set((st) => ({ profile, lastProfile: profile, dataVersion: st.dataVersion + 1 })),
-  setTutorialSeen: (tutorialSeen) => set({ tutorialSeen }),
+  setRestoring: (restoring) => set({ restoring }),
   /** null: no se pudo calcular. Se conserva la anterior para no parpadear. */
   setStreak: (streak) => set((st) => ({ streak: streak ?? st.streak, streakFailed: streak === null })),
-  setIntroDone: () => set({ introDone: true }),
+  setEntered: () => set({ entering: false }),
+  setIntroDone: (introDone) => set({ introDone }),
   setLocked: (locked) => set({ locked }),
   invalidate: () => set((st) => ({ dataVersion: st.dataVersion + 1 })),
   showToast: (t) => set({ toast: { ...t, id: Date.now() } }),

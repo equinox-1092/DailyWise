@@ -54,6 +54,33 @@ describe('categorías', () => {
     for (const c of all.slice(1)) await app.categoryCatalog.setCategoryArchived(ana, c.id, true);
     await expect(app.categoryCatalog.setCategoryArchived(ana, all[0].id, true)).rejects.toMatchObject({ code: 'ULTIMA_CATEGORIA' });
     expect(await app.categoryCatalog.listCategories(ana)).toHaveLength(1);
+    await expect(app.categoryCatalog.removeCategory(ana, all[0].id, null)).rejects.toMatchObject({ code: 'ULTIMA_CATEGORIA' });
+  });
+
+  it('eliminar una con gastos y pagos fijos los pasa a la elegida, también lo borrado que se puede deshacer', async () => {
+    const { app, ana, beto, food, foreign, light, items } = await start();
+    const id = light.categoryId;
+    const kept = await app.movements.add(ana, expense(100, id));
+    const undone = await app.movements.add(ana, expense(200, id));
+    const removal = await app.movements.remove(ana, undone.id);
+    for (const to of [null, id]) await expect(app.categoryCatalog.removeCategory(ana, id, to)).rejects.toMatchObject({ code: 'CATEGORIA_REQUERIDA' });
+    for (const to of [GHOST, foreign.id]) await expect(app.categoryCatalog.removeCategory(ana, id, to)).rejects.toMatchObject({ code: 'CATEGORIA_NO_DISPONIBLE' });
+    await expect(app.categoryCatalog.removeCategory(beto, id, foreign.id)).rejects.toMatchObject({ code: 'NO_ENCONTRADO' });
+
+    await app.categoryCatalog.removeCategory(ana, id, food.id);
+    await app.movements.undoRemove(ana, removal);
+    expect((await app.categoryCatalog.listCategories(ana, true)).some((c) => c.id === id)).toBe(false);
+    expect((await items()).map((m) => [m.id, m.categoryId]).sort()).toEqual([[kept.id, food.id], [undone.id, food.id]]);
+    expect((await app.fixedPayments.listFixedPayments(ana)).find((p) => p.id === light.id)!.categoryId).toBe(food.id);
+  });
+
+  it('una sin usar se elimina sin elegir otra', async () => {
+    const { app, ana } = await start();
+    await app.categoryCatalog.saveCategory(ana, null, { name: 'Mascota', icon: 'paw', monthlyBudgetCents: 0 });
+    const pet = (await app.categoryCatalog.listCategories(ana)).find((c) => c.name === 'Mascota')!;
+    expect(await app.categoryCatalog.categoryInUse(ana, pet.id)).toBe(false);
+    await app.categoryCatalog.removeCategory(ana, pet.id, null);
+    expect((await app.categoryCatalog.listCategories(ana, true)).some((c) => c.id === pet.id)).toBe(false);
   });
 });
 

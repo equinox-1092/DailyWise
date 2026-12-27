@@ -121,7 +121,7 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
     }
     if (search) {
       const { text, categoryIds, amount } = search;
-      const matches = [`instr(${folded('description')}, ?) > 0`, `instr(${folded('notes')}, ?) > 0`];
+      const matches = [`instr(${folded('description')}, ?) > 0`, `(notes <> '' AND instr(${folded('notes')}, ?) > 0)`];
       params.push(text, text);
       if (categoryIds.length) {
         matches.push(`category_id IN (${categoryIds.map(() => '?').join(', ')})`);
@@ -212,15 +212,19 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
     return row ? { categoryId: row.category_id, paymentMethod: row.payment_method, cardId: row.card_id } : null;
   },
 
-  async lastExpenseAs(userId, description) {
-    const row = await db.getFirstAsync<{ category_id: number; payment_method: PaymentMethod; card_id: number | null; necessity: Necessity }>(
-      `SELECT category_id, payment_method, card_id, necessity FROM movements
-       WHERE user_id = ? AND type = 'GASTO' AND deleted_at IS NULL AND fixed_occurrence_id IS NULL AND description = ? COLLATE NOCASE
-       ORDER BY local_date DESC, id DESC LIMIT 1`,
+  // Una sola consulta: cada descripción busca su último gasto por ix_mov_as.
+  async lastExpensesAs(userId, descriptions) {
+    if (descriptions.length === 0) return new Map();
+    const rows = await db.getAllAsync<{ name: string; category_id: number; payment_method: PaymentMethod; card_id: number | null; necessity: Necessity }>(
+      `SELECT n.value AS name, m.category_id, m.payment_method, m.card_id, m.necessity
+       FROM json_each(?) n JOIN movements m ON m.id = (
+         SELECT id FROM movements
+         WHERE user_id = ? AND type = 'GASTO' AND deleted_at IS NULL AND fixed_occurrence_id IS NULL AND description = n.value COLLATE NOCASE
+         ORDER BY local_date DESC, id DESC LIMIT 1)`,
+      JSON.stringify([...new Set(descriptions)]),
       userId,
-      description,
     );
-    return row ? { categoryId: row.category_id, paymentMethod: row.payment_method, cardId: row.card_id, necessity: row.necessity } : null;
+    return new Map(rows.map((r) => [r.name, { categoryId: r.category_id, paymentMethod: r.payment_method, cardId: r.card_id, necessity: r.necessity }]));
   },
 
   async findSimilar(userId, type, amountCents, date) {

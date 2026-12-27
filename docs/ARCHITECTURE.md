@@ -37,13 +37,14 @@ src/app/
 │  ├─ cards/                    # credit cards, statements, installments and card payments
 │  ├─ debts/                    # money lent and borrowed, with partial payments
 │  ├─ movements/                # income and expenses, register, paginated list, pay a due date, receipt photos
+│  ├─ scan/                     # reads a receipt or screenshot on the phone and prepares the movement
 │  ├─ budget/                   # financial profile, daily budget, savings, traffic light
 │  ├─ onboarding/               # tutorial, initial setup, profile change, reminders
 │  ├─ streaks/                  # (Phase 2) daily streak, protectors, monthly streak
 │  ├─ goals/                    # (Phase 2) goals with contributions and an estimated date
 │  ├─ insights/                 # (Phase 3) weekly summary and rule-based tips
 │  ├─ backup/                   # (Phase 3) JSON backup (optionally encrypted), PDF/CSV export, sharing
-│  └─ dashboard/                # presentation only: Home, Summary, Streaks, Profile, Settings screens, tab bar
+│  └─ dashboard/                # presentation only: Home, Summary, Streaks, Profile and its screens, tab bar
 ├─ shared/                      # used by everyone and owned by no context
 │  ├─ domain/                   # money, calendar (Lima), errors, traffic-light type
 │  ├─ application/ports.ts      # Clock, UnitOfWork
@@ -70,13 +71,16 @@ src/app/
 |---|---|
 | auth, categories | (none) |
 | fixed-payments | categories |
-| movements | categories, fixed-payments |
+| cards, debts | (none) |
+| movements | categories, fixed-payments, cards |
+| detections | movements, categories |
+| scan | movements, categories, detections |
 | budget | movements, fixed-payments |
 | onboarding | budget, categories, fixed-payments |
 | streaks, goals | budget |
 | insights | movements, categories |
-| backup | budget, categories, fixed-payments, movements, goals, streaks |
-| dashboard | all |
+| backup | budget, categories, fixed-payments, movements, goals, streaks, cards, debts |
+| dashboard | all except scan |
 
 - Screens get their use cases through `useContainer()`, not by import, so a screen can use another context without creating a code dependency.
 - When a use case needs logic from another context, it receives it as a function in its `*Deps`. For example, streaks receives `budgetFor` and goals receives `spendable`.
@@ -117,6 +121,12 @@ Rules that apply to every table:
 | `help_seen` | PK(user_id, key), seen_at | Shows each contextual help only once |
 
 Migration 008 also adds to `movements`: `card_id` (NULL unless it is an expense paid with a tracked card), `installments` (1 to 60) and `receipt` (file name of the photo).
+
+Migration 009 only adds indexes: `ix_mov_money` (balance and range sums without opening the rows), `ix_mov_as` (last expense with the same description), `ix_mov_receipt`, `ix_pend_resolved` and `ix_debt_pay_debt`.
+
+**Repeated reads:** `openDatabase` returns the connection wrapped in `withReadCache`. Two equal reads share one query until something is written; any write, transaction end or `exec` clears it all. Results over 200 rows and the `users` table are never kept.
+
+**Background work:** `main/session/background.ts` is a queue that runs one task at a time when the app is idle (2 s at most): startup purges, reminders, widget, notices and the reload of screens that are covered. A covered screen that comes back into view loads at once.
 
 **Delete with undo:** soft delete (`deleted_at`) plus a 5 s notice with a "Deshacer" (Undo) button. On startup the app purges rows deleted more than 24 h ago. Thanks to the partial indexes, deleted rows do not affect queries.
 
@@ -282,7 +292,7 @@ Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 
 | Totals and groupings with `SUM`/`GROUP BY` in SQL, never in JS | Same | `EXPLAIN QUERY PLAN`: must use the index (no `SCAN movements`); a test that times queries over 10,000 rows |
 | Async expo-sqlite API, transactions for batch writes | Does not block the UI | Same |
 | React Compiler on + zustand with selectors + static Context DI | No unnecessary renders | React DevTools Profiler: registering an expense re-renders only Home and the list |
-| `seed` script (Ajustes → Preguntas frecuentes, long-press the version; release builds need `EXPO_PUBLIC_PERF=1`) that inserts 10,000 movements in one transaction | Makes the scenario reproducible | Measure the values above with that data |
+| `seed` script (Perfil → Ayuda, long-press the version; release builds need `EXPO_PUBLIC_PERF=1`) that inserts 10,000 movements in one transaction | Makes the scenario reproducible | Measure the values above with that data |
 
 ---
 
@@ -296,7 +306,7 @@ Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 
 6. Currency format `S/ 1,234.50` (es-PE). Dates `dd/mm/yyyy`. Implemented by hand, with tests.
 7. "Dinero disponible hoy" (money available today, variable income) **is** the current balance. In that profile the balance is not asked again at the end of setup.
 8. If a fixed payment is marked "ya pagado este periodo" (already paid this period) during setup, the occurrence becomes `paid_outside_app`, with no movement, because the balance already reflects it.
-9. If a category with movements is archived, they are kept. For new movements "Otros" (Other) is suggested.
+9. If a category with movements is archived, they are kept. For new movements "Otros" (Other) is suggested. Deleting a category that has movements or fixed payments asks which active category they move to, and all of it happens in one transaction. One active category always remains.
 10. Suggested values and where they come from:
     - Cushion: 5 % of monthly income (fixed) or 10 % of the reference average (variable). With no average: S/ 50.
     - Per-category budget: a split of the free money (income − fixed − savings): Food 35 %, Transport 15 %, Utilities 10 %, Health 8 %, Education 8 %, Clothing 7 %, Games 7 %, Other 10 %.
@@ -391,7 +401,7 @@ Domain tests (jest):
 - **Backup:** every 30 days without creating one (counted from the first day of use if there is none). It is added only when scheduling the phone, because Avisos has its own 7-day notice.
 - Reminder keys are `kind-reference` (`pago-12`, `gastos-2026-12-16`). The same key names the system notification, its buttons and where a tap leads (`openNotice` in `src/app/main/session/notices.tsx`).
 - Every notification button opens the app. There is no background task, so nothing is saved while the app is closed. "Hoy no gasté" only counts if the notification is from today. Amounts are left out of system notifications because they show on the lock screen.
-- Avisos (the bell in Inicio) stores no notices: `inbox.ts` derives them from the reminders of the last 7 days that already fired and still apply, plus a backup older than 7 days. Read marks and the last streak shown are phone preferences (`prefs.ts`), so they are not in the backup.
+- Avisos (the bell in Inicio) stores no notices: `inbox.ts` derives them from the reminders of the last 7 days that already fired and still apply, plus a backup older than 7 days. Read marks, the last streak shown, the profile photo and whether Inicio hides its amounts are phone preferences (`prefs.ts`), so they are not in the backup.
 
 ## 10. Phase 2: implementation status
 
@@ -436,12 +446,12 @@ Domain tests (jest):
 - Repeating copies a movement with today's date. Payments of a fixed payment cannot be repeated: they are paid from their due date.
 
 ### Export (Resumen → chosen month)
-- **PDF:** the month's report (totals, spending per category with its budget, movements). It is built as HTML and `expo-print` converts it. All user text is escaped.
+- **PDF:** the month's report on A4: brand header, totals, share of fixed and unnecessary spending, spending per category (bar, budget, how much it went over) and movements grouped by day with the day's total. It says when the month is still open. It is built as HTML and `expo-print` converts it, with a fixed text size. It can be previewed in the system print screen (which also saves it to the phone) or shared. An empty month shows a message instead of a blank file. All user text is escaped.
 - **CSV:** one row per movement. UTF-8 BOM (so Excel shows ñ and accents), dates dd/mm/yyyy, amounts `1234.50` with no thousands separator, quoted text and cells starting with `= + - @` neutralized so they do not run as formulas. Separator: comma.
-- Both are written to the cache with a clear name (`dailywise-2026-12.pdf`) and the share sheet opens. Closing the sheet is not an error.
+- Shared files are written to the cache with a clear name (`dailywise-2026-12.pdf`) and the share sheet opens. Closing the sheet is not an error.
 - Movements are read in pages of 500 with the same keyset as the list.
 
-### JSON backup and import (Ajustes → Respaldo y restauración)
+### JSON backup and import (Perfil → Respaldo)
 - **Contents:** profile, categories (archived too), fixed payments (inactive too), occurrences, movements, goals (deleted ones too, because their contributions reference them), savings, budgets fixed per day, "Hoy no gasté" confirmations, closed months and help already seen.
 - Fields added by migrations 007 and 008 have defaults, so older backups still restore.
 - **Receipt photos** are optional ("Incluir fotos de recibos") and go inside the JSON in base64. If they do not fit, saving fails and says so; photos are never left out silently. Restoring writes the files first, with new names, and only then replaces the data.
@@ -478,8 +488,8 @@ The visual direction is in [DESIGN.md](DESIGN.md).
 - **Change password:** checks the current one, then stores a new Argon2id hash.
 - **Wrong passwords:** after 5 in a row for a username, login and change password wait 30 s, then 1 min after each further failure. Sign up waits the same way after 5 taken usernames. The count lives in secure-store, so closing the app does not reset it. The wait uses a clock that only moves forward, so changing the phone's time does not skip it; reopening the app starts the wait again.
 - **Android copies:** `plugins/with-no-device-copy.js` excludes all app data from cloud backup and phone-to-phone transfer. It replaces the expo-secure-store rules, so do not remove it alone. To move to another phone, use the app backup.
-- **Fingerprint** (Ajustes → Seguridad): asks on a cold start and after 5 minutes in the background. It only covers the screen: the session stays open, so payments are still detected. The password always works, with the same wait after failures. Only Android class 3 (strong) biometrics are accepted, and the phone's PIN is not an alternative.
-- **Delete my data** (Ajustes → Borrar mis datos): the user types BORRAR (DELETE in English). Every table of that user and the account are deleted in one transaction, then the session and the scheduled reminders are cleared.
+- **Fingerprint** (Perfil → Seguridad): asks on a cold start and after 5 minutes in the background. It only covers the screen: the session stays open, so payments are still detected. The password always works, with the same wait after failures. Only Android class 3 (strong) biometrics are accepted, and the phone's PIN is not an alternative.
+- **Delete my data** (Perfil → Borrar mis datos): the user types BORRAR (DELETE in English). Every table of that user and the account are deleted in one transaction, then the session and the scheduled reminders are cleared.
 
 ### Encrypted backup
 - Optional password of at least 8 characters. The whole JSON is encrypted with AES-256-GCM; the key comes from Argon2id (19 MiB, 2 passes) with a random salt per file.
@@ -487,8 +497,8 @@ The visual direction is in [DESIGN.md](DESIGN.md).
 - The password is not stored anywhere: without it the file cannot be opened.
 
 ### Setup and profile
-- A new account starts at `bienvenida`: set up from scratch or restore a backup.
-- The financial profile is edited on one screen (`mi-perfil`) and the savings target on another (`meta-ahorro`). Both save through `onboarding.changeProfile`.
+- With no session the app opens at `(auth)/empezar`: create an account or log in. A new account goes to the setup questions, and from there `bienvenida` restores a backup instead.
+- The financial profile is one list (`mi-perfil`) where each line opens its own step, and the savings target on another (`meta-ahorro`). Both save through `onboarding.changeProfile`.
 
 ### Tests
 - `main/__tests__/account-flow.test.ts`: changing the password and deleting an account.
@@ -513,14 +523,27 @@ The visual direction is in [DESIGN.md](DESIGN.md).
 - Closing a debt keeps the balance as it is. Deleting it undoes everything it moved.
 
 ### Receipt photos (`movements/data/expo-receipt-store.ts`)
-- Resized to 1400 px and saved as JPEG in the app's private folder. Re-encoding also removes the location stored by the camera.
+- Resized to 1400 px and saved as WebP in the app's private folder (older photos stay in JPEG). Re-encoding also removes the location stored by the camera.
 - On startup the app deletes photos that no movement uses and are more than 1 hour old.
+
+### Profile photo (`auth/data/expo-profile-photo-store.ts`)
+- Chosen from the gallery or taken with the camera, cropped in the system editor and saved as a 480 px WebP in the app's `perfil/` folder, under a new name each time. Reading and re-encoding the picture is shared with receipts (`shared/data/photo-file.ts`).
+- The file name is a phone preference per user (`photo` in `prefs.ts`), so the photo is **not in the backup**; the "Tu foto" sheet says so. The file is deleted when the photo is replaced or removed, and with the account.
+
+### Scan a receipt or screenshot (`features/scan`, `modules/receipt-text`)
+- `scan.take` picks or takes the photo, reads its text and returns a draft. It never saves: the user checks it and taps "Guardar".
+- The text is read on the phone with ML Kit's bundled Latin model, so it works with no internet. `plugins/with-quiet-reader.js` removes the service that would send the library's usage data to Google.
+- `receipt-parser.ts` is plain TypeScript. It joins the pieces of each line by position, also when the photo is tilted, and looks for the total, place, date and payment method. If no line says "total" it offers up to 3 amounts to choose from.
+- A place already used gets the category, method and necessity of the last time. Whatever was not in the photo is marked so the user confirms it.
+- If nothing can be read, the photo is kept and passed to `registrar`. If a movement with the same type, amount and date exists, the app asks before saving.
+- Screenshots of Yape, Plin and banks follow the wording known today: a new wording needs a new rule and a test.
 
 ### Widget (`modules/daily-widget`)
 - The native side computes nothing. After each data change the app sends the text for today and the next 6 days (`budget.forecast`), and the widget picks today's in Lima time. After that it shows "Abre DailyWise".
 - Android refreshes it every 30 minutes, so at midnight it can lag by that much. Signing out clears it.
 
 ### Tests
+- `scan/domain/__tests__/receipt-parser.test.ts` and `main/__tests__/scan-flow.test.ts`: reading a photo, and from the photo to the saved movement.
 - `cards/domain/__tests__/credit-card.test.ts`: closing and due dates, short months, installments.
 - `main/__tests__/cards-debts-flow.test.ts`: balance, reserve, reminders, widget days, photos and backup.
 

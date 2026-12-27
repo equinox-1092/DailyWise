@@ -16,7 +16,7 @@ import Svg, { Path } from 'react-native-svg';
 import { t } from '@/app/shared/i18n';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
 import { easeOut, motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
-import { AppText, Button, buttonColors, type ButtonKind, Icon, type IconName, Press, styles } from './primitives';
+import { AppText, Button, buttonColors, type ButtonKind, buttonSize, Icon, type IconName, Press, styles } from './primitives';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const CHECK = 'M5 12.5 L10 17.5 L19.5 7.5';
@@ -159,13 +159,13 @@ export const SaveButton = ({
           accessibilityState={{ busy: state === 'saving', disabled: state !== 'idle' }}
           disabled={state !== 'idle'}
           onPress={() => void run()}
-          style={[styles.button, s.clip, { backgroundColor: bg }]}
+          style={[styles.button, buttonSize(kind), s.clip, { backgroundColor: bg }]}
         >
           <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.good }, fill]} />
           {state === 'saved' ? (
             <Animated.View key="saved" entering={enter} style={s.content}>
               <DrawnCheck color={c.onGood} delay={60} />
-              <AppText variant="label" color={c.onGood}>
+              <AppText variant="heading" color={c.onGood}>
                 {savedLabel}
               </AppText>
             </Animated.View>
@@ -173,7 +173,7 @@ export const SaveButton = ({
             <Animated.View key="idle" style={s.content}>
               {/* El giro ocupa el lugar del icono: el texto no salta. */}
               {state === 'saving' ? <ActivityIndicator size={20} color={fg} /> : icon ? <Icon name={icon} size={20} color={fg} /> : null}
-              <AppText variant="label" color={fg} style={styles.buttonLabel}>
+              <AppText variant="heading" color={fg} style={styles.buttonLabel}>
                 {label}
               </AppText>
             </Animated.View>

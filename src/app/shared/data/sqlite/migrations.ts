@@ -296,4 +296,14 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE movements ADD COLUMN receipt TEXT;
   CREATE INDEX ix_mov_card ON movements (user_id, card_id) WHERE card_id IS NOT NULL AND deleted_at IS NULL;
   `,
+  // 009: índices para lo que recorría todos los movimientos. ix_mov_money lleva las columnas que suman el saldo: se responde
+  // sin leer cada movimiento. ix_mov_as busca el último gasto con la misma descripción, para sugerir su categoría.
+  `
+  CREATE INDEX ix_mov_money ON movements (user_id, local_date, type, amount_cents, card_id) WHERE deleted_at IS NULL;
+  CREATE INDEX ix_mov_as ON movements (user_id, description COLLATE NOCASE, local_date DESC, id DESC)
+    WHERE type = 'GASTO' AND deleted_at IS NULL AND fixed_occurrence_id IS NULL;
+  CREATE INDEX ix_mov_receipt ON movements (receipt) WHERE receipt IS NOT NULL;
+  CREATE INDEX ix_pend_resolved ON pending_movements (resolved_at) WHERE resolved_at IS NOT NULL;
+  CREATE INDEX ix_debt_pay_debt ON debt_payments (debt_id);
+  `,
 ];

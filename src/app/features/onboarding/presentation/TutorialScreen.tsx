@@ -1,158 +1,50 @@
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { BackHandler, Image, StyleSheet, View } from 'react-native';
-import { useAppStore } from '@/app/main/session/app-store';
-import { useContainer } from '@/app/main/session/container-context';
-import { msg, t } from '@/app/shared/i18n';
-import { BrandLogo } from '@/app/shared/presentation/components/brand-mark';
-import { ProgressRing } from '@/app/shared/presentation/components/charts';
-import { ProgressBar } from '@/app/shared/presentation/components/feedback';
-import { AppText, Button, Card, Icon, IconTile, Row, Screen, TextLink } from '@/app/shared/presentation/components/primitives';
-import { daysText, formatMoney } from '@/app/shared/presentation/format/format';
-import { radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
+import { t } from '@/app/shared/i18n';
+import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
+import { SPIN, STREAK } from '@/app/shared/presentation/components/celebration';
+import { DayRing } from '@/app/shared/presentation/components/day-ring';
+import { AppText, Button, Row, Screen } from '@/app/shared/presentation/components/primitives';
+import { Robot } from '@/app/shared/presentation/components/robot';
+import { PlayOnce } from '@/app/shared/presentation/components/sprite-frames';
+import { space } from '@/app/shared/presentation/theme/tokens';
+import { useGoBack } from '@/app/shared/presentation/use-go-back';
 
-const ART = require('../../../../../assets/images/savings-illustration.webp') as number;
-const MoneyArt = () => <Image source={ART} style={s.illustration} />;
-
-const BudgetArt = () => (
-  <Card style={s.card}>
-    <AppText variant="caption" muted>
-      {t('Ejemplo')}
-    </AppText>
-    <View>
-      <AppText variant="heading">{t('Disponible hoy')}</AppText>
-      <AppText variant="display" money>
-        {formatMoney(5_000)}
+const Idea = ({ art, title, body }: { art: ReactNode; title: string; body: string }) => (
+  <Row gap={space.lg} style={{ minHeight: 128 }}>
+    <View style={{ width: 96, alignItems: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {art}
+    </View>
+    <View style={{ flex: 1, gap: 2 }}>
+      <AppText variant="title" accessibilityRole="header">
+        {title}
+      </AppText>
+      <AppText variant="note" muted>
+        {body}
       </AppText>
     </View>
-    <ProgressBar ratio={0.4} light="VERDE" />
-    <AppText variant="caption" muted money>
-      {t('{amount} libres entre {days}', { amount: formatMoney(75_000), days: daysText(15) })}
-    </AppText>
-  </Card>
+  </Row>
 );
 
-const StreakArt = () => {
-  const c = useTheme();
-  return (
-    <Card style={s.card}>
-      <Row gap={space.md}>
-        <IconTile icon="fire" tone="accent" size={56} round />
-        <View>
-          <AppText variant="caption" muted>
-            {t('Ejemplo')}
-          </AppText>
-          <AppText variant="headline">{daysText(5)}</AppText>
-        </View>
-      </Row>
-      <Row gap={space.xs} style={{ justifyContent: 'space-between' }}>
-        {Array.from({ length: 7 }, (_, i) => (
-          <View key={i} style={[s.day, { backgroundColor: i < 5 ? c.goodSoft : c.surfaceAlt }]}>
-            {i < 5 && <Icon name="check" size={16} color={c.onGoodSoft} />}
-          </View>
-        ))}
-      </Row>
-    </Card>
-  );
-};
-
-const GoalArt = () => {
-  const c = useTheme();
-  return (
-    <ProgressRing ratio={0.68} size={200} stroke={18}>
-      <Icon name="flag-checkered" size={36} color={c.primary} />
-      <AppText variant="headline">68 %</AppText>
-    </ProgressRing>
-  );
-};
-
-const PAGES = [
-  { art: MoneyArt, title: msg('Controla tu dinero'), body: msg('Registra gastos en segundos. Todo queda en tu celular.') },
-  { art: BudgetArt, title: msg('Gasta con límite'), body: msg('Cada mañana te damos un monto. Lo que sobra pasa a los días siguientes.') },
-  { art: StreakArt, title: msg('Mantén tu racha'), body: msg('Cada día dentro de tu presupuesto suma. Tienes 2 protectores al mes.') },
-  { art: GoalArt, title: msg('Cumple tus metas'), body: msg('Ahorra para algo y prueba una compra con "¿Me alcanza?" antes de hacerla.') },
-];
-
-/** Tutorial breve: cuatro pantallas, con avance, Atrás y Omitir. */
+/** Cómo funciona, en cuatro ideas. Se abre desde Ayuda. */
 export const TutorialScreen = () => {
-  const c = useTheme();
-  const { onboarding } = useContainer();
-  const userId = useAppStore((st) => st.user?.id);
-  const hasProfile = useAppStore((st) => st.profile !== null);
-  const setTutorialSeen = useAppStore((st) => st.setTutorialSeen);
-  const [{ index, forward }, setPage] = useState({ index: 0, forward: true });
-  const goTo = (next: number) => setPage({ index: next, forward: next > index });
-  const { art: Art, title, body } = PAGES[index];
-  const isLast = index === PAGES.length - 1;
-
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (index === 0) return false;
-      setPage({ index: index - 1, forward: false });
-      return true;
-    });
-    return () => sub.remove();
-  }, [index]);
-
-  // Omitir salta la explicación, no la configuración inicial (el guardia de rutas lleva a ella).
-  const finish = async () => {
-    if (userId) await onboarding.setTutorialSeen(userId, true).catch(() => undefined);
-    setTutorialSeen(true);
-    if (hasProfile && router.canGoBack()) router.back();
-  };
-
+  const goBack = useGoBack();
   return (
-    <Screen
-      page={{ id: index, forward }}
-      edges={['top', 'bottom']}
-      header={
-        <Row style={{ minHeight: 56, paddingHorizontal: space.page, justifyContent: 'space-between' }}>
-          <BrandLogo size={32} color={c.primary} />
-          {!isLast && <TextLink label={hasProfile ? t('Cerrar') : t('Omitir')} onPress={() => void finish()} />}
-        </Row>
-      }
-      footer={
-        <>
-          <View accessible accessibilityLabel={t('{n} de {total}', { n: index + 1, total: PAGES.length })} style={s.dots}>
-            {PAGES.map((p, i) => (
-              <View key={p.title} style={[s.dot, { backgroundColor: i === index ? c.primary : c.borderStrong, width: i === index ? 24 : 8 }]} />
-            ))}
-          </View>
-          <Row>
-            {index > 0 && <Button label={t('Atrás')} kind="neutral" onPress={() => goTo(index - 1)} style={{ flex: 1 }} />}
-            <Button
-              label={isLast ? (hasProfile ? t('Terminar') : t('Empezar')) : t('Siguiente')}
-              trailing={isLast ? undefined : 'arrow-right'}
-              onPress={() => (isLast ? void finish() : goTo(index + 1))}
-              style={{ flex: 2 }}
-            />
-          </Row>
-        </>
-      }
-    >
-      <View style={s.page}>
-        <View style={s.art} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Art />
-        </View>
-        <AppText variant="headline" accessibilityRole="header" style={s.center}>
-          {t(title)}
-        </AppText>
-        <AppText muted style={s.center}>
-          {t(body)}
-        </AppText>
-      </View>
+    <Screen header={<BackHeader title={t('Cómo funciona')} />} edges={['top', 'bottom']} footer={<Button label={t('Entendido')} onPress={goBack} />}>
+      <Idea
+        art={
+          <DayRing size={92} ratio={0.78} ticks={30} tick={8} thickness={0.24}>
+            <AppText variant="title" maxFontSizeMultiplier={1}>
+              62
+            </AppText>
+          </DayRing>
+        }
+        title={t('Una cifra al día')}
+        body={t('Lo que sobra pasa a mañana')}
+      />
+      <Idea art={<PlayOnce sheet={STREAK} height={104} duration={2000} />} title={t('Suma tu racha')} body={t('Cada día dentro del límite cuenta, y tienes 2 protectores al mes')} />
+      <Idea art={<PlayOnce sheet={SPIN} height={116} duration={2400} />} title={t('Junta para algo')} body={t('Apartas y ves cuándo llegas')} />
+      <Idea art={<Robot mood="saluda" height={116} />} title={t('Pregunta antes')} body={t('¿Me alcanza? te responde al instante')} />
     </Screen>
   );
 };
-
-const s = StyleSheet.create({
-  page: { gap: space.md, paddingTop: space.xl },
-  art: { minHeight: 260, alignItems: 'center', justifyContent: 'center' },
-  illustration: { width: 257, height: 250 },
-  card: { alignSelf: 'stretch', marginHorizontal: space.lg },
-  // Se achican en pantallas angostas: siete círculos fijos se salían de la tarjeta.
-  day: { flex: 1, maxWidth: 32, aspectRatio: 1, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  center: { textAlign: 'center' },
-  dots: { flexDirection: 'row', gap: 6, justifyContent: 'center', paddingBottom: space.md },
-  dot: { height: 8, borderRadius: radius.pill },
-});

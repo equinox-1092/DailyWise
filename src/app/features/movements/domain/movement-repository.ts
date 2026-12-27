@@ -45,6 +45,13 @@ export interface MonthFlow {
   expenseCents: Cents;
 }
 
+export interface LastExpense {
+  categoryId: number;
+  paymentMethod: PaymentMethod;
+  cardId: number | null;
+  necessity: Necessity;
+}
+
 export interface MovementRepository {
   /** Con un `requestId` ya usado no inserta: devuelve el movimiento que se guardó la primera vez. */
   add(userId: number, draft: MovementDraft, createdAt: number, requestId?: string): Promise<Movement>;
@@ -63,8 +70,8 @@ export interface MovementRepository {
   /** Gasto del día a día (sin pagos fijos) por fecha, solo días con gasto. */
   dailySpendBetween(userId: number, from: LocalDate, to: LocalDate): Promise<{ date: LocalDate; cents: Cents }[]>;
   lastExpenseDefaults(userId: number): Promise<{ categoryId: number; paymentMethod: PaymentMethod; cardId: number | null } | null>;
-  /** Lo elegido en el último gasto con esa descripción. */
-  lastExpenseAs(userId: number, description: string): Promise<{ categoryId: number; paymentMethod: PaymentMethod; cardId: number | null; necessity: Necessity } | null>;
+  /** Lo elegido en el último gasto con cada descripción. Sin entrada si no hay ninguno. */
+  lastExpensesAs(userId: number, descriptions: readonly string[]): Promise<Map<string, LastExpense>>;
   /** El último con el mismo tipo, monto y fecha. */
   findSimilar(userId: number, type: MovementType, amountCents: Cents, date: LocalDate): Promise<Movement | null>;
   hasAny(userId: number): Promise<boolean>;

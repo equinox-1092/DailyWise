@@ -6,10 +6,10 @@ import Animated, { FadeIn, interpolateColor, LinearTransition, useAnimatedStyle,
 import { scheduleOnRN } from 'react-native-worklets';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
 import { easeOut, motion, radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
-import { AppText, Icon, IconTile, type Tone } from './primitives';
+import { AppText, Icon, type Tone } from './primitives';
 
-const TRACK = 48;
-const THUMB = 20;
+const TRACK = 52;
+const THUMB = 24;
 const KNOB = 24;
 
 /** Interruptor: el botón viaja con un rebote leve y el fondo acompaña. Solo el dibujo; lo toca su fila. */
@@ -21,14 +21,13 @@ const Switch = ({ on }: { on: boolean }) => {
     const to = on ? 1 : 0;
     p.set(reduce ? withTiming(to, { duration: motion.fast }) : withSpring(to, { duration: 380, dampingRatio: 0.75 }));
   }, [on, p, reduce]);
-  const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(p.get(), [0, 1], [c.surfaceAlt, c.primary]) }));
+  const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(p.get(), [0, 1], [c.borderStrong, c.primary]) }));
   const thumb = useAnimatedStyle(() => ({
     transform: [{ translateX: p.get() * (TRACK - THUMB - 8) }],
-    backgroundColor: interpolateColor(p.get(), [0, 1], [c.textMuted, c.onPrimary]),
   }));
   return (
-    <Animated.View style={[s.track, { borderColor: on ? c.primary : c.borderStrong }, track]}>
-      <Animated.View style={[s.thumb, thumb]} />
+    <Animated.View style={[s.track, track]}>
+      <Animated.View style={[s.thumb, { backgroundColor: c.surface }, thumb]} />
     </Animated.View>
   );
 };
@@ -36,7 +35,7 @@ const Switch = ({ on }: { on: boolean }) => {
 /** Fila con interruptor: toda la fila se toca. */
 export const ToggleRow = ({
   icon,
-  tone = 'primary',
+  tone,
   title,
   detail,
   value,
@@ -51,7 +50,9 @@ export const ToggleRow = ({
   onChange: (v: boolean) => void;
   /** Sin margen propio, cuando la tarjeta ya lo pone. */
   flush?: boolean;
-}) => (
+}) => {
+  const c = useTheme();
+  return (
   <Pressable
     accessibilityRole="switch"
     accessibilityLabel={title}
@@ -63,18 +64,19 @@ export const ToggleRow = ({
     }}
     style={[s.row, flush && { paddingHorizontal: 0, paddingVertical: 0 }]}
   >
-    <IconTile icon={icon} tone={tone} round />
+    <Icon name={icon} size={24} color={tone && tone !== 'surface' && tone !== 'primary' && tone !== 'neutral' ? c[tone] : c.textMuted} />
     <View style={{ flex: 1 }}>
-      <AppText variant="heading">{title}</AppText>
+      <AppText variant="row">{title}</AppText>
       {detail && (
-        <AppText variant="caption" muted>
+        <AppText variant="note" muted>
           {detail}
         </AppText>
       )}
     </View>
     <Switch on={value} />
   </Pressable>
-);
+  );
+};
 
 /** Pregunta que se abre: la flecha gira y el resto de la lista se acomoda. */
 export const Accordion = ({ title, children }: { title: string; children: ReactNode }) => {
@@ -88,7 +90,7 @@ export const Accordion = ({ title, children }: { title: string; children: ReactN
   return (
     <Animated.View layout={LinearTransition.duration(motion.base).easing(easeOut)} style={{ overflow: 'hidden' }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={s.question}>
-        <AppText style={{ flex: 1 }}>{title}</AppText>
+        <AppText variant="row" style={{ flex: 1 }}>{title}</AppText>
         <Animated.View style={chevron}>
           <Icon name="chevron-down" size={20} color={c.textMuted} />
         </Animated.View>
@@ -146,7 +148,7 @@ export const Slider = ({
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
         style={s.slider}
       >
-        <View style={[s.rail, { backgroundColor: c.surfaceAlt, borderColor: c.borderStrong }]} />
+        <View style={[s.rail, { backgroundColor: c.track, borderColor: 'transparent' }]} />
         <View style={[s.railFill, { backgroundColor: c.primary, width: x }]} />
         <View style={[s.knob, { backgroundColor: c.primary, borderColor: c.surface, transform: [{ translateX: x - KNOB / 2 }] }]} />
       </View>
@@ -159,17 +161,17 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    minHeight: TOUCH,
+    minHeight: 64,
     paddingHorizontal: space.lg,
-    paddingVertical: space.md,
+    paddingVertical: space.sm,
   },
-  track: { width: TRACK, height: 28, borderRadius: radius.pill, borderWidth: 1, justifyContent: 'center', paddingHorizontal: 3 },
+  track: { width: TRACK, height: 32, borderRadius: radius.pill, justifyContent: 'center', paddingHorizontal: 4 },
   thumb: { width: THUMB, height: THUMB, borderRadius: radius.pill },
   question: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    minHeight: TOUCH + 4,
+    minHeight: 60,
     paddingHorizontal: space.lg,
     paddingVertical: space.sm,
   },

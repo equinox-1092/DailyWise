@@ -12,6 +12,8 @@ export interface FileSharer {
   shareText(fileName: string, mimeType: string, content: string): Promise<void>;
   /** Convierte HTML en PDF y lo comparte. */
   sharePdf(fileName: string, html: string): Promise<void>;
+  /** Abre la vista previa del sistema, desde donde se imprime o se guarda como PDF en el teléfono. */
+  previewPdf(html: string): Promise<void>;
   /** Abre el selector de archivos. null si el usuario cancela. Lanza ARCHIVO_MUY_GRANDE si pasa de maxBytes. */
   pickText(maxBytes: number): Promise<string | null>;
 }

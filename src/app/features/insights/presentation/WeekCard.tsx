@@ -3,52 +3,30 @@ import { categoryLabel } from '@/app/features/categories/presentation/category-l
 import type { WeekInsights } from '@/app/features/insights/application/insights';
 import type { Advice } from '@/app/features/insights/domain/advice';
 import { t } from '@/app/shared/i18n';
-import { AmountText } from '@/app/shared/presentation/components/amount-text';
 import { BarChart, LegendDot } from '@/app/shared/presentation/components/charts';
-import { EmptyState, Notice, Pill } from '@/app/shared/presentation/components/feedback';
-import { AppText, Card, Icon, type IconName, Row, type Tone, toneOf } from '@/app/shared/presentation/components/primitives';
+import { EmptyState } from '@/app/shared/presentation/components/feedback';
+import { AppText, Card, type IconName, ListGroup, ListRow, Row, type Tone } from '@/app/shared/presentation/components/primitives';
 import { daysText, formatMoney, fullDate, weekInitials } from '@/app/shared/presentation/format/format';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
-type Tip = { tone: Tone; icon: IconName; text: string };
+type Tip = { tone: Tone; icon: IconName; title: string; detail?: string };
 
-/** SEMANA_SUBE y SEMANA_BAJA no salen aquí: la etiqueta de cambio y las dos tarjetas ya lo dicen. */
+/** SEMANA_SUBE y SEMANA_BAJA no salen aquí: la cifra de arriba y las dos primeras filas ya lo dicen. */
 const tipOf = (a: Advice, name: (id: number) => string): Tip | null => {
   if (a.kind === 'RITMO_CATEGORIA')
     return {
       tone: 'warn',
       icon: 'speedometer',
-      text: t('{name}: a este ritmo llegas a {projected} de {budget}. Quedan {left} para {days}.', {
-        name: name(a.categoryId),
+      title: t('{name} va rápido', { name: name(a.categoryId) }),
+      detail: t('A este ritmo llegas a {projected} de {budget}. Quedan {left} para {days}', {
         projected: formatMoney(a.projectedCents),
         budget: formatMoney(a.budgetCents),
         left: formatMoney(a.budgetCents - a.spentCents),
         days: daysText(a.daysLeft),
       }),
     };
-  if (a.kind === 'INNECESARIO_SEMANA')
-    return { tone: 'warn', icon: 'cart-remove', text: t('{amount} en gastos innecesarios esta semana.', { amount: formatMoney(a.unnecessaryCents) }) };
+  if (a.kind === 'INNECESARIO_SEMANA') return { tone: 'warn', icon: 'alert-outline', title: t('{amount} en gastos innecesarios', { amount: formatMoney(a.unnecessaryCents) }) };
   return null;
-};
-
-const ChangeCard = ({ tone, icon, title, name, detail }: { tone: 'good' | 'warn'; icon: IconName; title: string; name: string; detail: string }) => {
-  const look = toneOf(useTheme(), tone);
-  return (
-    <Card tone={tone} style={{ flex: 1, gap: space.xs }}>
-      <Row gap={space.xs}>
-        <Icon name={icon} size={16} color={look.icon} />
-        <AppText variant="caption" color={look.fg} style={{ flex: 1 }}>
-          {title}
-        </AppText>
-      </Row>
-      <AppText variant="heading" color={look.fg} numberOfLines={2}>
-        {name}
-      </AppText>
-      <AppText variant="caption" money color={look.fg}>
-        {detail}
-      </AppText>
-    </Card>
-  );
 };
 
 /** Semana de lunes a hoy contra los mismos días de la semana pasada. */
@@ -59,33 +37,38 @@ export const WeekCard = ({ data }: { data: WeekInsights }) => {
     return <EmptyState icon="chart-bar" title={t('Sin gastos esta semana')} body={t('Registra uno para ver tu semana.')} />;
 
   const name = (id: number) => (categoryNames[id] ? categoryLabel(categoryNames[id]) : t('Otra categoría'));
-  const percent = week.previousDailyCents > 0 ? Math.round((week.changeCents / week.previousDailyCents) * 100) : null;
   const initials = weekInitials();
   const tips = advice.map((a) => tipOf(a, name)).filter((x) => x !== null);
+  const change = Math.abs(week.changeCents);
+  /** Sin semana anterior no hay con qué comparar: manda lo gastado. */
+  const figure =
+    week.previousDailyCents === 0
+      ? { label: t('Esta semana gastaste'), text: formatMoney(week.dailyCents) }
+      : change === 0
+        ? { label: t('Igual que la semana pasada'), text: formatMoney(week.dailyCents) }
+        : {
+            label: t('Frente a la semana pasada, llevas'),
+            text: week.changeCents > 0 ? t('{amount} más', { amount: formatMoney(change) }) : t('{amount} menos', { amount: formatMoney(change) }),
+          };
   return (
     <>
+      <View style={{ alignItems: 'center', gap: space.xs, paddingVertical: space.sm }}>
+        <AppText muted style={{ textAlign: 'center' }}>
+          {figure.label}
+        </AppText>
+        <AppText variant="display" money numberOfLines={1} adjustsFontSizeToFit>
+          {figure.text}
+        </AppText>
+        <AppText variant="note" muted money style={{ textAlign: 'center' }}>
+          {week.fixedCents > 0
+            ? t('Sin contar {amount} de pagos fijos', { amount: formatMoney(week.fixedCents) })
+            : t('De lunes a hoy, frente a los mismos días')}
+        </AppText>
+      </View>
       <Card>
-        <View>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <AppText variant="heading" style={{ flex: 1 }}>
-              {t('Gasto semanal')}
-            </AppText>
-            {percent !== null && (
-              <Pill
-                tone={percent > 0 ? 'warn' : 'good'}
-                icon={percent > 0 ? 'trending-up' : percent < 0 ? 'trending-down' : 'equal'}
-                text={`${percent > 0 ? '+' : percent < 0 ? '−' : ''}${Math.abs(percent)} %`}
-              />
-            )}
-          </Row>
-          <AmountText variant="display" text={formatMoney(week.dailyCents)} />
-          <AppText variant="caption" muted money>
-            {week.fixedCents > 0
-              ? t('Sin contar {amount} de pagos fijos', { amount: formatMoney(week.fixedCents) })
-              : t('De lunes a hoy, frente a los mismos días')}
-          </AppText>
-        </View>
         <BarChart
+          height={180}
+          before
           data={days.map((d, i) => ({
             label: initials[i],
             current: d.currentCents,
@@ -97,36 +80,34 @@ export const WeekCard = ({ data }: { data: WeekInsights }) => {
             }),
           }))}
         />
-        <Row gap={space.lg} style={{ justifyContent: 'center' }}>
-          <LegendDot color={c.primary} label={t('Esta semana')} />
-          <LegendDot color={c.borderStrong} label={t('Anterior')} />
+        <Row gap={space.lg} style={{ justifyContent: 'center', flexWrap: 'wrap', rowGap: space.xs }}>
+          <LegendDot color={c.primary} label={t('Esta, {amount}', { amount: formatMoney(week.dailyCents) })} />
+          <LegendDot color={c.track} label={t('Anterior, {amount}', { amount: formatMoney(week.previousDailyCents) })} />
         </Row>
       </Card>
-      {(week.biggestDrop || week.biggestRise) && (
-        <Row gap={space.md} style={{ alignItems: 'stretch' }}>
+      {(week.biggestDrop || week.biggestRise || tips.length > 0) && (
+        <ListGroup>
           {week.biggestDrop && (
-            <ChangeCard
-              tone="good"
+            <ListRow
               icon="trending-down"
-              title={t('Mejoraste en')}
-              name={name(week.biggestDrop.categoryId)}
+              tone="good"
+              title={t('Mejoraste en {name}', { name: name(week.biggestDrop.categoryId) })}
               detail={t('{amount} menos', { amount: formatMoney(week.biggestDrop.dropCents) })}
             />
           )}
           {week.biggestRise && (
-            <ChangeCard
+            <ListRow
+              icon="trending-up"
               tone="warn"
-              icon="alert-outline"
-              title={t('Recorta en')}
-              name={name(week.biggestRise.categoryId)}
+              title={t('Recorta en {name}', { name: name(week.biggestRise.categoryId) })}
               detail={t('{amount} más', { amount: formatMoney(week.biggestRise.riseCents) })}
             />
           )}
-        </Row>
+          {tips.map((tip) => (
+            <ListRow key={tip.icon} icon={tip.icon} tone={tip.tone} title={tip.title} detail={tip.detail} />
+          ))}
+        </ListGroup>
       )}
-      {tips.map((tip) => (
-        <Notice key={tip.icon} {...tip} />
-      ))}
     </>
   );
 };

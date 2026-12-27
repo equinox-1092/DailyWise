@@ -29,7 +29,7 @@ export interface DetectionRepository {
   /** Deja de ser pendiente y pierde sus textos; queda la huella para no detectarlo otra vez. */
   resolve(userId: number, ids: readonly number[], status: 'CONFIRMADO' | 'DESCARTADO', at: number): Promise<void>;
   /** Deshace `resolve`. Los textos vienen de quien los tenía en pantalla. */
-  reopen(userId: number, pending: PendingMovement): Promise<void>;
+  reopen(userId: number, pending: readonly PendingMovement[]): Promise<void>;
   purgeResolvedBefore(timestamp: number): Promise<void>;
   clear(userId: number): Promise<void>;
 }

@@ -20,12 +20,15 @@ export const MethodPicker = ({
   method,
   cardId,
   isExpense = true,
+  hideLabel,
   onChange,
 }: {
   method: PaymentMethod;
   cardId: number | null;
   /** Un ingreso no se carga a una tarjeta. */
   isExpense?: boolean;
+  /** El título de la hoja ya lo pregunta. */
+  hideLabel?: boolean;
   onChange: (method: PaymentMethod, cardId: number | null) => void;
 }) => {
   const userId = useUserId();
@@ -33,7 +36,7 @@ export const MethodPicker = ({
   const active = useAsync(() => cards.active(userId), [userId]).data ?? [];
   return (
     <>
-      <AppText variant="label">{t('Método de pago')}</AppText>
+      {!hideLabel && <AppText variant="label">{isExpense ? t('¿Cómo pagaste?') : t('¿Cómo lo recibiste?')}</AppText>}
       <Choice
         options={PAYMENT_METHODS.map((m) => ({ value: m, label: t(METHOD_LABEL[m]), icon: METHOD_ICON[m] }))}
         value={method}
@@ -51,7 +54,7 @@ export const MethodPicker = ({
       )}
       {isExpense && method === 'CREDITO' && cardId === null && (
         <AppText variant="caption" muted>
-          {active.length > 0 ? t('Baja tu saldo hoy mismo.') : t('Baja tu saldo hoy mismo. Agrega tu tarjeta en Ajustes para que baje cuando la pagues.')}
+          {active.length > 0 ? t('Baja tu saldo hoy mismo') : t('Baja tu saldo hoy mismo. Agrega tu tarjeta en Perfil para que baje cuando la pagues.')}
         </AppText>
       )}
     </>

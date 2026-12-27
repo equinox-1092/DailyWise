@@ -61,4 +61,24 @@ export const sqliteCategoryRepository = (db: Db): CategoryRepository => ({
   async setArchived(userId, id, archived) {
     await db.runAsync('UPDATE categories SET archived = ? WHERE id = ? AND user_id = ?', archived ? 1 : 0, id, userId);
   },
+
+  async inUse(userId, id) {
+    const row = await db.getFirstAsync<{ used: number }>(
+      `SELECT EXISTS (SELECT 1 FROM movements WHERE user_id = ? AND category_id = ?)
+           OR EXISTS (SELECT 1 FROM fixed_payments WHERE user_id = ? AND category_id = ?) AS used`,
+      userId,
+      id,
+      userId,
+      id,
+    );
+    return row?.used === 1;
+  },
+
+  async remove(userId, id, to) {
+    if (to !== null) {
+      await db.runAsync('UPDATE movements SET category_id = ? WHERE user_id = ? AND category_id = ?', to, userId, id);
+      await db.runAsync('UPDATE fixed_payments SET category_id = ? WHERE user_id = ? AND category_id = ?', to, userId, id);
+    }
+    await db.runAsync('DELETE FROM categories WHERE id = ? AND user_id = ?', id, userId);
+  },
 });

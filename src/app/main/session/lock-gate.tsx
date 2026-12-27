@@ -33,7 +33,7 @@ export const LockGate = () => {
   if (!locked) return null;
   return (
     <>
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: c.scene }]} />
       {/* Un Modal, para quedar también encima de las hojas abiertas. Espera a la intro: la taparía. */}
       <Modal visible={introDone} animationType="none" onRequestClose={() => BackHandler.exitApp()} statusBarTranslucent navigationBarTranslucent>
         <LockScreen />

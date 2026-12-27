@@ -31,6 +31,14 @@ const clearTables = async (db: Db, userId: number) => {
 export const sqliteBackupRepository = (db: Db): BackupRepository => ({
   clear: (userId) => clearTables(db, userId),
 
+  async photoCount(userId) {
+    const row = await db.getFirstAsync<{ count: number }>(
+      'SELECT COUNT(*) AS count FROM movements WHERE user_id = ? AND deleted_at IS NULL AND receipt IS NOT NULL',
+      userId,
+    );
+    return row?.count ?? 0;
+  },
+
   async read(userId) {
     const all = <T>(sql: string) => db.getAllAsync<T>(sql, userId);
     const [settings, help, categories, payments, occurrences, movements, goals, savings, snapshots, confirmations, closures, cards, cardPayments, debts, debtPayments] = await Promise.all([
