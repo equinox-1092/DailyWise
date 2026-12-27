@@ -85,6 +85,18 @@ export const intro = {
   reducedHold: 900,
 } as const;
 
+/** Bienvenida al ingresar o crear la cuenta (ms). Total: hold + exitMs = 1.7 s (tocar la salta). */
+export const entry = {
+  markHeight: 96, // alto de la D
+  coverMs: 180, // el verde tapa el formulario
+  markAt: 100,
+  markMs: 420,
+  flameAt: 380,
+  flameMs: 400,
+  hold: 1050,
+  exitMs: 650, // se entra por el hueco de la D
+} as const;
+
 /** Animación de carga (ms). */
 export const loader = {
   size: 112,

@@ -14,6 +14,7 @@ import type { FinancialProfile } from '@/app/features/budget/domain/financial-pr
 import { markAppOpened } from '@/app/main/app-icon';
 import { getContainer, type Container } from '@/app/main/container';
 import { t } from '@/app/shared/i18n';
+import { EntradaAnimada } from '@/app/shared/presentation/components/EntradaAnimada';
 import { IntroAnimada } from '@/app/shared/presentation/components/IntroAnimada';
 import { AppText, Button } from '@/app/shared/presentation/components/primitives';
 import { formatMoney } from '@/app/shared/presentation/format/format';
@@ -72,6 +73,8 @@ export default function RootLayout() {
   const hasProfile = profile !== null;
   const restoring = useAppStore((s) => s.restoring);
   const locked = useAppStore((s) => s.locked);
+  const entering = useAppStore((s) => s.entering);
+  const covered = showIntro || entering;
 
   const start = () => boot().then(setContainer, () => setFailed(true));
 
@@ -205,11 +208,11 @@ export default function RootLayout() {
       <ReducedMotionConfig mode={reduceMotion ? ReduceMotion.Always : ReduceMotion.System} />
       {/* El acceso y el bloqueo son verdes: íconos claros ahí; en el resto, según el tema. */}
       <StatusBar style={!showIntro && (!signedIn || locked) ? 'light' : scheme === 'dark' ? 'light' : 'dark'} />
-      {/* Mientras dura la intro, la app de debajo no existe para TalkBack ni VoiceOver. */}
+      {/* Mientras dura la intro o la bienvenida, la app de debajo no existe para TalkBack ni VoiceOver. */}
       <View
         style={{ flex: 1 }}
-        importantForAccessibility={showIntro ? 'no-hide-descendants' : 'auto'}
-        accessibilityElementsHidden={showIntro}
+        importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
+        accessibilityElementsHidden={covered}
       >
         {app}
       </View>
@@ -220,6 +223,8 @@ export default function RootLayout() {
           onDone={() => setShowIntro(false)}
         />
       )}
+      {/* Solo al ingresar o crear la cuenta; con la sesión recordada no aparece. */}
+      {entering && <EntradaAnimada onDone={useAppStore.getState().setEntered} />}
     </GestureHandlerRootView>
   );
 }

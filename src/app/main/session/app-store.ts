@@ -25,6 +25,8 @@ interface AppState {
   restoring: boolean;
   /** La intro de marca terminó (o no se reprodujo): las pantallas pueden empezar su entrada. */
   introDone: boolean;
+  /** Acaba de ingresar o de crear su cuenta: se reproduce la bienvenida sobre la siguiente pantalla. */
+  entering: boolean;
   /** Hay sesión, pero falta la huella o la contraseña para verla. */
   locked: boolean;
   /** Sube tras cada escritura: las pantallas que lo leen recargan sus datos. */
@@ -39,7 +41,8 @@ interface AppState {
   /** Último usuario/perfil no nulos: evitan fallos en el último render tras cerrar sesión. */
   lastUserId: number;
   lastProfile: FinancialProfile | null;
-  setSession: (s: { user: User | null; profile: FinancialProfile | null }) => void;
+  setSession: (s: { user: User | null; profile: FinancialProfile | null }, entering?: boolean) => void;
+  setEntered: () => void;
   setProfile: (profile: FinancialProfile) => void;
   setRestoring: (restoring: boolean) => void;
   setIntroDone: (done: boolean) => void;
@@ -55,6 +58,7 @@ export const useAppStore = create<AppState>((set) => ({
   profile: null,
   restoring: false,
   introDone: false,
+  entering: false,
   locked: false,
   dataVersion: 0,
   toast: null,
@@ -64,9 +68,10 @@ export const useAppStore = create<AppState>((set) => ({
   noticesFailed: false,
   lastUserId: 0,
   lastProfile: null,
-  setSession: (s) =>
+  setSession: (s, entering = false) =>
     set((st) => ({
       ...s,
+      entering,
       // Al salir se olvida; al entrar decide a dónde se va.
       restoring: s.user !== null && st.restoring,
       locked: false,
@@ -83,6 +88,7 @@ export const useAppStore = create<AppState>((set) => ({
   setRestoring: (restoring) => set({ restoring }),
   /** null: no se pudo calcular. Se conserva la anterior para no parpadear. */
   setStreak: (streak) => set((st) => ({ streak: streak ?? st.streak, streakFailed: streak === null })),
+  setEntered: () => set({ entering: false }),
   setIntroDone: (introDone) => set({ introDone }),
   setLocked: (locked) => set({ locked }),
   invalidate: () => set((st) => ({ dataVersion: st.dataVersion + 1 })),

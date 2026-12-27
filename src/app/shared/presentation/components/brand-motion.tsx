@@ -57,7 +57,7 @@ export const BrandLoader = ({ size = loader.size }: { size?: number }) => {
 };
 
 /** Espera que bloquea la pantalla (entrar, restaurar un respaldo). Tampoco aparece si termina enseguida. */
-export const LoadingOverlay = ({ visible, label }: { visible: boolean; label: string }) => {
+export const LoadingOverlay = ({ visible, label, scene = false }: { visible: boolean; label: string; /** Sobre el verde del acceso, para seguir en la bienvenida sin cambio de fondo. */ scene?: boolean }) => {
   const c = useTheme();
   const [shown, setShown] = useState(false);
   useEffect(() => {
@@ -72,9 +72,9 @@ export const LoadingOverlay = ({ visible, label }: { visible: boolean; label: st
   return (
     // Atrás no hace nada: la operación ya está en marcha.
     <Modal visible transparent animationType="fade" onRequestClose={() => undefined} statusBarTranslucent navigationBarTranslucent>
-      <View accessibilityViewIsModal accessibilityLiveRegion="polite" style={[s.center, s.overlay, { backgroundColor: c.bg }]}>
+      <View accessibilityViewIsModal accessibilityLiveRegion="polite" style={[s.center, s.overlay, { backgroundColor: scene ? c.scene : c.bg }]}>
         <BrandLoader />
-        <AppText variant="heading">{label}</AppText>
+        <AppText variant="heading" color={scene ? c.onScene : undefined}>{label}</AppText>
       </View>
     </Modal>
   );

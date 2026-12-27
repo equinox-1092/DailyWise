@@ -46,7 +46,7 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 ## Brand
 
 - The mark is a D with a flame inside. On a tile it uses **fixed brand colors** (`brand`): teal `#0F766E`, deep teal `#0A524C`, flame `#F59E0B`. Without a tile the D uses `primary`, because the brand teal is too dark on the dark background.
-- The mark appears on the icon, the notification icon, the splash, the intro (2.5 s, every time the app opens, skipped on tap), the loading animation, the headers and the welcome screen.
+- The mark appears on the icon, the notification icon, the splash, the intro (2.5 s, every time the app opens, skipped on tap), the sign-in welcome, the loading animation, the headers and the welcome screen.
 - **The raised logo** (`brand-badge.tsx`) is used by the splash, the intro, the loading animation and the welcome screen. It is a still plate (`badge.webp`) with only the flame area animated on top, from two WebP frame sheets: `badge-flame-ignite.webp` (32 frames, the flame lights) and `badge-flame-loop.webp` (78 frames, the flame sways). The frames come from video, but the app has no video player. The alpha works on both themes, and reduced motion shows one still frame.
 - Everything else in the brand stays in vectors: icons and headers.
 - Four small 3D illustrations (`empty-*.webp`) replace the icon when Metas, Deudas, Tarjetas or Movimientos have nothing yet; a search or filter without results keeps its icon.
@@ -120,8 +120,9 @@ Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with 
 | Setup and tutorial steps | The new step slides over the old one; header and footer stay still | Forward or back, never an empty screen |
 | Movement rows | Swipe left to delete, right to repeat today, both with undo | Shortcut; editing also does both |
 | Intro | The logo grows and its flame lights, the brand green spreads from it as a circle, the name appears, and a circle opens onto the app. With reduced motion, a still logo that fades | Presents the brand while data loads, and links it to the first screen |
+| Welcome (`EntradaAnimada`) | Only after signing in or creating an account (1.7 s, skipped on tap): the D and its flame assemble on the brand green, then the camera goes through the opening of the D into the next screen. With reduced motion, a still logo that fades | Marks the way into the account and covers the screen change |
 | `Skeleton` | Gray blocks shaped like the cards about to arrive, still at first, with one soft opacity pulse after 1 s; no pulse with reduced motion | The screen is loading and nothing will jump; hidden for the first 120 ms so short waits do not flash |
-| `LoadingOverlay` | The logo stays still and its flame sways, in a loop | Something that blocks the screen is taking a while; hidden for the first 300 ms |
+| `LoadingOverlay` | The logo stays still and its flame sways, in a loop; on the brand green while signing in, so the welcome follows without a color change | Something that blocks the screen is taking a while; hidden for the first 300 ms |
 | Start and lock screens | The flame inside the ring of marks sways, and the marks light one by one (900 ms) | Presents the idea: one figure a day |
 | Day ring | Fills when it mounts (900 ms), then follows the figure | Draws how much is left |
 | Date wheel | Follows the finger with inertia and ticks on each value | You feel each step |

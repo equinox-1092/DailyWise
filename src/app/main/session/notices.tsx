@@ -51,7 +51,7 @@ export const SessionEffects = () => {
   const { budget, detections, inbox, notifier } = useContainer();
   const userId = useAppStore((s) => s.user?.id);
   const profile = useAppStore((s) => s.profile);
-  const introDone = useAppStore((s) => s.introDone);
+  const introDone = useAppStore((s) => s.introDone && !s.entering);
   const dataVersion = useAppStore((s) => s.dataVersion);
   const streak = useAppStore((s) => s.streak?.current);
   const lang = usePrefs((p) => p.lang);

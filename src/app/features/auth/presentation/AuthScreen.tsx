@@ -84,6 +84,7 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
   const restoring = useAppStore((s) => s.restoring);
   const setRestoring = useAppStore((s) => s.setRestoring);
   const introDone = useAppStore((s) => s.introDone);
+  const entering = useAppStore((s) => s.entering);
   const [mode, setMode] = useState<Mode>(initialMode);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -165,8 +166,9 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
       // "Mantener sesión" apagado: la sesión sigue abierta ahora, pero no se recuerda al reabrir la app.
       if (!isRegister && !keep) await auth.logout();
       const state = await onboarding.state(user.id);
-      // La transición a la siguiente pantalla es un fundido del navegador.
-      setSession({ user, profile: state.profile });
+      Keyboard.dismiss();
+      // La bienvenida tapa el cambio a la siguiente pantalla.
+      setSession({ user, profile: state.profile }, true);
     } catch (e) {
       fail(toError(e));
       setBusy(false);
@@ -282,7 +284,7 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
           </Animated.View>
         </ScrollView>
       </KeyboardAvoidingView>
-      <LoadingOverlay visible={busy} label={isRegister ? t('Creando tu cuenta') : t('Entrando')} />
+      <LoadingOverlay scene visible={busy && !entering} label={isRegister ? t('Creando tu cuenta') : t('Entrando')} />
     </View>
   );
 };
