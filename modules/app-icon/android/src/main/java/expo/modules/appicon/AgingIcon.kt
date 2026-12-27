@@ -15,6 +15,9 @@ internal object AgingIcon {
   private const val PREFS = "app_icon"
   private const val LAST_OPENED = "last_opened"
 
+  /** Escrito y no leído de la clase: en el release, R8 la renombra y la deja sin paquete. */
+  private const val ALIASES = "expo.modules.appicon"
+
   /** Días sin abrir la app desde los que se ve cada ícono. */
   private val PHASES = listOf(0L to "IconoNormal", 3L to "IconoPolvo", 7L to "IconoFisuras", 14L to "IconoRoto")
 
@@ -35,7 +38,7 @@ internal object AgingIcon {
   private fun show(context: Context, phase: Pair<Long, String>) {
     val pm = context.packageManager
     val changes = PHASES.mapNotNull { (_, name) ->
-      val component = ComponentName(context.packageName, "${AgingIcon::class.java.`package`!!.name}.$name")
+      val component = ComponentName(context.packageName, "$ALIASES.$name")
       val current = pm.getComponentEnabledSetting(component)
       val enabled = current == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
         (current == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && name == PHASES.first().second)
