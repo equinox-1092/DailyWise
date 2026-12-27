@@ -42,7 +42,7 @@ interface AppState {
   setSession: (s: { user: User | null; profile: FinancialProfile | null }) => void;
   setProfile: (profile: FinancialProfile) => void;
   setRestoring: (restoring: boolean) => void;
-  setIntroDone: () => void;
+  setIntroDone: (done: boolean) => void;
   setLocked: (locked: boolean) => void;
   setStreak: (streak: StreakSummary | null) => void;
   invalidate: () => void;
@@ -83,7 +83,7 @@ export const useAppStore = create<AppState>((set) => ({
   setRestoring: (restoring) => set({ restoring }),
   /** null: no se pudo calcular. Se conserva la anterior para no parpadear. */
   setStreak: (streak) => set((st) => ({ streak: streak ?? st.streak, streakFailed: streak === null })),
-  setIntroDone: () => set({ introDone: true }),
+  setIntroDone: (introDone) => set({ introDone }),
   setLocked: (locked) => set({ locked }),
   invalidate: () => set((st) => ({ dataVersion: st.dataVersion + 1 })),
   showToast: (t) => set({ toast: { ...t, id: Date.now() } }),

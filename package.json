@@ -1,6 +1,6 @@
 {
   "name": "dailywise",
-  "version": "1.10.6",
+  "version": "1.10.7",
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/poppins": "^0.4.1",

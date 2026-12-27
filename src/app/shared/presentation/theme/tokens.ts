@@ -65,24 +65,23 @@ export const spring = {
 } as const;
 
 /**
- * Introducción (ms). Total: hold + exitMs = 3 s, para que se alcance a ver (tocar la salta).
+ * Introducción (ms). Total: hold + exitMs = 2.5 s (tocar la salta).
  * El splash nativo muestra el logo apagado a markSize × startScale (imageWidth en app.json = 96),
  * así el primer cuadro de la intro coincide con él y no hay salto.
  */
 export const intro = {
   markSize: 120,
   startScale: 0.8,
-  lockupScale: 0.46, // tamaño del símbolo junto al nombre
-  lockupGap: 12,
-  wordWidth: 185, // "DailyWise" en type.wordmark, sin escalar
-  flameAt: 200,
-  flameMs: 1100,
-  slideAt: 1150,
-  textAt: 1350,
-  wiseAt: 1650,
-  total: 2550,
-  hold: 2600,
-  exitMs: 400,
+  wordY: 80, // del centro del logo al del nombre
+  flameAt: 100,
+  flameMs: 800,
+  coverAt: 850, // el verde de la marca crece desde el logo
+  coverMs: 500,
+  textAt: 1150,
+  wiseAt: 1330,
+  total: 1850,
+  hold: 2050,
+  exitMs: 450, // el círculo se abre sobre la app
   reducedHold: 900,
 } as const;
 

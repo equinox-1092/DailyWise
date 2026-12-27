@@ -30,9 +30,6 @@ import { palettes } from '@/app/shared/presentation/theme/tokens';
 markJsStart();
 void SplashScreen.preventAutoHideAsync();
 
-/** La intro se reproduce una vez por proceso: al abrir la app desde cero, no al volver de segundo plano. */
-let introPlayed = false;
-
 const boot = async (): Promise<Container> => {
   const container = await getContainer();
   const user = await container.auth.restore();
@@ -64,10 +61,11 @@ export default function RootLayout() {
   const palette = scheme === 'dark' ? palettes.dark : palettes.light;
   const [container, setContainer] = useState<Container | null>(null);
   const [failed, setFailed] = useState(false);
-  const [showIntro, setShowIntro] = useState(!introPlayed);
+  // La intro se reproduce cada vez que la app se abre; volver de segundo plano no es abrirla.
+  const [showIntro, setShowIntro] = useState(true);
   const setIntroDone = useAppStore((s) => s.setIntroDone);
   useEffect(() => {
-    if (!showIntro) setIntroDone();
+    setIntroDone(!showIntro);
   }, [showIntro, setIntroDone]);
   const user = useAppStore((s) => s.user);
   const profile = useAppStore((s) => s.profile);
@@ -200,7 +198,7 @@ export default function RootLayout() {
     );
   }
 
-  // La app se monta debajo de la intro mientras esta se reproduce; la intro solo se desvanece encima.
+  // La app se monta debajo de la intro mientras esta se reproduce; la intro se abre en círculo sobre ella.
   if (!fontsReady) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: palette.bg }}>
@@ -219,10 +217,7 @@ export default function RootLayout() {
         <IntroAnimada
           ready={container !== null || failed}
           onShown={() => void SplashScreen.hideAsync()}
-          onDone={() => {
-            introPlayed = true;
-            setShowIntro(false);
-          }}
+          onDone={() => setShowIntro(false)}
         />
       )}
     </GestureHandlerRootView>
