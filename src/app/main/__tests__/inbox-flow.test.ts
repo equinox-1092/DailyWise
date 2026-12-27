@@ -43,10 +43,10 @@ describe('aviso tras guardar un gasto', () => {
   const food = { name: 'Comida', monthlyBudgetCents: 10_000 };
   const after = (remainingCents: number, categorySpentCents: number, nearLimit = false) => ({ remainingCents, categorySpentCents, nearLimit });
   it.each([
-    ['normal', null, 'Gasto guardado', 'S/ 16.00 · Comida'],
+    ['normal', null, 'Gasto guardado', 'S/ 16.00, Comida'],
     ['cerca del límite', after(800, 1_600, true), 'Cerca del límite de hoy', 'Gasto de S/ 16.00 guardado. Te quedan S/ 8.00.'],
     ['pasado del día', after(-500, 1_600), 'Te pasaste del límite de hoy', 'Gasto de S/ 16.00 guardado. Te pasaste por S/ 5.00.'],
     ['cruza la categoría', after(900, 10_100), 'Superaste el presupuesto de Comida', 'Gasto de S/ 16.00 guardado.'],
-    ['la categoría ya estaba pasada', after(900, 20_000), 'Gasto guardado', 'S/ 16.00 · Comida'],
+    ['la categoría ya estaba pasada', after(900, 20_000), 'Gasto guardado', 'S/ 16.00, Comida'],
   ])('%s', (_name, state, message, detail) => expect(savedExpenseToast(1_600, food, state)).toMatchObject({ message, detail }));
 });

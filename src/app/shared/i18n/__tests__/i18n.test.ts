@@ -14,7 +14,7 @@ const sources = (dir: string): string[] =>
 /** Textos literales dentro de t(...) y msg(...). */
 const CALL = /\b(?:t|msg)\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")/g;
 const keys = new Set(
-  sources(SRC).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(CALL)].map((m) => (m[1] ?? m[2]).replace(/\\(.)/g, '$1'))),
+  sources(SRC).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(CALL)].map((m) => (m[1] ?? m[2]).replace(/\\(.)/g, (_, c: string) => (c === 'n' ? '\n' : c)))),
 );
 const vars = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 

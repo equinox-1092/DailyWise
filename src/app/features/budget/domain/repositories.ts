@@ -11,7 +11,6 @@ export interface ProfileState {
 export interface ProfileRepository {
   get(userId: number): Promise<ProfileState>;
   save(userId: number, profile: FinancialProfile): Promise<void>;
-  markTutorialSeen(userId: number, seen: boolean): Promise<void>;
 }
 
 /** Consultas agregadas para el presupuesto. Todas calculadas con SQL. */
@@ -46,5 +45,5 @@ export interface SavingsRepository {
   /** Ahorro del mes (sin metas) con fecha < before. */
   monthlyBefore(userId: number, month: MonthKey, before: LocalDate): Promise<Cents>;
   /** Aportes y retiros de una meta, en orden de fecha. */
-  goalEntries(userId: number, goalId: number): Promise<{ date: LocalDate; amountCents: Cents }[]>;
+  goalEntries(userId: number): Promise<{ goalId: number; date: LocalDate; amountCents: Cents }[]>;
 }

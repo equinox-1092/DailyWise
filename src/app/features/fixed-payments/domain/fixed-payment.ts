@@ -130,7 +130,7 @@ export const newOccurrence = (payment: Pick<FixedPayment, 'id' | 'amountCents' |
 };
 
 /** Próximo vencimiento desde `today`. null si el pago ya terminó. */
-export const nextDueDate = (payment: FixedPayment, today: LocalDate): LocalDate | null => {
+export const nextDueDate = (payment: Parameters<typeof dueDatesBetween>[0], today: LocalDate): LocalDate | null => {
   const month = monthOf(today);
   // Hasta 13 meses: el primer vencimiento puede estar a 366 días.
   return dueDatesBetween(payment, month, addMonths(month, 13)).find((date) => date >= today) ?? null;

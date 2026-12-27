@@ -28,6 +28,12 @@ export const centsToInput = (cents: Cents | null | undefined): string => {
   return decimals === 0 ? String(cents / 100) : `${Math.floor(cents / 100)}.${String(decimals).padStart(2, '0')}`;
 };
 
+/** Lo que se va escribiendo en el teclado de montos, con separador de miles: "1234.5" → "S/ 1,234.5". */
+export const typedMoney = (text: string): string => {
+  const [int, dec] = (text || '0').split('.');
+  return `S/ ${groupThousands(int)}${dec === undefined ? '' : `.${dec}`}`;
+};
+
 export const formatPercent = (bp: number): string => {
   const value = bp / 100;
   return `${Number.isInteger(value) ? value : value.toFixed(1)} %`;
@@ -62,6 +68,36 @@ const weekdayOf = (date: LocalDate): string => {
   const [y, m, d] = date.split('-').map(Number);
   return WEEKDAYS[getLang()][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 };
+
+/** Meses en minúscula en español ("mayo") y con mayúscula en inglés. */
+export const monthNames = (): string[] => (getLang() === 'en' ? MONTHS.en : MONTHS.es.map((m) => m.toLowerCase()));
+
+/** "Lunes 21 de diciembre"; con el año solo si no es el actual. `field`: sin día de la semana y siempre con año. */
+export const longDate = (date: LocalDate, today: LocalDate, style: 'full' | 'short' | 'field' = 'full'): string => {
+  const [y, m, d] = date.split('-').map(Number);
+  const month = monthNames()[m - 1];
+  const year = style === 'field' || (style === 'full' && date.slice(0, 4) !== today.slice(0, 4));
+  if (getLang() === 'en') return `${style === 'full' ? `${weekdayOf(date)}, ` : ''}${month} ${d}${year ? `, ${y}` : ''}`;
+  return `${style === 'full' ? `${weekdayOf(date)} ` : ''}${d} de ${month}${year ? ` de ${y}` : ''}`;
+};
+
+/** Inicial del día de la semana. */
+export const weekdayShort = (date: LocalDate): string => weekdayOf(date).slice(0, 1);
+
+/** "Jueves 24": para una lista que ya dice de qué mes es. */
+export const weekdayDate = (date: LocalDate): string => `${weekdayOf(date)} ${Number(date.slice(8))}`;
+
+/** "diciembre", o "diciembre de 2025" si no es de este año. */
+export const monthInText = (month: MonthKey, current: MonthKey): string => {
+  const [y, m] = month.split('-');
+  const name = monthNames()[Number(m) - 1];
+  if (y === current.slice(0, 4)) return name;
+  return getLang() === 'en' ? `${name} ${y}` : `${name} de ${y}`;
+};
+
+/** "Diciembre", o "Diciembre 2025" si no es de este año. */
+export const monthTitle = (month: MonthKey, current: MonthKey): string =>
+  month.slice(0, 4) === current.slice(0, 4) ? monthLabel(month).split(' ')[0] : monthLabel(month);
 
 /** "Sábado 05/12/2026" */
 export const fullDate = (date: LocalDate): string => `${weekdayOf(date)} ${formatDate(date)}`;

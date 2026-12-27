@@ -1,140 +1,171 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, View } from 'react-native';
-import { type SetupDraft, type SetupStep, type StepErrors, setupSteps, validateStep } from '@/app/features/onboarding/domain/setup-draft';
-import { applyStepDefaults } from '@/app/features/onboarding/domain/setup-preview';
+import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
+import { resumePage, SETUP_PAGES, type SetupDraft, type SetupPage, STEP_OF, type StepErrors, validatePage } from '@/app/features/onboarding/domain/setup-draft';
+import { withSuggestions } from '@/app/features/onboarding/domain/setup-preview';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useContainer, useToday } from '@/app/main/session/container-context';
-import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
+import { parseAmountInput } from '@/app/shared/domain/money';
 import { t } from '@/app/shared/i18n';
-import { ErrorText, ProgressBar } from '@/app/shared/presentation/components/feedback';
-import { AppText, Button, IconButton, Row, Screen } from '@/app/shared/presentation/components/primitives';
+import { AmountKeypad, applyKey } from '@/app/shared/presentation/components/amount-keypad';
+import { BigAmount } from '@/app/shared/presentation/components/day-ring';
+import { ErrorText } from '@/app/shared/presentation/components/feedback';
+import { AppText, Button, IconButton, Press, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
-import { BalanceStep, CushionStep, EstimatesStep, FixedPaymentsStep, SavingsStep } from './expense-steps';
-import { ExpenseStyleStep, FixedIncomeStep, IncomeTypeStep, VariableIncomeStep } from './income-steps';
-import type { StepProps } from './step-kit';
-import { SummaryStep } from './SummaryStep';
+import { centsToInput, typedMoney } from '@/app/shared/presentation/format/format';
+import { radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { PaymentsPage } from './expense-steps';
+import { HowOften, PayDays, VariableFields } from './income-steps';
+import { NumberPage } from './NumberPage';
+import { errorFor, Question } from './step-kit';
 
-const STEP_VIEWS: Record<Exclude<SetupStep, 'RESUMEN'>, (p: StepProps) => React.ReactNode> = {
-  TIPO_INGRESO: IncomeTypeStep,
-  TIPO_GASTO: ExpenseStyleStep,
-  INGRESO_FIJO: FixedIncomeStep,
-  INGRESO_VARIABLE: VariableIncomeStep,
-  PAGOS_FIJOS: FixedPaymentsStep,
-  ESTIMADOS: EstimatesStep,
-  COLCHON: CushionStep,
-  SALDO: BalanceStep,
-  META: SavingsStep,
+/** Las tres preguntas; la cuarta pantalla es la respuesta. */
+const QUESTIONS = SETUP_PAGES.length - 1;
+
+const Progress = ({ at }: { at: number }) => {
+  const c = useTheme();
+  return (
+    <View accessible accessibilityLabel={t('Paso {n} de {total}', { n: at + 1, total: QUESTIONS })} style={{ flex: 1, flexDirection: 'row', gap: space.xs + 2 }}>
+      {Array.from({ length: QUESTIONS }, (_, i) => (
+        <View key={i} style={{ flex: 1, height: 6, borderRadius: radius.pill, backgroundColor: i <= at ? c.primary : c.track }} />
+      ))}
+    </View>
+  );
 };
 
-/** Configuración guiada: una pregunta por pantalla, avance visible y guardado automático para retomarla si se cierra la app. */
+const START: SetupDraft = { incomeType: 'FIJO', fixedIncome: { frequency: 'MENSUAL' } };
+
+const amountOf = (page: SetupPage, d: SetupDraft) => (page === 'INGRESO' ? d.fixedIncome?.amountCents : d.incomeType === 'VARIABLE' ? d.variableIncome?.availableCents : d.openingBalanceCents);
+
+/** Primeros pasos: tres preguntas y tu número. Se guarda sola en cada paso, para seguir donde quedó si se cierra la app. */
 export const SetupScreen = () => {
   const c = useTheme();
   const userId = useUserId();
   const { onboarding, notifier } = useContainer();
   const setProfile = useAppStore((s) => s.setProfile);
+  const setRestoring = useAppStore((s) => s.setRestoring);
   const today = useToday();
 
-  const [draft, setDraft] = useState<SetupDraft | null>(null);
-  const [step, setStep] = useState<SetupStep>('TIPO_INGRESO');
+  const [answers, setAnswers] = useState<SetupDraft | null>(null);
+  const [page, setPage] = useState<SetupPage>('INGRESO');
   const [forward, setForward] = useState(true);
   const [errors, setErrors] = useState<StepErrors>({});
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Texto del monto mientras se escribe: "12." no se pierde. El teclado se guarda para dar sitio a los días de cobro.
+  const [typed, setTyped] = useState('');
+  const [typing, setTyping] = useState(true);
   // Se aplica cuando el botón termina su animación: hacerlo antes desmontaría la pantalla.
   const done = useRef<FinancialProfile>(undefined);
 
+  const show = (next: SetupPage, d: SetupDraft) => {
+    setPage(next);
+    setTyped(centsToInput(amountOf(next, d)));
+    setTyping(next === 'SALDO' || amountOf(next, d) === undefined);
+    setErrors({});
+    setSaveError(null);
+  };
   useEffect(() => {
+    const open = (d: SetupDraft, at: SetupPage) => {
+      setAnswers(d);
+      show(at, d);
+    };
     onboarding.getDraft(userId).then(
-      (saved) => {
-        setDraft(saved?.draft ?? {});
-        if (saved) setStep(saved.step);
-      },
-      () => setDraft({}),
+      (saved) => open(saved?.draft.incomeType ? saved.draft : START, saved ? resumePage(saved.step, withSuggestions(saved.draft, today), today) : 'INGRESO'),
+      () => open(START, 'INGRESO'),
     );
     // Solo al montar: el borrador local manda desde aquí.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const steps = setupSteps(draft ?? {});
-  const index = Math.max(0, steps.indexOf(step));
-  const isSummary = step === 'RESUMEN';
-
-  const goTo = (next: SetupStep) => {
-    if (!draft) return;
-    const withDefaults = applyStepDefaults(next, draft, today);
-    setForward(steps.indexOf(next) > index);
-    setDraft(withDefaults);
-    setStep(next);
-    setErrors({});
-    setSaveError(null);
-    void onboarding.saveDraft(userId, next, withDefaults);
-  };
-  const back = () => {
-    if (index > 0) goTo(steps[index - 1]);
-    else if (router.canGoBack()) router.back();
+  const index = SETUP_PAGES.indexOf(page);
+  const goTo = (next: SetupPage, d = answers) => {
+    if (!d) return;
+    setForward(SETUP_PAGES.indexOf(next) > index);
+    show(next, d);
+    void onboarding.saveDraft(userId, STEP_OF[next], d);
   };
 
-  // El botón Atrás del teléfono retrocede una pregunta, no sale de la configuración.
+  // El botón Atrás del teléfono retrocede una pregunta, no sale de los primeros pasos.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (index === 0) return false;
-      back();
+      goTo(SETUP_PAGES[index - 1]);
       return true;
     });
     return () => sub.remove();
   });
 
-  if (!draft) return null;
+  if (!answers) return null;
 
+  const draft = withSuggestions(answers, today);
+  const variable = answers.incomeType === 'VARIABLE';
   const update = (patch: Partial<SetupDraft>) => {
-    setDraft((d) => ({ ...d, ...patch }));
+    setAnswers((d) => ({ ...d, ...patch }));
     setErrors({});
   };
+  const setAmount = (text: string) => {
+    setTyped(text);
+    const cents = parseAmountInput(text) ?? undefined;
+    if (page === 'INGRESO') update({ fixedIncome: { ...answers.fixedIncome, amountCents: cents } });
+    else if (variable) update({ variableIncome: { ...answers.variableIncome, availableCents: cents } });
+    else update({ openingBalanceCents: cents });
+  };
   const next = () => {
-    const found = validateStep(step, draft, today);
+    const found = validatePage(page, draft, today);
+    if (Object.keys(found).length === 0) return goTo(SETUP_PAGES[index + 1]);
     setErrors(found);
-    if (Object.keys(found).length === 0) goTo(steps[index + 1]);
+    // Falta algo que el teclado tapa.
+    if (!found.monto && !found.saldo) setTyping(false);
   };
   const finish = async () => {
     setSaveError(null);
+    const found = validatePage('NUMERO', draft, today);
+    setErrors(found);
+    const [field] = Object.keys(found);
+    if (field) {
+      setSaveError(errorFor(found, field) ?? null);
+      return false;
+    }
     done.current = await onboarding.completeSetup(userId, draft);
   };
 
-  const StepView = isSummary ? null : STEP_VIEWS[step];
-  const props: StepProps = { draft, update, errors, today };
-
+  const props = { draft: answers, update, errors, today };
+  const asksAmount = page === 'SALDO' || (page === 'INGRESO' && !variable);
+  const figure = (
+    <Press accessibilityLabel={t('Cambiar el monto, {amount}', { amount: typedMoney(typed) })} onPress={() => setTyping(true)} style={{ minHeight: 72, justifyContent: 'center' }}>
+      <BigAmount text={typedMoney(typed)} size={64} color={typed ? c.text : c.textMuted} />
+    </Press>
+  );
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior="padding">
       <Screen
-        page={{ id: step, forward }}
+        page={{ id: page, forward }}
         edges={['top', 'bottom']}
         header={
-          <View style={{ paddingHorizontal: space.page, paddingBottom: space.sm }}>
-            <Row style={{ justifyContent: 'space-between', marginLeft: -space.md }}>
-              <IconButton icon="arrow-left" label={t('Atrás')} onPress={back} />
-              <AppText variant="caption" muted>
-                {t('{n} de {total}', { n: index + 1, total: steps.length })}
-              </AppText>
-            </Row>
-            <ProgressBar ratio={(index + 1) / steps.length} />
-          </View>
+          <Row style={{ paddingHorizontal: space.sm, minHeight: 56 }}>
+            {index > 0 ? <IconButton icon="arrow-left" label={t('Atrás')} onPress={() => goTo(SETUP_PAGES[index - 1])} /> : <IconButton icon="backup-restore" label={t('Tengo un respaldo')} onPress={() => {
+                setRestoring(true);
+                router.push('/bienvenida');
+              }} />}
+            {page !== 'NUMERO' && <Progress at={index} />}
+            <View style={{ width: 48 }} />
+          </Row>
         }
         footer={
-          <>
-            <ErrorText text={saveError ?? (Object.keys(errors).length > 0 ? t('Revisa los campos marcados.') : null)} />
-            {isSummary ? (
+          page === 'NUMERO' ? (
+            <>
+              <ErrorText text={saveError} />
               <SaveButton
-                label={t('Listo')}
+                label={t('Ir a mi día')}
                 savedLabel={t('Todo listo')}
-                icon="check"
                 save={finish}
                 onSaved={() => {
                   if (!done.current) return;
                   // El guardia de rutas lleva a Inicio; el permiso se pide después, y solo si hay algo que recordar.
                   setProfile(done.current);
-                  if (draft.incomeType === 'FIJO' || (draft.fixedPayments ?? []).length > 0) {
+                  if (!variable || (draft.fixedPayments ?? []).length > 0) {
                     void notifier
                       .ensurePermission()
                       .then(() => onboarding.refreshReminders(userId))
@@ -143,13 +174,44 @@ export const SetupScreen = () => {
                 }}
                 onError={(e) => setSaveError(describeError(e))}
               />
-            ) : (
-              <Button label={t('Siguiente')} trailing="arrow-right" onPress={next} />
-            )}
-          </>
+            </>
+          ) : (
+            <>
+              {asksAmount && typing && <AmountKeypad onKey={(k) => setAmount(applyKey(typed, k))} />}
+              <Button label={page === 'SALDO' ? t('Ver mi número') : t('Seguir')} onPress={next} />
+              {page === 'PAGOS' && (answers.fixedPayments ?? []).length === 0 && <Button label={t('No pago nada fijo')} kind="ghost" onPress={next} />}
+            </>
+          )
         }
       >
-        <View style={{ gap: space.lg }}>{StepView ? <StepView {...props} /> : <SummaryStep {...props} goTo={goTo} />}</View>
+        {page === 'INGRESO' && (
+          <>
+            <Question title={t('¿Cuánto recibes?')} help={variable ? t('Tu número saldrá de lo que tengas hoy') : undefined} />
+            {!variable && figure}
+            <ErrorText text={!variable ? errorFor(errors, 'monto') : null} />
+            <HowOften
+              draft={answers}
+              update={(patch) => {
+                update(patch);
+                // Con el monto puesto, lo que sigue son los días: el teclado les deja el sitio.
+                if (typed) setTyping(false);
+              }}
+            />
+            {variable ? <VariableFields {...props} /> : <PayDays {...props} />}
+          </>
+        )}
+        {page === 'PAGOS' && <PaymentsPage {...props} />}
+        {page === 'SALDO' && (
+          <>
+            <Question title={t('¿Cuánto tienes hoy?')} />
+            {figure}
+            <ErrorText text={errorFor(errors, 'saldo')} />
+            <AppText muted style={{ textAlign: 'center' }}>
+              {t('Efectivo, bancos, Yape y Plin')}
+            </AppText>
+          </>
+        )}
+        {page === 'NUMERO' && <NumberPage {...props} draft={draft} answers={answers} goTo={goTo} />}
       </Screen>
     </KeyboardAvoidingView>
   );

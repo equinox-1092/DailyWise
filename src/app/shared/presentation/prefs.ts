@@ -14,6 +14,8 @@ export interface Prefs {
   reduceMotion: boolean;
   textSize: 'normal' | 'grande';
   reminders: { gastos: boolean; pagos: boolean; sueldo: boolean; resumen: boolean; detectados: boolean; respaldo: boolean };
+  /** Ya hubo una cuenta en este teléfono: al salir se va a ingresar y no a la presentación. */
+  hasAccount: boolean;
   /** Último respaldo creado por usuario (ms). */
   lastBackup: Record<number, number>;
   /** Ya se ofreció activar las notificaciones en Avisos. */
@@ -24,6 +26,10 @@ export interface Prefs {
   streakSeen: Record<number, number>;
   /** Pide la huella para entrar, por usuario. */
   bioLock: Record<number, boolean>;
+  /** Foto de perfil por usuario: nombre del archivo. */
+  photo: Record<number, string>;
+  /** Inicio muestra puntos en lugar de los montos. */
+  hideAmounts: boolean;
 }
 
 const KEY = 'dailywise.prefs';
@@ -33,11 +39,14 @@ const DEFAULTS: Prefs = {
   reduceMotion: false,
   textSize: 'normal',
   reminders: { gastos: false, pagos: true, sueldo: true, resumen: false, detectados: true, respaldo: true },
+  hasAccount: false,
   lastBackup: {},
   askedNotices: false,
   readNotices: {},
   streakSeen: {},
   bioLock: {},
+  photo: {},
+  hideAmounts: false,
 };
 
 const read = (): Prefs => {
@@ -70,8 +79,8 @@ export const setPrefs = (patch: Partial<Prefs>) => {
 /** Olvida lo de una cuenta borrada. SQLite puede dar su número a la siguiente, que heredaría sus avisos leídos y su racha. */
 export const forgetUser = (userId: number) => {
   const without = <T,>({ [userId]: _removed, ...rest }: Record<number, T>): Record<number, T> => rest;
-  const { lastBackup, readNotices, streakSeen, bioLock } = usePrefs.getState();
-  setPrefs({ lastBackup: without(lastBackup), readNotices: without(readNotices), streakSeen: without(streakSeen), bioLock: without(bioLock) });
+  const { lastBackup, readNotices, streakSeen, bioLock, photo } = usePrefs.getState();
+  setPrefs({ lastBackup: without(lastBackup), readNotices: without(readNotices), streakSeen: without(streakSeen), bioLock: without(bioLock), photo: without(photo), hasAccount: false });
 };
 
 /** El ajuste de la app o el del sistema. El hook de Reanimated solo conoce el del sistema. */
@@ -80,5 +89,5 @@ export const useReduceMotion = (): boolean => {
   return usePrefs((p) => p.reduceMotion) || system;
 };
 
-export const LARGE_TEXT = 1.18;
+const LARGE_TEXT = 1.18;
 export const useTextScale = (): number => usePrefs((p) => (p.textSize === 'grande' ? LARGE_TEXT : 1));

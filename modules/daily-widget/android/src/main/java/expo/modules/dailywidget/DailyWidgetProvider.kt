@@ -42,9 +42,9 @@ class DailyWidgetProvider : AppWidgetProvider() {
       views.setViewVisibility(R.id.daily_widget_add, if (data == null) View.GONE else View.VISIBLE)
       data?.let { views.setContentDescription(R.id.daily_widget_add, it.getString("addLabel")) }
 
-      context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-        views.setOnClickPendingIntent(R.id.daily_widget_root, activity(context, 0, it))
-      }
+      // Directo a la pantalla principal: la entrada del menú cambia con el ícono (modules/app-icon).
+      val open = Intent(Intent.ACTION_MAIN).setClassName(context.packageName, "${context.packageName}.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      views.setOnClickPendingIntent(R.id.daily_widget_root, activity(context, 0, open))
       val register = Intent(Intent.ACTION_VIEW, Uri.parse("dailywise://registrar")).setPackage(context.packageName)
       views.setOnClickPendingIntent(R.id.daily_widget_add, activity(context, 1, register))
       return views

@@ -1,38 +1,46 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
-import { BudgetBreakdown } from '@/app/features/budget/presentation/budget-breakdown';
-import { PendingBanner } from '@/app/features/detections/presentation/PendingBanner';
+import { StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
+import { BreakdownSheet } from '@/app/features/budget/presentation/budget-breakdown';
 import type { FixedOccurrence } from '@/app/features/fixed-payments/domain/fixed-payment';
-import { MovementRow } from '@/app/features/movements/presentation/MovementRow';
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer } from '@/app/main/session/container-context';
-import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
 import { monthOf } from '@/app/shared/domain/calendar';
 import { newRequestId } from '@/app/shared/domain/request-id';
 import { t } from '@/app/shared/i18n';
-import { Loading } from '@/app/shared/presentation/components/brand-motion';
-import { EmptyState, LoadError, Sheet } from '@/app/shared/presentation/components/feedback';
-import { AppText, Button, Card, Screen, SectionTitle, TextLink } from '@/app/shared/presentation/components/primitives';
+import { LoadError } from '@/app/shared/presentation/components/feedback';
+import { ListGroup, SmallButton, TextLink, useTabBarSpace } from '@/app/shared/presentation/components/primitives';
+import type { RobotMood } from '@/app/shared/presentation/components/robot';
+import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { formatMoney, monthLabel } from '@/app/shared/presentation/format/format';
+import { longDate } from '@/app/shared/presentation/format/format';
 import { reportHomeReady } from '@/app/shared/presentation/perf';
-import { space } from '@/app/shared/presentation/theme/tokens';
-import { MoneyCard, PaySheet, SalaryDueCard, StreakTiles, TodayCard, UpcomingPayments } from './home-cards';
+import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { useHomeMoney } from './hidden-amounts';
+import { HomeRow, PaySheet, RobotBanner, SavingsCard, TodayExpenses, UpcomingPayments } from './home-cards';
+import { CompactBar, HomeActions, HomeScene, OVERLAP, SceneStatusBar } from './home-scene';
+import { homeReaction } from './robot-mood';
 import { useNoSpend } from './use-no-spend';
 
 /** Cuántos gastos de hoy se ven aquí; el resto, en Movimientos. */
 const TODAY_ROWS = 4;
+/** Con estos ánimos el robot avisa de algo. */
+const WORRIED: RobotMood[] = ['desesperado', 'triste', 'duda'];
 
 export const HomeScreen = () => {
   const userId = useUserId();
   const profile = useProfile();
-  const { budget, categoryCatalog, dues, fixedPayments, movements, savings } = useContainer();
+  const { budget, categoryCatalog, detections, dues, fixedPayments, movements, savings } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
   const showToast = useAppStore((s) => s.showToast);
   const streak = useAppStore((s) => s.streak);
-  const streakFailed = useAppStore((s) => s.streakFailed);
   const confirmNoSpend = useNoSpend();
+  const c = useTheme();
+  const { money, say } = useHomeMoney();
+  const bottom = useTabBarSpace(false);
+  const y = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => y.set(e.contentOffset.y));
   const [explaining, setExplaining] = useState(false);
   const [picked, setPicked] = useState<FixedOccurrence | null>(null);
   // pagar: viene de un aviso de pago fijo y abre su hoja de pago.
@@ -40,18 +48,20 @@ export const HomeScreen = () => {
 
   const { data, error, reload } = useAsync(async () => {
     const today = budget.today();
-    const [home, occurrences, payments, hasMovements, page, categories] = await Promise.all([
+    const [home, occurrences, payments, hasMovements, page, categories, detected] = await Promise.all([
       budget.home(userId, profile),
       fixedPayments.upcomingOccurrences(userId),
       fixedPayments.listFixedPayments(userId),
       movements.hasAny(userId),
       movements.page(userId, { month: monthOf(today), type: 'GASTO', limit: TODAY_ROWS }),
       categoryCatalog.listCategories(userId, true),
+      detections.summary(userId),
     ]);
     const owed = (await dues(userId, home.budget.windowEnd)).filter((d) => d.kind !== 'ME_DEBEN');
     return {
       home,
       owed,
+      detected,
       // Clave nueva con cada recarga: un segundo toque sobre datos viejos no registra dos veces.
       requestId: newRequestId(),
       pending: occurrences.filter((o) => !o.paidDate && o.dueDate <= home.budget.windowEnd),
@@ -79,19 +89,26 @@ export const HomeScreen = () => {
     }
   };
 
-  const header = <TabHeader title="DailyWise" bell />;
   if (!data)
     return (
-      <Screen header={header} fab>
-        {error ? (
-          <LoadError text={t('No pudimos cargar tu día.')} onRetry={reload} />
-        ) : (
-          <Loading height={528} />
-        )}
-      </Screen>
+      <View style={{ flex: 1, backgroundColor: c.bg }}>
+        <SceneStatusBar />
+        <HomeScene data={undefined} onExplain={() => undefined} />
+        <View style={st.body}>
+          <HomeActions />
+          {error ? <LoadError text={t('No pudimos cargar tu día.')} onRetry={reload} /> : <Skeleton parts={['item', 'group']} />}
+        </View>
+      </View>
     );
   const { home } = data;
   const paying = picked ?? data.occurrences.find((o) => String(o.id) === pagar && !o.paidDate) ?? null;
+  const reaction = homeReaction(home, {
+    overdue: [...data.pending, ...data.owed].filter((d) => d.dueDate < home.today).length,
+    hasMovements: data.hasMovements,
+    noSpendToday: streak?.todayConfirmed ?? false,
+    firstMonth: monthOf(profile.openingDate) === monthOf(home.today),
+    money,
+  });
   const closePay = () => {
     setPicked(null);
     if (pagar) router.setParams({ pagar: undefined });
@@ -121,73 +138,83 @@ export const HomeScreen = () => {
     );
   };
 
+  const { salaryDue } = home;
+  const salary = salaryDue && {
+    text: t('¿Ya cobraste?'),
+    detail: t('{amount}, el {date}', { amount: money(salaryDue.amountCents), date: longDate(salaryDue.date, home.today, 'short') }),
+    label: t('Sí, registrar'),
+    spoken: t('Registrar {amount}', { amount: say(salaryDue.amountCents) }),
+    onPress: () => void registerSalary(),
+  };
+  // El sueldo toma el lugar del mensaje del robot solo si ese mensaje no avisa de nada.
+  const asks = salary && !WORRIED.includes(reaction.mood) ? salary : null;
+  const todo = [
+    salary && !asks && (
+      <HomeRow key="sueldo" icon="cash-plus" title={salary.text} detail={salary.detail} right={<SmallButton label={salary.label} accessibilityLabel={salary.spoken} kind="soft" onPress={salary.onPress} />} />
+    ),
+    data.detected.count > 0 && (
+      <HomeRow
+        key="detectados"
+        icon="cellphone-check"
+        title={data.detected.count === 1 ? t('1 pago por confirmar') : t('{n} pagos por confirmar', { n: data.detected.count })}
+        detail={money(data.detected.totalCents)}
+        right={
+          <SmallButton
+            label={t('Revisar')}
+            accessibilityLabel={t('Revisar pendientes')}
+            kind="soft"
+            onPress={() => router.navigate({ pathname: '/movimientos', params: { pendientes: String(Date.now()) } })}
+          />
+        }
+      />
+    ),
+    data.hasMovements && streak?.canConfirmToday && !streak.todayConfirmed && (
+      <HomeRow
+        key="sin-gastos"
+        icon="check-circle-outline"
+        title={t('¿Hoy no gastaste?')}
+        detail={t('Cuida tu racha')}
+        right={<SmallButton label={t('No gasté')} kind="soft" onPress={() => void confirmNoSpend()} />}
+      />
+    ),
+  ].filter(Boolean);
+
   return (
-    <Screen header={header} fab>
-      <FirstTimeHint hintKey="inicio" text={t('Esto puedes gastar hoy. Registra cada gasto con +.')} />
-      {home.salaryDue && <SalaryDueCard due={home.salaryDue} onRegister={registerSalary} />}
-      <TodayCard data={home} onExplain={() => setExplaining(true)} />
-      <PendingBanner />
-
-      <View style={{ gap: space.md }}>
-        <SectionTitle title={t('Racha activa')} right={<TextLink label={monthLabel(monthOf(home.today)).split(' ')[0]} onPress={() => router.push('/rachas')} />} />
-        {streak ? (
-          <StreakTiles streak={streak} />
-        ) : streakFailed ? (
-          <LoadError text={t('No pudimos calcular tu racha.')} onRetry={invalidate} />
-        ) : (
-          <Loading height={130} />
-        )}
-      </View>
-
-      {data.hasMovements ? (
-        <View style={{ gap: space.md }}>
-          <SectionTitle title={t('Gastos de hoy')} right={<TextLink label={t('Ver todo')} onPress={() => router.navigate('/movimientos')} />} />
-          {data.todayExpenses.length === 0 ? (
-            <Card>
-              <AppText muted>{streak?.todayConfirmed ? t('Hoy quedó marcado sin gastos.') : t('Aún no registras gastos hoy.')}</AppText>
-              {streak?.canConfirmToday && <Button label={t('Hoy no gasté')} icon="check-circle-outline" kind="secondary" onPress={() => void confirmNoSpend()} />}
-            </Card>
-          ) : (
-            <View style={{ gap: space.sm }}>
-              {data.todayExpenses.map((m) => (
-                <MovementRow key={m.id} movement={m} category={data.categories.get(m.categoryId ?? -1)} onPress={(id) => router.push(`/registrar?id=${id}`)} />
-              ))}
-            </View>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <SceneStatusBar />
+      <Animated.ScrollView onScroll={onScroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: bottom }}>
+        <HomeScene data={home} onExplain={() => setExplaining(true)} />
+        <View style={st.body}>
+          <HomeActions />
+          {asks ? <RobotBanner mood="saluda" text={asks.text} detail={asks.detail} action={asks} /> : <RobotBanner {...reaction} />}
+          {todo.length > 0 && <ListGroup>{todo}</ListGroup>}
+          {data.todayExpenses.length > 0 && (
+            <TodayExpenses items={data.todayExpenses} categories={data.categories} onAll={() => router.navigate('/movimientos')} onOpen={(id) => router.push(`/registrar?id=${id}`)} />
           )}
+          {data.pending.length + data.owed.length > 0 && (
+            <UpcomingPayments
+              items={data.pending}
+              dues={data.owed}
+              today={home.today}
+              onPay={setPicked}
+              right={data.pending.length > 0 && <TextLink label={t('Ver todo')} onPress={() => router.push('/pagos-fijos')} />}
+            />
+          )}
+          <SavingsCard
+            data={home}
+            onSetAside={(cents) =>
+              run(
+                () => savings.setAside(userId, profile, cents, data.requestId),
+                t('Apartaste {amount}.', { amount: money(cents) }),
+                () => savings.withdraw(userId, cents),
+              )
+            }
+          />
         </View>
-      ) : (
-        <EmptyState
-          icon="gesture-tap-button"
-          title={t('Registra tu primer gasto')}
-          body={t('Toca + y escribe el monto.')}
-          action={{ label: t('Registrar ahora'), onPress: () => router.push('/registrar') }}
-        />
-      )}
+      </Animated.ScrollView>
+      <CompactBar y={y} data={home} />
 
-      {data.pending.length + data.owed.length > 0 && (
-        <View style={{ gap: space.md }}>
-          <SectionTitle title={t('Por pagar')} right={data.pending.length > 0 && <TextLink label={t('Ver todo')} onPress={() => router.push('/pagos-fijos')} />} />
-          <UpcomingPayments items={data.pending} dues={data.owed} today={home.today} onPay={setPicked} />
-        </View>
-      )}
-
-      <View style={{ gap: space.md }}>
-        <SectionTitle title={t('Tu dinero')} />
-        <MoneyCard
-          data={home}
-          onSetAside={(cents) =>
-            run(
-              () => savings.setAside(userId, profile, cents, data.requestId),
-              t('Apartaste {amount}.', { amount: formatMoney(cents) }),
-              () => savings.withdraw(userId, cents),
-            )
-          }
-        />
-      </View>
-
-      <Sheet visible={explaining} onClose={() => setExplaining(false)} title={t('Cómo se calcula')}>
-        <BudgetBreakdown budget={home.budget} />
-      </Sheet>
+      <BreakdownSheet budget={home.budget} visible={explaining} onClose={() => setExplaining(false)} />
       <PaySheet
         occurrence={paying}
         payment={data.payments.find((p) => p.id === paying?.fixedPaymentId)}
@@ -201,6 +228,8 @@ export const HomeScreen = () => {
           void run(() => fixedPayments.markOccurrenceSettled(userId, o.id), t('{name}: marcado como pagado.', { name: o.name }));
         }}
       />
-    </Screen>
+    </View>
   );
 };
+
+const st = StyleSheet.create({ body: { marginTop: -OVERLAP, paddingHorizontal: space.page, gap: space.lg } });

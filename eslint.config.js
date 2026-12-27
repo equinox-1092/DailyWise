@@ -16,6 +16,7 @@ const FEATURE_DEPS = {
   debts: [],
   movements: ['categories', 'fixed-payments', 'cards'],
   detections: ['movements', 'categories'],
+  scan: ['movements', 'categories', 'detections'],
   budget: ['movements', 'fixed-payments'],
   onboarding: ['budget', 'categories', 'fixed-payments'],
   streaks: ['budget'],

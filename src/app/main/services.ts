@@ -3,7 +3,7 @@ import { makeDetections } from '@/app/features/detections/application/detections
 import type { DetectionRepository } from '@/app/features/detections/domain/detection-repository';
 import type { NotificationReader } from '@/app/features/detections/domain/notification-reader';
 import { makeAuth } from '@/app/features/auth/application/auth';
-import type { AttemptStore, Biometrics, PasswordHasher, SessionStore } from '@/app/features/auth/application/ports';
+import type { AttemptStore, Biometrics, PasswordHasher, ProfilePhotoStore, SessionStore } from '@/app/features/auth/application/ports';
 import type { UserRepository } from '@/app/features/auth/domain/user-repository';
 import { makeBudget } from '@/app/features/budget/application/budget';
 import { makeSavings } from '@/app/features/budget/application/savings';
@@ -24,6 +24,8 @@ import { makeInbox } from '@/app/features/onboarding/application/inbox';
 import { makeOnboarding } from '@/app/features/onboarding/application/onboarding';
 import type { Notifier, ReminderChoices } from '@/app/features/onboarding/application/ports';
 import type { SetupRepository } from '@/app/features/onboarding/domain/setup-repository';
+import { makeScan } from '@/app/features/scan/application/scan';
+import type { TextReader } from '@/app/features/scan/domain/text-reader';
 import { makeGoals } from '@/app/features/goals/application/goals';
 import type { GoalRepository } from '@/app/features/goals/domain/goal-repository';
 import { makeInsights } from '@/app/features/insights/application/insights';
@@ -60,6 +62,7 @@ export interface AppDeps {
   cards: CardRepository;
   debts: DebtRepository;
   receipts: ReceiptStore;
+  profilePhotos: ProfilePhotoStore;
   widget: DailyWidget;
   streaks: StreakRepository;
   goals: GoalRepository;
@@ -69,6 +72,7 @@ export interface AppDeps {
   detections: DetectionRepository;
   reader: NotificationReader;
   hash: (text: string) => string;
+  textReader: TextReader;
 }
 
 export const createServices = (deps: AppDeps) => {
@@ -101,6 +105,7 @@ export const createServices = (deps: AppDeps) => {
     debts,
     dues,
     receipts: deps.receipts,
+    profilePhotos: deps.profilePhotos,
     widget: deps.widget,
     onboarding,
     inbox: makeInbox({
@@ -112,6 +117,7 @@ export const createServices = (deps: AppDeps) => {
     budget,
     movements,
     detections,
+    scan: makeScan({ ...deps, reader: deps.textReader, defaults: movements.defaults, cardFor: movements.cardFor }),
     categoryCatalog: makeCategories(deps),
     fixedPayments: makeFixedPayments(deps),
     savings,

@@ -10,6 +10,6 @@ export const useSignOut = () => {
       await end();
       await notifier.replaceAll([]).catch(() => undefined);
     },
-    leave: () => setSession({ user: null, profile: null, tutorialSeen: false }),
+    leave: () => setSession({ user: null, profile: null }),
   };
 };

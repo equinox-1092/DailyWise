@@ -7,6 +7,7 @@ import { t } from '@/app/shared/i18n';
 import { daysText } from '@/app/shared/presentation/format/format';
 import { setPrefs, usePrefs } from '@/app/shared/presentation/prefs';
 import { useAppStore, useUserId } from './app-store';
+import { background } from './background';
 import { useContainer } from './container-context';
 
 const NONE: string[] = [];
@@ -50,7 +51,7 @@ export const SessionEffects = () => {
   const { budget, detections, inbox, notifier } = useContainer();
   const userId = useAppStore((s) => s.user?.id);
   const profile = useAppStore((s) => s.profile);
-  const introDone = useAppStore((s) => s.introDone);
+  const introDone = useAppStore((s) => s.introDone && !s.entering);
   const dataVersion = useAppStore((s) => s.dataVersion);
   const streak = useAppStore((s) => s.streak?.current);
   const lang = usePrefs((p) => p.lang);
@@ -62,12 +63,15 @@ export const SessionEffects = () => {
   useEffect(() => {
     if (!userId || !profile) return;
     let alive = true;
-    inbox.list(userId, profile, lastBackup).then(
-      (notices) => alive && useAppStore.setState({ notices, noticesFailed: false }),
-      () => alive && useAppStore.setState({ noticesFailed: true }),
+    const cancel = background('avisos', () =>
+      inbox.list(userId, profile, lastBackup).then(
+        (notices) => alive && useAppStore.setState({ notices, noticesFailed: false }),
+        () => alive && useAppStore.setState({ noticesFailed: true }),
+      ),
     );
     return () => {
       alive = false;
+      cancel();
     };
   }, [inbox, userId, profile, lastBackup, dataVersion, lang, reminders]);
 
@@ -102,7 +106,7 @@ export const SessionEffects = () => {
     const seen = all[userId];
     if (seen === streak) return;
     if (seen !== undefined && streak > Math.max(1, seen)) {
-      useAppStore.getState().showToast({ message: t('¡{days} seguidos!', { days: daysText(streak) }), detail: t('Tu racha sigue activa'), tone: 'accent' });
+      useAppStore.getState().showToast({ message: t('{days} seguidos', { days: daysText(streak) }), detail: t('Tu racha sigue activa'), tone: 'accent' });
     }
     setPrefs({ streakSeen: { ...all, [userId]: streak } });
   }, [ready, streak, userId]);

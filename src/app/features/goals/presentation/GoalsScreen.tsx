@@ -1,81 +1,86 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import type { GoalView } from '@/app/features/goals/application/goals';
-import { type GoalEstimate, type GoalPlan, goalPlan } from '@/app/features/goals/domain/goal';
+import { goalPlan } from '@/app/features/goals/domain/goal';
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
 import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
-import { isValidLocalDate, type LocalDate } from '@/app/shared/domain/calendar';
-import { t } from '@/app/shared/i18n';
-import { AmountText } from '@/app/shared/presentation/components/amount-text';
-import { ProgressRing } from '@/app/shared/presentation/components/charts';
-import { Loading } from '@/app/shared/presentation/components/brand-motion';
-import { EmptyState, ErrorText, LoadError, Sheet } from '@/app/shared/presentation/components/feedback';
-import { CentsInput, DateInput, TextField } from '@/app/shared/presentation/components/inputs';
-import { AppText, Button, Card, Icon, Press, Row, Screen, SmallButton } from '@/app/shared/presentation/components/primitives';
+import { type LocalDate, type MonthKey, monthOf } from '@/app/shared/domain/calendar';
+import { inMonths, nextDates } from '@/app/shared/domain/date-wheel';
+import { msg, t } from '@/app/shared/i18n';
+import { CoinStack, GoalReachedCoins } from '@/app/shared/presentation/components/celebration';
+import { DayRing } from '@/app/shared/presentation/components/day-ring';
+import { ErrorText, LoadError, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
+import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
+import { DateField } from '@/app/shared/presentation/components/date-wheel';
+import { AppText, Button, Icon, IconButton, ListGroup, ListRow, Press, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
+import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
+import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { formatDate, formatMoney, plural } from '@/app/shared/presentation/format/format';
+import { formatDate, formatMoney, longDate, monthInText } from '@/app/shared/presentation/format/format';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
+
+/** Dos ideas para empezar: ponen el nombre, el resto lo decide la persona. */
+const IDEAS = [
+  { icon: 'airplane', label: msg('Un viaje'), name: msg('Viaje') },
+  { icon: 'laptop', label: msg('Una laptop'), name: msg('Laptop') },
+] as const;
+
+const EMPTY_ART = require('../../../../../assets/images/empty-goals.webp');
 
 type Form = { id: number | null; name: string; targetCents: number | null; savedCents: number; deadline: LocalDate | null };
 type Move = { goal: GoalView; kind: 'APORTAR' | 'RETIRAR'; amountCents: number | null };
 
-const estimateText = (e: GoalEstimate): string => {
-  if (e.kind === 'FECHA') return t('A este ritmo: {date}', { date: formatDate(e.date) });
-  if (e.kind === 'MUY_LEJOS') return t('A este ritmo: más de 100 años');
-  if (e.kind === 'SIN_RITMO') return t('Aporta para ver tu fecha');
+/** Cuándo llega, en una línea. La fecha exacta y las cuentas están en sus opciones. */
+const whenText = (goal: GoalView, current: MonthKey): string => {
+  const { plan, deadline, estimate } = goal;
+  if (plan && deadline) {
+    return plan.kind === 'VENCIDA'
+      ? t('La fecha era el {date}', { date: formatDate(deadline) })
+      : t('Llegas en {month} con {amount} por semana', { month: monthInText(monthOf(deadline), current), amount: formatMoney(plan.cents) });
+  }
+  if (estimate.kind === 'FECHA') return t('A este ritmo llegas en {month}', { month: monthInText(monthOf(estimate.date), current) });
+  if (estimate.kind === 'MUY_LEJOS') return t('A este ritmo tardas más de 100 años');
+  if (estimate.kind === 'SIN_RITMO') return t('Aporta para ver cuándo llegas');
   return t('Meta lograda');
 };
 
-const planText = (plan: GoalPlan, deadline: LocalDate): string =>
-  plan.kind === 'VENCIDA'
-    ? t('La fecha era el {date}', { date: formatDate(deadline) })
-    : t('Aparta {amount} por semana hasta el {date}', { amount: formatMoney(plan.cents), date: formatDate(deadline) });
+const leftOf = (g: GoalView) => Math.max(0, g.targetCents - g.savedCents);
 
-const GoalCard = ({ goal, onContribute, onOpen }: { goal: GoalView; onContribute: () => void; onOpen: () => void }) => {
-  const c = useTheme();
+/** La meta en curso: su aro, cuánto falta y un solo paso. */
+const MainGoal = ({ goal, current, onContribute, onOpen }: { goal: GoalView; current: MonthKey; onContribute: () => void; onOpen: () => void }) => {
   const done = goal.estimate.kind === 'LOGRADA';
-  const percent = Math.floor(goal.progress * 100);
-  const amounts = `${formatMoney(goal.savedCents)} / ${formatMoney(goal.targetCents)}`;
-  const color = done ? c.good : c.primary;
+  const headline = done ? t('Ya juntaste {amount}', { amount: formatMoney(goal.savedCents) }) : t('Te faltan {amount}', { amount: formatMoney(leftOf(goal)) });
+  const when = whenText(goal, current);
   return (
-    <Card>
-      <Row gap={space.md}>
-        <Press accessibilityLabel={`${goal.name}, ${percent} %, ${amounts}. ${t('Ver opciones')}`} onPress={onOpen} style={s.info}>
-          <ProgressRing ratio={goal.progress} color={color}>
-            <Icon name={done ? 'flag-checkered' : 'flag-outline'} size={22} color={color} />
-          </ProgressRing>
-          <View style={{ flex: 1 }}>
-            <AppText variant="heading" numberOfLines={2}>
-              {goal.name}{' '}
-              <AppText variant="caption" color={color}>
-                {percent} %
-              </AppText>
+    <>
+      <Press accessibilityLabel={`${goal.name}, ${Math.floor(goal.progress * 100)} %. ${headline}. ${when}. ${t('Ver opciones')}`} onPress={onOpen} style={s.main}>
+        <DayRing size={260} ratio={goal.progress}>
+          <CoinStack height={164} />
+        </DayRing>
+        <View style={s.mainText}>
+          <Row gap={space.xs}>
+            <AppText variant="title" numberOfLines={2} style={s.center}>
+              {goal.name}
             </AppText>
-            <AppText variant="caption" money>
-              {amounts}
-            </AppText>
-            {goal.plan && goal.deadline && (
-              <AppText variant="caption" money>
-                {planText(goal.plan, goal.deadline)}
-              </AppText>
-            )}
-            {/* Con plan ya se sabe cuánto falta: invitar a aportar para ver una fecha sobra. */}
-            {!(goal.plan && goal.estimate.kind === 'SIN_RITMO') && (
-              <AppText variant="caption" muted>
-                {estimateText(goal.estimate)}
-              </AppText>
-            )}
-          </View>
-        </Press>
-        {!done && <SmallButton label={t('Aportar')} accessibilityLabel={t('Aportar a {name}', { name: goal.name })} onPress={onContribute} />}
-      </Row>
-    </Card>
+            <Icon name="dots-horizontal" size={20} />
+          </Row>
+          <AppText variant="hero" money numberOfLines={1} adjustsFontSizeToFit style={s.center}>
+            {headline}
+          </AppText>
+          <AppText muted money style={s.center}>
+            {when}
+          </AppText>
+        </View>
+      </Press>
+      {!done && <Button label={t('Aportar')} icon="plus" onPress={onContribute} />}
+    </>
   );
 };
 
 export const GoalsScreen = () => {
+  const c = useTheme();
   const userId = useUserId();
   const profile = useProfile();
   const { goals, savings } = useContainer();
@@ -85,6 +90,8 @@ export const GoalsScreen = () => {
   const [form, setForm] = useState<Form | null>(null);
   const [move, setMove] = useState<Move | null>(null);
   const [options, setOptions] = useState<GoalView | null>(null);
+  /** Meta que acaba de llegar a su monto: se celebra al cerrar el formulario de aporte. */
+  const [reached, setReached] = useState<{ name: string; savedCents: number; undo: () => Promise<void> } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const {
@@ -115,18 +122,18 @@ export const GoalsScreen = () => {
     invalidate();
     const vars = { amount: formatMoney(amount), name: goal.name };
     const saved = goal.savedCents + amount;
-    let text: { message: string; detail?: string } = { message: t('Retiraste {amount} de {name}.', vars) };
-    if (kind === 'APORTAR') {
-      text =
-        goal.savedCents < goal.targetCents && saved >= goal.targetCents
-          ? { message: t('¡Meta cumplida: {name}!', { name: goal.name }), detail: t('Ahorraste {amount}', { amount: formatMoney(saved) }) }
-          : { message: t('Apartaste {amount} para {name}', vars), detail: t('Cuenta desde mañana') };
+    const undo = () =>
+      (kind === 'APORTAR' ? goals.withdraw(userId, goal.id, amount) : goals.contribute(userId, profile, goal.id, amount)).then(invalidate);
+    if (kind === 'APORTAR' && goal.savedCents < goal.targetCents && saved >= goal.targetCents) {
+      setReached({ name: goal.name, savedCents: saved, undo });
+      return;
     }
     showToast({
-      ...text,
+      ...(kind === 'APORTAR'
+        ? { message: t('Apartaste {amount} para {name}', vars), detail: t('Cuenta desde mañana') }
+        : { message: t('Retiraste {amount} de {name}.', vars) }),
       actionLabel: t('Deshacer'),
-      onAction: () =>
-        (kind === 'APORTAR' ? goals.withdraw(userId, goal.id, amount) : goals.contribute(userId, profile, goal.id, amount)).then(invalidate),
+      onAction: undo,
     });
   };
 
@@ -147,58 +154,97 @@ export const GoalsScreen = () => {
     }
   };
 
-  const newGoal = () => setForm({ id: null, name: '', targetCents: null, savedCents: 0, deadline: null });
-  /** Lo que habría que apartar con lo escrito hasta ahora. */
-  const formHint = (f: Form): string => {
-    const plan = f.targetCents !== null && f.targetCents > 0 && f.deadline && isValidLocalDate(f.deadline) ? goalPlan({ ...f, targetCents: f.targetCents }, today) : null;
-    return plan?.kind === 'POR_SEMANA' ? t('Son {amount} por semana.', { amount: formatMoney(plan.cents) }) : t('Te diremos cuánto apartar por semana.');
+  const newGoal = (name = '') => setForm({ id: null, name, targetCents: null, savedCents: 0, deadline: null });
+  /** Lo que habría que apartar con esa fecha y lo escrito hasta ahora. */
+  const weeklyFor = (f: Form, deadline: LocalDate | null): string | undefined => {
+    const plan = f.targetCents !== null && f.targetCents > 0 && deadline ? goalPlan({ ...f, targetCents: f.targetCents, deadline }, today) : null;
+    return plan?.kind === 'POR_SEMANA' ? t('Son {amount} por semana', { amount: formatMoney(plan.cents) }) : undefined;
   };
   const items = data?.items ?? [];
-  const active = items.filter((g) => g.estimate.kind !== 'LOGRADA').length;
+  const main = items.find((g) => g.estimate.kind !== 'LOGRADA') ?? items[0];
+  const current = monthOf(today);
 
   return (
-    <Screen header={<TabHeader title={t('Metas')} />} fab>
+    <Screen header={<TabHeader title={t('Metas')} right={items.length > 0 && <IconButton icon="plus" label={t('Crear meta')} onPress={() => newGoal()} />} />} fab="bar">
       {loadError ? (
         <LoadError text={t('No pudimos cargar tus metas.')} onRetry={reload} />
       ) : !data ? (
-        <Loading height={404} />
+        <Skeleton parts={['ring', 'figure', 'button', 'item']} />
+      ) : !main ? (
+        <View style={s.empty}>
+          <Image source={EMPTY_ART} style={s.art} accessibilityElementsHidden importantForAccessibility="no" />
+          <View style={{ gap: space.sm }}>
+            <AppText variant="headline" accessibilityRole="header" style={s.center}>
+              {t('¿Para qué quieres juntar?')}
+            </AppText>
+            <AppText muted style={s.center}>
+              {t('Te decimos cuánto apartar y cuándo llegas')}
+            </AppText>
+          </View>
+          <Row style={{ alignSelf: 'stretch' }}>
+            {IDEAS.map((idea) => (
+              <Button key={idea.icon} label={t(idea.label)} icon={idea.icon} kind="secondary" onPress={() => newGoal(t(idea.name))} style={{ flex: 1 }} />
+            ))}
+          </Row>
+          <Button label={t('Crear meta')} icon="plus" onPress={() => newGoal()} style={{ alignSelf: 'stretch' }} />
+        </View>
       ) : (
         <>
+          <MainGoal goal={main} current={current} onContribute={() => startMove(main, 'APORTAR')} onOpen={() => setOptions(main)} />
           <FirstTimeHint hintKey="metas" text={t('Lo que aportas se aparta. Puedes retirarlo cuando quieras.')} />
-          {items.length === 0 ? (
-            <EmptyState
-              icon="flag-outline"
-              title={t('Crea tu primera meta')}
-              body={t('Ponle nombre y cuánto quieres juntar.')}
-              action={{ label: t('Crear meta'), onPress: newGoal }}
-            />
-          ) : (
-            <>
-              <Card>
-                <View>
-                  <Row style={{ justifyContent: 'space-between' }}>
-                    <AppText variant="heading">{t('Total apartado')}</AppText>
-                    <AppText variant="caption" muted>
-                      {plural(active, t('activa'), t('activas'))}
-                    </AppText>
-                  </Row>
-                  <AmountText variant="display" text={formatMoney(items.reduce((sum, g) => sum + g.savedCents, 0))} />
-                </View>
-                <Button label={t('Nueva meta')} icon="plus-circle-outline" onPress={newGoal} />
-              </Card>
-              {items.map((g) => (
-                <GoalCard key={g.id} goal={g} onContribute={() => startMove(g, 'APORTAR')} onOpen={() => setOptions(g)} />
-              ))}
-            </>
+          {items.length > 1 && (
+            <ListGroup>
+              {items
+                .filter((g) => g !== main)
+                .map((g) => {
+                  const done = g.estimate.kind === 'LOGRADA';
+                  return (
+                    <ListRow
+                      key={g.id}
+                      icon={done ? 'flag-checkered' : 'flag-outline'}
+                      tone={done ? 'good' : undefined}
+                      title={g.name}
+                      detail={done ? t('Meta lograda') : t('Faltan {amount}', { amount: formatMoney(leftOf(g)) })}
+                      right={
+                        <View style={s.mini}>
+                          <ProgressBar ratio={g.progress} color={done ? c.good : undefined} />
+                        </View>
+                      }
+                      onPress={() => setOptions(g)}
+                    />
+                  );
+                })}
+            </ListGroup>
           )}
+          <AppText variant="note" muted money style={s.center}>
+            {items.length === 1
+              ? t('Llevas {amount} apartados', { amount: formatMoney(main.savedCents) })
+              : t('Llevas {amount} apartados en {n} metas', { amount: formatMoney(items.reduce((sum, g) => sum + g.savedCents, 0)), n: items.length })}
+          </AppText>
         </>
       )}
 
       <Sheet visible={options !== null} onClose={close} title={options?.name ?? ''}>
         {options && (
           <>
+            <View style={{ gap: 2 }}>
+              <AppText muted money>
+                {t('{saved} de {target}', { saved: formatMoney(options.savedCents), target: formatMoney(options.targetCents) })}
+                {`, ${Math.floor(options.progress * 100)} %`}
+              </AppText>
+              {options.deadline && options.estimate.kind !== 'LOGRADA' && (
+                <AppText variant="note" muted>
+                  {t('La quieres para el {date}', { date: longDate(options.deadline, today, 'field') })}
+                </AppText>
+              )}
+              {options.estimate.kind === 'FECHA' && (
+                <AppText variant="note" muted>
+                  {t('A este ritmo, el {date}', { date: longDate(options.estimate.date, today, 'field') })}
+                </AppText>
+              )}
+            </View>
             {options.estimate.kind !== 'LOGRADA' && <Button label={t('Aportar')} icon="plus" onPress={() => startMove(options, 'APORTAR')} />}
-            <Button label={options.savedCents > 0 ? t('Retirar') : t('Nada que retirar')} icon="minus" kind="secondary" disabled={options.savedCents <= 0} onPress={() => startMove(options, 'RETIRAR')} />
+            <Button label={options.savedCents > 0 ? t('Retirar') : t('Nada que retirar')} icon="minus" kind="neutral" disabled={options.savedCents <= 0} onPress={() => startMove(options, 'RETIRAR')} />
             <Button
               label={t('Editar')}
               icon="pencil-outline"
@@ -208,7 +254,7 @@ export const GoalsScreen = () => {
                 setForm({ id: options.id, name: options.name, targetCents: options.targetCents, savedCents: options.savedCents, deadline: options.deadline });
               }}
             />
-            <Button label={t('Eliminar meta')} icon="trash-can-outline" kind="dangerSoft" onPress={() => void remove(options)} />
+            <Button label={t('Eliminar meta')} kind="dangerGhost" onPress={() => void remove(options)} />
           </>
         )}
       </Sheet>
@@ -217,8 +263,23 @@ export const GoalsScreen = () => {
         {form && (
           <>
             <TextField label={t('Nombre')} value={form.name} onChangeText={(name) => setForm({ ...form, name })} placeholder={t('Ej.: Laptop')} maxLength={40} />
-            <CentsInput label={t('Monto a juntar')} cents={form.targetCents} onCents={(targetCents) => setForm({ ...form, targetCents })} />
-            <DateInput label={t('Fecha límite (opcional)')} value={form.deadline} onDate={(deadline) => setForm({ ...form, deadline })} hint={formHint(form)} />
+            <CentsInput label={t('¿Cuánto cuesta?')} cents={form.targetCents} onCents={(targetCents) => setForm({ ...form, targetCents })} />
+            <DateField
+              label={t('¿Para cuándo? (opcional)')}
+              title={t('¿Para cuándo?')}
+              today={today}
+              {...nextDates(today)}
+              value={form.deadline}
+              optional
+              shortcuts={[
+                { label: t('En 3 meses'), date: inMonths(today, 3) },
+                { label: t('En 6 meses'), date: inMonths(today, 6) },
+                { label: t('En 1 año'), date: inMonths(today, 12) },
+              ]}
+              noteFor={(d) => weeklyFor(form, d)}
+              onDate={(deadline) => setForm({ ...form, deadline })}
+              hint={weeklyFor(form, form.deadline) ?? t('Te diremos cuánto apartar por semana')}
+            />
             <ErrorText text={error} />
             <SaveButton
               label={t('Guardar meta')}
@@ -242,10 +303,18 @@ export const GoalsScreen = () => {
       >
         {move && data && (
           <>
-            {move.kind === 'APORTAR' && (
-              <AppText variant="caption" muted money>
-                {t('Faltan {amount}', { amount: formatMoney(Math.max(0, move.goal.targetCents - move.goal.savedCents)) })}
-              </AppText>
+            {move.goal.estimate.kind !== 'LOGRADA' && move.goal.savedCents > 0 && (
+              <SegmentedControl
+                options={[
+                  { value: 'APORTAR', label: t('Aportar') },
+                  { value: 'RETIRAR', label: t('Retirar') },
+                ]}
+                value={move.kind}
+                onChange={(kind) => {
+                  setError(null);
+                  setMove({ ...move, kind });
+                }}
+              />
             )}
             <CentsInput
               label={t('Monto')}
@@ -253,14 +322,22 @@ export const GoalsScreen = () => {
               onCents={(amountCents) => setMove({ ...move, amountCents })}
               hint={
                 move.kind === 'APORTAR'
-                  ? t('Puedes apartar hasta {amount}.', { amount: formatMoney(Math.max(0, data.spendable)) })
-                  : t('Tienes {amount} aquí.', { amount: formatMoney(move.goal.savedCents) })
+                  ? t('Faltan {left}. Puedes apartar hasta {amount}', { left: formatMoney(leftOf(move.goal)), amount: formatMoney(Math.max(0, data.spendable)) })
+                  : t('Tienes {amount} aquí', { amount: formatMoney(move.goal.savedCents) })
               }
             />
             <ErrorText text={error} />
             <SaveButton
               key={move.kind}
-              label={move.kind === 'APORTAR' ? t('Aportar') : t('Retirar')}
+              label={
+                (move.amountCents ?? 0) > 0
+                  ? move.kind === 'APORTAR'
+                    ? t('Apartar {amount}', { amount: formatMoney(move.amountCents ?? 0) })
+                    : t('Retirar {amount}', { amount: formatMoney(move.amountCents ?? 0) })
+                  : move.kind === 'APORTAR'
+                    ? t('Apartar')
+                    : t('Retirar')
+              }
               savedLabel={move.kind === 'APORTAR' ? t('Apartado') : t('Retirado')}
               icon="check"
               save={async () => {
@@ -273,10 +350,42 @@ export const GoalsScreen = () => {
           </>
         )}
       </Sheet>
+
+      {/* Espera a que se cierre el formulario: no se superponen dos hojas. */}
+      <Sheet visible={reached !== null && move === null} onClose={() => setReached(null)} title={reached ? t('Meta cumplida: {name}', { name: reached.name }) : ''}>
+        {reached && (
+          <>
+            <View style={s.reached}>
+              <GoalReachedCoins height={200} />
+              <AppText variant="heading" money style={{ textAlign: 'center' }}>
+                {t('Ahorraste {amount}', { amount: formatMoney(reached.savedCents) })}
+              </AppText>
+              <AppText variant="caption" muted>
+                {t('Desliza las monedas para girarlas')}
+              </AppText>
+            </View>
+            <Button label={t('Listo')} icon="check" onPress={() => setReached(null)} />
+            <Button
+              label={t('Deshacer')}
+              kind="neutral"
+              onPress={() => {
+                setReached(null);
+                reached.undo().catch((e: unknown) => showToast({ message: describeError(e), tone: 'bad' }));
+              }}
+            />
+          </>
+        )}
+      </Sheet>
     </Screen>
   );
 };
 
 const s = StyleSheet.create({
-  info: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md },
+  reached: { alignItems: 'center', gap: space.md },
+  main: { alignItems: 'center', gap: space.lg },
+  mainText: { alignItems: 'center', gap: space.xs, alignSelf: 'stretch' },
+  center: { textAlign: 'center', flexShrink: 1 },
+  mini: { width: 72 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg },
+  art: { width: 200, height: 200, resizeMode: 'contain' },
 });

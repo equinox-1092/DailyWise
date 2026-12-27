@@ -1,6 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import type { UnitOfWork } from '@/app/shared/application/ports';
 import { MIGRATIONS } from './migrations';
+import { withReadCache } from './read-cache';
 
 export type Db = SQLite.SQLiteDatabase;
 
@@ -20,7 +21,7 @@ export const openDatabase = async (name = 'dailywise.db'): Promise<Db> => {
   // WAL: lecturas y escrituras concurrentes sin bloquear la UI.
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;');
   await migrate(db);
-  return db;
+  return withReadCache(db);
 };
 
 /**

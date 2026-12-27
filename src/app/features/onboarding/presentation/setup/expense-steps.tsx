@@ -1,126 +1,123 @@
-import { categoryLabel } from '@/app/features/categories/presentation/category-label';
-import { msg, t } from '@/app/shared/i18n';
-import { View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { syncSavings } from '@/app/features/budget/domain/savings';
 import { DEFAULT_CATEGORIES } from '@/app/features/categories/domain/category';
+import { categoryLabel } from '@/app/features/categories/presentation/category-label';
 import { FIXED_NAME_MAX } from '@/app/features/fixed-payments/domain/fixed-payment';
-import { nonNegativeError, parsePercentInput } from '@/app/shared/domain/money';
-import type { DraftFixedPayment } from '@/app/features/onboarding/domain/setup-draft';
+import { type DraftFixedPayment, validateStep } from '@/app/features/onboarding/domain/setup-draft';
 import { referenceMonthlyIncome, setupSuggestions } from '@/app/features/onboarding/domain/setup-preview';
+import { nonNegativeError, parsePercentInput } from '@/app/shared/domain/money';
+import { msg, t } from '@/app/shared/i18n';
+import { ToggleRow } from '@/app/shared/presentation/components/controls';
+import { DayField, monthDayText } from '@/app/shared/presentation/components/date-wheel';
+import { Sheet } from '@/app/shared/presentation/components/feedback';
+import { CentsInput, Choice, TextField } from '@/app/shared/presentation/components/inputs';
+import { AppText, Button, Card, Chip, ListGroup, ListRow, Wrap } from '@/app/shared/presentation/components/primitives';
 import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
-import { Checkbox, Choice, TextField } from '@/app/shared/presentation/components/inputs';
-import { AppText, Button, Card, Chip, IconButton, Row, Wrap } from '@/app/shared/presentation/components/primitives';
 import { formatMoney, formatPercent } from '@/app/shared/presentation/format/format';
-import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
-import { CentsInput, errorFor, Note, Question, type StepProps } from './step-kit';
+import { errorFor, Question, type StepProps } from './step-kit';
 
-const QUICK_PAYMENTS = [msg('Alquiler'), msg('Luz'), msg('Agua'), msg('Internet'), msg('Celular')];
+const QUICK = [
+  { name: msg('Alquiler'), icon: 'home-city-outline' },
+  { name: msg('Luz'), icon: 'lightning-bolt-outline' },
+  { name: msg('Agua'), icon: 'water-outline' },
+  { name: msg('Internet'), icon: 'wifi' },
+  { name: msg('Celular'), icon: 'cellphone' },
+];
+const iconOf = (name: string) => QUICK.find((q) => t(q.name) === name)?.icon ?? 'calendar-sync-outline';
 
-const PaymentRow = ({
-  payment,
-  index,
-  errors,
-  onChange,
-  onRemove,
-}: {
-  payment: DraftFixedPayment;
-  index: number;
-  errors: StepProps['errors'];
-  onChange: (p: DraftFixedPayment) => void;
-  onRemove: () => void;
-}) => (
-  <Card>
-    <Row style={{ justifyContent: 'space-between' }}>
-      <AppText variant="heading">{t('Pago {n}', { n: index + 1 })}</AppText>
-      <IconButton icon="trash-can-outline" label={t('Quitar pago {n}', { n: index + 1 })} onPress={onRemove} />
-    </Row>
-    <TextField label={t('Nombre')} value={payment.name} onChangeText={(name) => onChange({ ...payment, name })} error={errorFor(errors, `pago.${index}.nombre`)} maxLength={FIXED_NAME_MAX} />
-    <CentsInput label={t('Monto')} cents={payment.amountCents || null} onCents={(c) => onChange({ ...payment, amountCents: c ?? 0 })} error={errorFor(errors, `pago.${index}.monto`)} />
-    <TextField
-      label={t('Día de vencimiento')}
-      keyboardType="number-pad"
-      defaultValue={payment.dueDay ? String(payment.dueDay) : ''}
-      onChangeText={(text) => onChange({ ...payment, dueDay: Number(text) || 0 })}
-      error={errorFor(errors, `pago.${index}.vencimiento`)}
-      hint={t('1 a 31. 31 = fin de mes.')}
-    />
-    <AppText variant="label">{t('Categoría')}</AppText>
-    <Choice
-      options={DEFAULT_CATEGORIES.map((c) => ({ value: c.name, label: categoryLabel(c.name), icon: c.icon }))}
-      value={payment.categoryName}
-      onChange={(categoryName) => onChange({ ...payment, categoryName })}
-    />
-    <Checkbox label={t('Ya lo pagué este mes')} checked={payment.paidThisPeriod} onChange={(paidThisPeriod) => onChange({ ...payment, paidThisPeriod })} />
-  </Card>
-);
-
-export const FixedPaymentsStep = ({ draft, update, errors }: StepProps) => {
+/** Lo que se paga cada mes. Tocar una sugerencia pide solo el monto y el día. */
+export const PaymentsPage = ({ draft, update, today }: StepProps) => {
   const payments = draft.fixedPayments ?? [];
-  const setPayments = (next: DraftFixedPayment[]) => update({ fixedPayments: next });
-  const add = (name = '') =>
-    setPayments([...payments, { name, amountCents: 0, dueDay: 0, categoryName: 'Servicios', paidThisPeriod: false }]);
-  const optional = draft.expenseStyle === 'FLUCTUANTES';
+  const [editing, setEditing] = useState<{ index: number; payment: DraftFixedPayment } | null>(null);
+  const [errors, setErrors] = useState<StepProps['errors']>({});
+  const open = (index: number, payment: DraftFixedPayment) => {
+    setErrors({});
+    setEditing({ index, payment });
+  };
+  const add = (name = '') => open(payments.length, { name, amountCents: 0, dueDay: 0, categoryName: 'Servicios', paidThisPeriod: false });
+  const change = (patch: Partial<DraftFixedPayment>) => {
+    setErrors({});
+    setEditing((e) => e && { ...e, payment: { ...e.payment, ...patch } });
+  };
+  const save = () => {
+    if (!editing) return;
+    const found = validateStep('PAGOS_FIJOS', { fixedPayments: [editing.payment] }, today);
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+    update({ fixedPayments: [...payments.slice(0, editing.index), editing.payment, ...payments.slice(editing.index + 1)] });
+    setEditing(null);
+  };
+  const remove = () => {
+    if (editing) update({ fixedPayments: payments.filter((_, i) => i !== editing.index) });
+    setEditing(null);
+  };
+  const p = editing?.payment;
   return (
     <>
-      <Question
-        title={optional ? t('¿Tienes pagos fijos? (opcional)') : t('Tus pagos fijos')}
-        help={t('Los que se repiten cada mes. Guardamos su dinero.')}
-      />
-      {payments.map((p, i) => (
-        <PaymentRow
-          key={i}
-          payment={p}
-          index={i}
-          errors={errors}
-          onChange={(next) => setPayments(payments.map((x, j) => (j === i ? next : x)))}
-          onRemove={() => setPayments(payments.filter((_, j) => j !== i))}
-        />
-      ))}
-      <AppText variant="label">{t('Agregar')}</AppText>
+      <Question title={t('¿Qué pagas siempre?')} help={t('Lo separamos para que no lo gastes sin querer')} />
+      {payments.length > 0 && (
+        <ListGroup>
+          {payments.map((x, i) => (
+            <ListRow
+              key={i}
+              icon={iconOf(x.name)}
+              title={x.name}
+              detail={x.paidThisPeriod ? t('{day}, ya pagado este mes', { day: monthDayText(x.dueDay) }) : monthDayText(x.dueDay)}
+              value={formatMoney(x.amountCents)}
+              onPress={() => open(i, x)}
+            />
+          ))}
+        </ListGroup>
+      )}
       <Wrap>
-        {QUICK_PAYMENTS.map((name) => (
-          <Chip key={name} label={t(name)} icon="plus" selected={false} onPress={() => add(t(name))} />
+        {QUICK.filter((q) => !payments.some((x) => x.name === t(q.name))).map((q) => (
+          <Chip key={q.name} accessibilityRole="button" label={t(q.name)} icon="plus" selected={false} onPress={() => add(t(q.name))} />
         ))}
+        <Chip accessibilityRole="button" label={t('Otro')} icon="plus" selected={false} onPress={() => add()} />
       </Wrap>
-      <Button label={t('Otro pago')} kind="secondary" icon="plus" onPress={() => add()} />
-      {payments.length === 0 && <Note>{t('¿Ninguno? Continúa.')}</Note>}
+      <Sheet full visible={editing !== null} onClose={() => setEditing(null)} title={t('Pago fijo')}>
+        {p && (
+          <>
+            <TextField icon="pencil-outline" label={t('Nombre')} value={p.name} onChangeText={(name) => change({ name })} error={errorFor(errors, 'pago.0.nombre')} maxLength={FIXED_NAME_MAX} />
+            <CentsInput label={t('Monto')} cents={p.amountCents || null} onCents={(c) => change({ amountCents: c ?? 0 })} error={errorFor(errors, 'pago.0.monto')} />
+            <DayField label={t('¿Qué día se paga?')} title={t('¿Qué día se paga?')} value={p.dueDay} onDay={(dueDay) => change({ dueDay })} error={errorFor(errors, 'pago.0.vencimiento')} />
+            <AppText variant="label">{t('Categoría')}</AppText>
+            <Choice options={DEFAULT_CATEGORIES.map((c) => ({ value: c.name, label: categoryLabel(c.name), icon: c.icon }))} value={p.categoryName} onChange={(categoryName) => change({ categoryName })} />
+            <Card style={s.flush}>
+              <ToggleRow icon="check-circle-outline" title={t('Ya lo pagué este mes')} value={p.paidThisPeriod} onChange={(paidThisPeriod) => change({ paidThisPeriod })} />
+            </Card>
+            <View style={{ flex: 1 }} />
+            <Button label={t('Guardar')} icon="check" onPress={save} />
+            {editing.index < payments.length && <Button label={t('Eliminar pago fijo')} kind="dangerGhost" onPress={remove} />}
+          </>
+        )}
+      </Sheet>
     </>
   );
 };
 
+/** Dinero apartado para imprevistos. Con el monto que se sugiere, según el ingreso. */
 export const CushionField = ({ draft, update, errors, today }: StepProps) => {
-  const s = setupSuggestions(draft, today);
-  const origin = {
-    PORCENTAJE_SUELDO: ` ${t('(5 % de tu ingreso)')}`,
-    PORCENTAJE_PROMEDIO: ` ${t('(10 % de tu promedio)')}`,
-    MONTO_BASE: '',
-  }[s.cushionExplanation];
+  const { cushionCents } = setupSuggestions(draft, today);
   return (
     <CentsInput
-      label={t('Colchón para imprevistos')}
-      cents={draft.cushionCents ?? s.cushionCents}
+      label={t('Monto')}
+      cents={draft.cushionCents ?? cushionCents}
       onCents={(c) => update({ cushionCents: c ?? undefined })}
       error={errorFor(errors, 'colchon')}
-      hint={`${t('Sugerido: {amount}', { amount: formatMoney(s.cushionCents) })}${origin}.`}
+      hint={t('Te sugerimos {amount}', { amount: formatMoney(cushionCents) })}
     />
   );
 };
 
-export const CushionStep = (props: StepProps) => (
-  <>
-    <Question title={t('Colchón para imprevistos')} help={t('Dinero aparte para emergencias.')} />
-    <CushionField {...props} />
-  </>
-);
-
-export const EstimatesStep = (props: StepProps) => {
-  const { draft, update, errors, today } = props;
+/** Límite de cada categoría, con el dinero libre repartido como punto de partida. */
+export const EstimateFields = ({ draft, update, errors, today }: StepProps) => {
   const s = setupSuggestions(draft, today);
   const estimates = draft.categoryEstimates ?? {};
   return (
     <>
-      <Question title={t('Gasto por categoría')} help={t('Lo que gastas al mes en cada una.')} />
-      <Note>{t('Sugerido según tus {amount} libres al mes. Ajústalo.', { amount: formatMoney(Math.max(0, s.freeMonthlyCents)) })}</Note>
+      <AppText muted>{t('Repartimos los {amount} que te quedan libres al mes', { amount: formatMoney(Math.max(0, s.freeMonthlyCents)) })}</AppText>
       {DEFAULT_CATEGORIES.map((c) => (
         <CentsInput
           key={c.name}
@@ -130,30 +127,19 @@ export const EstimatesStep = (props: StepProps) => {
           error={errors.estimados && nonNegativeError(estimates[c.name] ?? 0) ? errorFor(errors, 'estimados') : undefined}
         />
       ))}
-      <View style={{ height: space.sm }} />
-      <CushionField {...props} />
     </>
   );
 };
 
-export const BalanceStep = ({ draft, update, errors }: StepProps) => (
-  <>
-    <Question title={t('¿Cuánto tienes hoy?')} help={t('Efectivo, cuentas y Yape/Plin.')} />
-    <CentsInput label={t('Saldo actual')} cents={draft.openingBalanceCents} onCents={(c) => update({ openingBalanceCents: c ?? undefined })} error={errorFor(errors, 'saldo')} />
-  </>
-);
-
-export const SavingsStep = ({ draft, update, errors, today }: StepProps) => {
-  const c = useTheme();
+/** Cuánto ahorrar al mes, en porcentaje o en soles. */
+export const SavingsFields = ({ draft, update, errors, today }: StepProps) => {
   const income = referenceMonthlyIncome(draft, today);
   const goal = draft.savings ?? { mode: 'PORCENTAJE' as const, value: 1_000 };
   const value = Math.max(0, goal.value); // -1 marca un campo inválido
   const synced = syncSavings(goal.mode === 'PORCENTAJE' ? { percent: value } : { amountCents: value }, income);
   return (
     <>
-      <Question title={t('Meta de ahorro mensual')} help={t('En % o en soles.')} />
       <SegmentedControl
-        solid
         options={[
           { value: 'PORCENTAJE', label: '%' },
           { value: 'MONTO', label: 'S/' },
@@ -164,20 +150,38 @@ export const SavingsStep = ({ draft, update, errors, today }: StepProps) => {
       {goal.mode === 'PORCENTAJE' ? (
         <TextField
           key="pct"
+          icon="percent-outline"
           label={t('Porcentaje')}
           keyboardType="decimal-pad"
           defaultValue={String(value / 100)}
           onChangeText={(text) => update({ savings: { mode: 'PORCENTAJE', value: parsePercentInput(text) ?? -1 } })}
           error={errorFor(errors, 'meta')}
+          hint={t('Son {amount} al mes', { amount: formatMoney(synced.amountCents) })}
         />
       ) : (
-        <CentsInput key="monto" label={t('Monto al mes')} cents={goal.value} onCents={(c) => update({ savings: { mode: 'MONTO', value: c ?? -1 } })} error={errorFor(errors, 'meta')} />
+        <CentsInput
+          key="monto"
+          label={t('Monto al mes')}
+          cents={goal.value}
+          onCents={(c) => update({ savings: { mode: 'MONTO', value: c ?? -1 } })}
+          error={errorFor(errors, 'meta')}
+          hint={t('Es el {percent} de tu ingreso', { percent: formatPercent(synced.percent) })}
+        />
       )}
-      <Card tone="primary">
-        <AppText variant="heading" money color={c.onPrimarySoft}>
-          {t('{percent} = {amount} al mes', { percent: formatPercent(synced.percent), amount: formatMoney(synced.amountCents) })}
-        </AppText>
-      </Card>
     </>
   );
 };
+
+/** Cómo son los gastos: cambia cómo se cuida el presupuesto del día. */
+export const StyleField = ({ draft, update }: Pick<StepProps, 'draft' | 'update'>) => (
+  <ListGroup>
+    {([
+      ['FIJOS', t('Casi todo se repite'), t('Alquiler, servicios, cuotas')],
+      ['FLUCTUANTES', t('Cambian cada mes'), t('Comida, salidas, compras')],
+    ] as const).map(([value, title, detail]) => (
+      <ListRow key={value} title={title} detail={detail} checked={draft.expenseStyle === value} onPress={() => update({ expenseStyle: value })} />
+    ))}
+  </ListGroup>
+);
+
+const s = StyleSheet.create({ flush: { padding: 0 } });

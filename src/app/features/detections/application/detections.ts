@@ -3,7 +3,7 @@ import { limaToday } from '@/app/shared/domain/calendar';
 import { DomainError } from '@/app/shared/domain/errors';
 import type { CategoryRepository } from '@/app/features/categories/domain/category-repository';
 import type { Movement, MovementDraft, PaymentMethod } from '@/app/features/movements/domain/movement';
-import type { MovementRepository } from '@/app/features/movements/domain/movement-repository';
+import type { LastExpense, MovementRepository } from '@/app/features/movements/domain/movement-repository';
 import type { DetectionRepository } from '@/app/features/detections/domain/detection-repository';
 import { DUPLICATE_WINDOW_MS, duplicateOf, fingerprintText } from '@/app/features/detections/domain/duplicates';
 import type { NotificationReader, RawNotification } from '@/app/features/detections/domain/notification-reader';
@@ -64,8 +64,7 @@ export const makeDetections = ({
     return found;
   };
 
-  const suggest = async (userId: number, p: PendingMovement, active: ReadonlySet<number>): Promise<Suggestion> => {
-    const last = p.counterparty && p.type !== 'INGRESO' ? await movements.lastExpenseAs(userId, p.counterparty) : null;
+  const suggest = async (userId: number, p: PendingMovement, active: ReadonlySet<number>, last: LastExpense | undefined): Promise<Suggestion> => {
     const paymentMethod = last?.paymentMethod ?? defaultMethod(p.source);
     return {
       categoryId: last && active.has(last.categoryId) ? last.categoryId : null,
@@ -77,9 +76,17 @@ export const makeDetections = ({
 
   const toItems = async (userId: number, pending: PendingMovement[]): Promise<PendingItem[]> => {
     if (pending.length === 0) return [];
-    const active = new Set((await categories.list(userId)).map((c) => c.id));
+    /** De quién fue el gasto. Un ingreso no sugiere nada. */
+    const payee = (p: PendingMovement) => (p.type === 'INGRESO' ? null : p.counterparty);
+    const [cats, last] = await Promise.all([
+      categories.list(userId),
+      movements.lastExpensesAs(userId, pending.map(payee).filter((name) => name !== null)),
+    ]);
+    const active = new Set(cats.map((c) => c.id));
     const now = clock.now();
-    return Promise.all(pending.map(async (p) => ({ pending: p, draft: draftFrom(p, await suggest(userId, p, active)), old: isOld(p, now) })));
+    return Promise.all(
+      pending.map(async (p) => ({ pending: p, draft: draftFrom(p, await suggest(userId, p, active, last.get(payee(p) ?? ''))), old: isOld(p, now) })),
+    );
   };
 
   /** Dice al lado nativo qué puede leer. Sin sesión o con la detección apagada, nada. */
@@ -184,7 +191,7 @@ export const makeDetections = ({
         movement,
         undo: async () => {
           await removeMovement(userId, movement.id);
-          await uow.run(() => detections.reopen(userId, pending));
+          await uow.run(() => detections.reopen(userId, [pending]));
         },
       };
     },
@@ -198,10 +205,7 @@ export const makeDetections = ({
         return found;
       });
       return {
-        undo: () =>
-          uow.run(async () => {
-            for (const p of gone) await detections.reopen(userId, p);
-          }),
+        undo: () => uow.run(() => detections.reopen(userId, gone)),
       };
     },
 

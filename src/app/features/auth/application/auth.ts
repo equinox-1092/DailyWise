@@ -59,6 +59,9 @@ export const makeAuth = ({ users, hasher, session, attempts, uptime, uow, clearU
     /** Recuerda la sesión al reabrir la app. La huella la necesita: sin sesión guardada no hay qué abrir. */
     keepSession: (userId: number) => session.save(userId),
 
+    /** Si la app entrará sola a esta cuenta al reabrirse. */
+    sessionKept: async (userId: number): Promise<boolean> => (await session.load()) === userId,
+
     async changePassword(user: User, current: string, next: string): Promise<void> {
       const found = await users.findByUsername(user.username);
       if (!found || !(await attempt(found.username, () => hasher.verify(current, found.credentials)))) throw new DomainError('CONTRASENA_ACTUAL', 'actual');

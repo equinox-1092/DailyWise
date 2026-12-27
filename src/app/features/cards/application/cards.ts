@@ -1,10 +1,10 @@
 import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
-import { limaToday, type LocalDate } from '@/app/shared/domain/calendar';
+import { addDays, limaToday, type LocalDate } from '@/app/shared/domain/calendar';
 import type { Due, Payment } from '@/app/shared/domain/due';
 import { DomainError } from '@/app/shared/domain/errors';
 import { assertAmount, type Cents } from '@/app/shared/domain/money';
 import type { CardRepository } from '@/app/features/cards/domain/card-repository';
-import { type CardDraft, type CardDue, cardDues, closingFor, type CreditCard, validateCard } from '@/app/features/cards/domain/credit-card';
+import { type CardDraft, type CardDue, cardDues, closingFor, type CreditCard, dueAfter, validateCard } from '@/app/features/cards/domain/credit-card';
 
 export interface CardView extends CreditCard {
   /** Todo lo que falta pagar, también las cuotas que vienen. */
@@ -12,6 +12,8 @@ export interface CardView extends CreditCard {
   /** Lo primero que toca pagar. null si no debe nada. */
   next: CardDue | null;
   closesOn: LocalDate;
+  /** Cuándo se pagaría lo comprado después de ese cierre. */
+  laterDue: LocalDate;
   /** Solo las fechas con algo por pagar. */
   dues: CardDue[];
   payments: Payment[];
@@ -28,6 +30,7 @@ export const makeCards = ({ clock, uow, cards }: { clock: Clock; uow: UnitOfWork
     return all
       .filter((c) => c.createdOn < before)
       .map((card) => {
+        const closesOn = closingFor(card, today());
         const own = payments.filter((p) => p.cardId === card.id);
         const paid = own.reduce((sum, p) => sum + p.amountCents, 0);
         const dues = cardDues(card, purchases.filter((p) => p.cardId === card.id), paid).filter((d) => d.pendingCents > 0);
@@ -36,7 +39,8 @@ export const makeCards = ({ clock, uow, cards }: { clock: Clock; uow: UnitOfWork
           dues,
           debtCents: dues.reduce((sum, d) => sum + d.pendingCents, 0),
           next: dues[0] ?? null,
-          closesOn: closingFor(card, today()),
+          closesOn,
+          laterDue: dueAfter(card, closingFor(card, addDays(closesOn, 1))),
           payments: own.map(({ id, date, amountCents }) => ({ id, date, amountCents })),
         };
       });

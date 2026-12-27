@@ -1,5 +1,5 @@
-import { firstIncompleteStep, type SetupDraft, setupSteps, validateStep } from '@/app/features/onboarding/domain/setup-draft';
-import { draftToProfile, pendingFixedFromDraft, previewSetup, setupSuggestions } from '@/app/features/onboarding/domain/setup-preview';
+import { resumePage, SETUP_PAGES, type SetupDraft, setupSteps, validatePage, validateStep } from '@/app/features/onboarding/domain/setup-draft';
+import { draftToProfile, pendingFixedFromDraft, previewSetup, setupSuggestions, withSuggestions } from '@/app/features/onboarding/domain/setup-preview';
 
 const TODAY = '2026-12-16';
 
@@ -64,7 +64,8 @@ describe('configuración inicial: 4 combinaciones', () => {
 
   it.each(Object.entries(combos))('%s: todos los pasos válidos y llega al resumen', (_name, draft) => {
     for (const step of setupSteps(draft)) expect(validateStep(step, draft, TODAY)).toEqual({});
-    expect(firstIncompleteStep(draft, TODAY)).toBe('RESUMEN');
+    for (const page of SETUP_PAGES) expect(validatePage(page, draft, TODAY)).toEqual({});
+    expect(resumePage('RESUMEN', draft, TODAY)).toBe('NUMERO');
   });
 
   it.each(Object.entries(combos))('%s: genera un presupuesto no negativo', (_name, draft) => {
@@ -104,9 +105,16 @@ describe('validación de la configuración', () => {
       .toEqual({ 'pago.0.nombre': 'NOMBRE_REQUERIDO', 'pago.0.vencimiento': 'DIA_INVALIDO' });
   });
 
-  it('retoma en el primer paso incompleto', () => {
-    expect(firstIncompleteStep({ incomeType: 'VARIABLE' }, TODAY)).toBe('TIPO_GASTO');
-    expect(firstIncompleteStep({ incomeType: 'FIJO', expenseStyle: 'FIJOS', fixedIncome }, TODAY)).toBe('COLCHON');
+  it('retoma donde quedó, o antes si falta algo; también un borrador de una versión anterior', () => {
+    expect(resumePage('TIPO_GASTO', { incomeType: 'FIJO' }, TODAY)).toBe('INGRESO');
+    expect(resumePage('PAGOS_FIJOS', { incomeType: 'FIJO', fixedIncome }, TODAY)).toBe('PAGOS');
+    expect(resumePage('META', { incomeType: 'FIJO', expenseStyle: 'FIJOS', fixedIncome }, TODAY)).toBe('SALDO');
+  });
+
+  it('con ingreso variable, lo que tienes se pide en la pantalla del saldo', () => {
+    const draft: SetupDraft = { incomeType: 'VARIABLE', variableIncome: { savingsPercent: 1_000 } };
+    expect(validatePage('INGRESO', draft, TODAY)).toEqual({});
+    expect(validatePage('SALDO', draft, TODAY)).toHaveProperty('saldo');
   });
 });
 
@@ -118,6 +126,18 @@ describe('sugerencias explicables', () => {
     // 3 000 − (800 + 120 + 90) − 300 = 1 690
     expect(s.freeMonthlyCents).toBe(169_000);
     expect(s.categoryBudgets.Comida).toBe(59_150);
+  });
+
+  it('lo que no se preguntó sale sugerido y pasa todas las comprobaciones', () => {
+    const answered: SetupDraft = { incomeType: 'FIJO', fixedIncome, openingBalanceCents: 190_000 };
+    const draft = withSuggestions(answered, TODAY);
+    expect(draft).toMatchObject({ expenseStyle: 'FLUCTUANTES', cushionCents: 15_000, savings: { mode: 'PORCENTAJE', value: 1_000 } });
+    expect(validatePage('NUMERO', draft, TODAY)).toEqual({});
+    expect(withSuggestions({ ...answered, fixedPayments: [{ ...rent, amountCents: 160_000 }] }, TODAY).expenseStyle).toBe('FIJOS');
+    // Lo que la persona eligió no se toca.
+    expect(withSuggestions({ ...answered, cushionCents: 0 }, TODAY).cushionCents).toBe(0);
+    const variable = withSuggestions({ incomeType: 'VARIABLE', variableIncome: { availableCents: 40_000 } }, TODAY);
+    expect(validatePage('NUMERO', variable, TODAY)).toEqual({});
   });
 
   it('variable sin promedio: monto base S/ 50', () => {

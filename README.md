@@ -23,6 +23,7 @@ The four income and expense profiles, the negative case and every invariant are 
 ## What's in the app
 
 - **Register in 2 or 3 taps:** the "+" button opens the number pad with last time's category and payment method already chosen.
+- **Scan a receipt or a payment screenshot:** the amount, place, date and category fill themselves in. It is read on the phone, with no internet, and nothing is saved until you check it.
 - **Search** your whole history by text or amount, and **repeat** a movement with one swipe.
 - **Fixed payments** (weekly, monthly or yearly, with an optional end date) with due dates and local reminders, reserved before they fall due.
 - **Credit cards:** closing day, payment day and installments. A card expense lowers your balance when you pay the card, and what falls due before payday is reserved. No interest is calculated.
@@ -59,7 +60,7 @@ Details: [folder structure and dependency rule](docs/ARCHITECTURE.md#1-folder-st
 
 ## Diagrams
 
-Generated from the source code at commit `b7785de`, before the redesign: they do not show the settings screens, the encrypted backup, the fixed payments → categories dependency, credit cards, debts, receipt photos, the widget, or the welcome screen that now sits between the tutorial and the setup of a new account. The labels are in Spanish, like the app. Click an image to open it at full size.
+Generated from the source code at commit `b7785de`, before the redesign: they do not show the settings screens, the encrypted backup, the fixed payments → categories dependency, credit cards, debts, receipt photos, the widget, the receipt scanner, or the current start and setup of a new account. The labels are in Spanish, like the app. Click an image to open it at full size.
 
 **Architecture.** The JS process, its composition root, the use cases and the native services around them.
 
@@ -130,14 +131,14 @@ These are the targets and how to measure them on a device. They are not recorded
    - Repeat 5 times and use the median.
 2. **10,000 movements:**
    - The tool is hidden in release builds. Build with `EXPO_PUBLIC_PERF=1` to show it.
-   - Open Perfil → Ajustes → Preguntas frecuentes and **long-press** the version text.
+   - Open Perfil → Ayuda and **long-press** the version text.
    - Tap "Generar 10 000 movimientos" (Generate 10,000 movements). They are dated before your opening balance, so they do not change your balance.
    - Repeat step 1, then scroll Movements and Summary in earlier months with the Perf Monitor (developer menu). Target: above 55 fps while scrolling.
 3. **Register an expense in 3 taps and under 10 s:**
    - Count the taps: + → amount → (category, if it is not the usual one) → Guardar.
    - Time 10 registrations. Target: p95 under 10 s.
 4. **Backup with 10,000 movements** (after step 2):
-   - Perfil → Ajustes → Respaldo y restauración → "Crear respaldo": time it until the share sheet appears, and note the file size.
+   - Perfil → Respaldo → "Crear respaldo": time it until the share sheet appears, and note the file size.
    - Create another account and on the welcome screen choose "Elegir archivo de respaldo": time the import.
 
 </details>

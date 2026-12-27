@@ -2,7 +2,7 @@
   "expo": {
     "name": "DailyWise",
     "slug": "DailyWise",
-    "version": "1.6.2",
+    "version": "1.10.8",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "dailywise",
@@ -22,7 +22,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.dailywise.app",
-      "versionCode": 7,
+      "versionCode": 13,
       "allowBackup": false
     },
     "plugins": [
@@ -36,12 +36,11 @@
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 77,
+          "imageWidth": 96,
           "resizeMode": "contain",
-          "backgroundColor": "#F8F9FA",
+          "backgroundColor": "#F3F6F5",
           "dark": {
-            "image": "./assets/images/splash-icon-dark.png",
-            "backgroundColor": "#121515"
+            "backgroundColor": "#0F1413"
           }
         }
       ],
@@ -64,8 +63,8 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Para tomar la foto de un recibo.",
-          "photosPermission": "Para elegir la foto de un recibo.",
+          "cameraPermission": "Para tomar la foto de un recibo o la de tu perfil.",
+          "photosPermission": "Para elegir la foto de un recibo o la de tu perfil.",
           "microphonePermission": false
         }
       ],
@@ -78,7 +77,9 @@
       "./plugins/with-small-apk",
       "./plugins/with-release-signing",
       "./plugins/with-no-device-copy",
-      "./plugins/with-payment-notifications"
+      "./plugins/with-payment-notifications",
+      "./plugins/with-aging-icon",
+      "./plugins/with-quiet-reader"
     ],
     "experiments": {
       "typedRoutes": true,

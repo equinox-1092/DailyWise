@@ -42,7 +42,7 @@ export interface HomeData {
   /** Ingreso fijo: cobro vencido sin registrar. */
   salaryDue: { date: LocalDate; amountCents: Cents } | null;
   /** Si hoy entró dinero: presupuesto estimado para mañana. */
-  tomorrowBudgetCents: Cents | null;
+  tomorrowBudgetCents: Cents;
 }
 
 /** Cuando el día de cobro cae en feriado o fin de semana, el sueldo llega antes. */
@@ -132,16 +132,15 @@ export const makeBudget = (deps: BudgetDeps) => {
     async home(userId: number, profile: FinancialProfile): Promise<HomeData> {
       const date = today();
       const tomorrow = addDays(date, 1);
-      const [budget, spent, net, totals, savingsInfo, due, incomeToday] = await Promise.all([
+      const [budget, spent, net, totals, savingsInfo, due, next] = await Promise.all([
         todayBudget(userId, profile),
         ledger.spentOn(userId, date),
         ledger.netBetween(userId, profile.openingDate, tomorrow),
         movements.totalsBetween(userId, startOfMonth(monthOf(date)), date),
         savingsStatus(userId, profile, date),
         salaryDue(userId, profile, date),
-        ledger.incomeBetween(userId, date, tomorrow),
+        computeAt(userId, profile, tomorrow),
       ]);
-      const tomorrowBudget = incomeToday > 0 ? (await computeAt(userId, profile, tomorrow)).budgetCents : null;
       return {
         today: date,
         budget,
@@ -157,7 +156,7 @@ export const makeBudget = (deps: BudgetDeps) => {
         }),
         savings: savingsInfo,
         salaryDue: due,
-        tomorrowBudgetCents: tomorrowBudget,
+        tomorrowBudgetCents: next.budgetCents,
       };
     },
 

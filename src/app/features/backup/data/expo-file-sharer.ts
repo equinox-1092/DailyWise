@@ -42,11 +42,16 @@ export const expoFileSharer = (): FileSharer => ({
 
   async sharePdf(fileName, html) {
     purgeTempFiles();
-    const { uri } = await Print.printToFileAsync({ html });
+    // A4 en puntos. `textZoom` fijo: con la letra grande del teléfono, los montos se saldrían de su columna.
+    const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842, textZoom: 100 });
     // printToFileAsync usa un nombre al azar; se renombra para que el archivo compartido se entienda.
     const target = new File(Paths.cache, fileName);
     await new File(uri).move(target, { overwrite: true });
     await share(target, 'application/pdf');
+  },
+
+  async previewPdf(html) {
+    await Print.printAsync({ html });
   },
 
   async pickText(maxBytes) {

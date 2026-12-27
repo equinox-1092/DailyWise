@@ -1,5 +1,6 @@
 import type { UnitOfWork } from '@/app/shared/application/ports';
 import { DomainError } from '@/app/shared/domain/errors';
+import { assertCategory } from '@/app/features/categories/application/assert-category';
 import { type CategoryDraft, validateCategory } from '@/app/features/categories/domain/category';
 import type { CategoryRepository } from '@/app/features/categories/domain/category-repository';
 
@@ -22,6 +23,18 @@ export const makeCategories = ({ categories, uow }: { categories: CategoryReposi
       uow.run(async () => {
         if (archived && !(await categories.list(userId)).some((c) => c.id !== id)) throw new DomainError('ULTIMA_CATEGORIA');
         await categories.setArchived(userId, id, archived);
+      }),
+
+    categoryInUse: (userId: number, id: number) => categories.inUse(userId, id),
+
+    /** Elimina la categoría. Si tiene gastos o pagos fijos, pasan a `to`: nada se queda sin categoría. */
+    removeCategory: (userId: number, id: number, to: number | null): Promise<void> =>
+      uow.run(async () => {
+        if (!(await categories.list(userId, true)).some((c) => c.id === id)) throw new DomainError('NO_ENCONTRADO');
+        if (!(await categories.list(userId)).some((c) => c.id !== id)) throw new DomainError('ULTIMA_CATEGORIA');
+        if (to === id || (to === null && (await categories.inUse(userId, id)))) throw new DomainError('CATEGORIA_REQUERIDA', 'categoria');
+        await assertCategory(categories, userId, to);
+        await categories.remove(userId, id, to);
       }),
   };
 };
