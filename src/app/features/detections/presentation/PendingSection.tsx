@@ -50,7 +50,7 @@ export const PendingSection = ({ full, onSeeAll }: { full: boolean; onSeeAll: ()
   return (
     <View style={{ gap: space.md }}>
       <SectionTitle
-        title={t('Por confirmar')}
+        title={selecting ? t('Elige cuáles descartar') : t('Por confirmar')}
         right={
           full ? (
             <TextLink label={selecting ? t('Cancelar') : t('Seleccionar')} onPress={() => setPicked(selecting ? null : [])} />
@@ -60,8 +60,8 @@ export const PendingSection = ({ full, onSeeAll }: { full: boolean; onSeeAll: ()
         }
       />
       {full && !selecting && old.length > 0 && (
-        <Card tone="neutral">
-          <AppText>{old.length === 1 ? t('1 pendiente tiene más de 30 días.') : t('{n} pendientes tienen más de 30 días.', { n: old.length })}</AppText>
+        <Card>
+          <AppText variant="row">{old.length === 1 ? t('1 pendiente tiene más de 30 días') : t('{n} pendientes tienen más de 30 días', { n: old.length })}</AppText>
           <Button label={t('Descartar antiguos')} kind="secondary" onPress={() => void discard(old)} />
         </Card>
       )}
@@ -84,9 +84,9 @@ export const PendingSection = ({ full, onSeeAll }: { full: boolean; onSeeAll: ()
       {selecting && (
         <Animated.View entering={FadeIn.duration(motion.base)}>
           <Button
-            label={chosen.length > 0 ? t('Descartar ({n})', { n: chosen.length }) : t('Elige cuáles descartar')}
+            label={chosen.length > 0 ? t('Descartar {n}', { n: chosen.length }) : t('Descartar')}
             icon="trash-can-outline"
-            kind="dangerSoft"
+            kind="danger"
             disabled={chosen.length === 0}
             onPress={() => void discard(chosen).then((done) => done && setPicked(null))}
           />

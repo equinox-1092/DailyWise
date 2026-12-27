@@ -58,7 +58,8 @@ const nextOn = (day: number, from: LocalDate): LocalDate => {
 /** Cierre en el que entra una compra. La del mismo día del cierre entra en ese. */
 export const closingFor = (card: Pick<CardDraft, 'closingDay'>, date: LocalDate): LocalDate => nextOn(card.closingDay, date);
 
-const dueAfter = (card: Pick<CardDraft, 'dueDay'>, closing: LocalDate): LocalDate => {
+/** Cuándo se paga lo que entró en ese cierre. */
+export const dueAfter = (card: Pick<CardDraft, 'dueDay'>, closing: LocalDate): LocalDate => {
   const date = dateInMonth(monthOf(closing), card.dueDay);
   return date > closing ? date : dateInMonth(addMonths(monthOf(closing), 1), card.dueDay);
 };

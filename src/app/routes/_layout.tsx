@@ -18,7 +18,7 @@ import { IntroAnimada } from '@/app/shared/presentation/components/IntroAnimada'
 import { AppText, Button } from '@/app/shared/presentation/components/primitives';
 import { formatMoney } from '@/app/shared/presentation/format/format';
 import { markJsStart } from '@/app/shared/presentation/perf';
-import { usePrefs } from '@/app/shared/presentation/prefs';
+import { setPrefs, usePrefs } from '@/app/shared/presentation/prefs';
 import { LockGate } from '@/app/main/session/lock-gate';
 import { useAppStore } from '@/app/main/session/app-store';
 import { background } from '@/app/main/session/background';
@@ -36,8 +36,8 @@ let introPlayed = false;
 const boot = async (): Promise<Container> => {
   const container = await getContainer();
   const user = await container.auth.restore();
-  const state = user ? await container.onboarding.state(user.id) : { profile: null, tutorialSeen: false };
-  useAppStore.getState().setSession({ user, profile: state.profile, tutorialSeen: state.tutorialSeen });
+  const state = user ? await container.onboarding.state(user.id) : { profile: null };
+  useAppStore.getState().setSession({ user, profile: state.profile });
   if (user && usePrefs.getState().bioLock[user.id]) useAppStore.getState().setLocked(true);
   background('limpieza', () => Promise.all([container.movements.purgeDeleted(), container.debts.purgeDeleted(), container.detections.purge()]));
   return container;
@@ -72,7 +72,8 @@ export default function RootLayout() {
   const user = useAppStore((s) => s.user);
   const profile = useAppStore((s) => s.profile);
   const hasProfile = profile !== null;
-  const tutorialSeen = useAppStore((s) => s.tutorialSeen);
+  const restoring = useAppStore((s) => s.restoring);
+  const locked = useAppStore((s) => s.locked);
 
   const start = () => boot().then(setContainer, () => setFailed(true));
 
@@ -127,6 +128,9 @@ export default function RootLayout() {
 
   const navTheme = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const signedIn = user !== null;
+  useEffect(() => {
+    if (signedIn) setPrefs({ hasAccount: true });
+  }, [signedIn]);
   let app = null;
   if (failed) {
     app = (
@@ -152,6 +156,7 @@ export default function RootLayout() {
             <Stack.Protected guard={signedIn && hasProfile}>
               <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
               <Stack.Screen name="registrar" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+              <Stack.Screen name="escanear" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
               <Stack.Screen name="me-alcanza" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
               <Stack.Screen name="categorias" />
               <Stack.Screen name="pagos-fijos" />
@@ -159,7 +164,6 @@ export default function RootLayout() {
               <Stack.Screen name="deudas" />
               <Stack.Screen name="rachas" />
               <Stack.Screen name="avisos" />
-              <Stack.Screen name="ajustes" />
               <Stack.Screen name="apariencia" />
               <Stack.Screen name="idioma" />
               <Stack.Screen name="recordatorios" />
@@ -168,16 +172,17 @@ export default function RootLayout() {
               <Stack.Screen name="ayuda" />
               <Stack.Screen name="meta-ahorro" />
               <Stack.Screen name="mi-perfil" />
+              <Stack.Screen name="tutorial" />
               <Stack.Screen name="detectados" />
               <Stack.Screen name="completar" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             </Stack.Protected>
-            <Stack.Protected guard={signedIn && (hasProfile || !tutorialSeen)}>
-              <Stack.Screen name="tutorial" options={{ animation: 'fade' }} />
+            {/* Quien trae un respaldo empieza por él; los demás, por las preguntas. */}
+            <Stack.Protected guard={signedIn && !hasProfile && restoring}>
+              <Stack.Screen name="bienvenida" options={{ animation: 'fade' }} />
             </Stack.Protected>
             <Stack.Protected guard={signedIn && !hasProfile}>
-              <Stack.Screen name="bienvenida" options={{ animation: 'fade' }} />
               {/* Con perfil deja de existir: al terminar la configuración, el guardia lleva a Inicio. */}
-              <Stack.Screen name="configuracion" />
+              <Stack.Screen name="configuracion" options={{ animation: 'fade' }} />
             </Stack.Protected>
             <Stack.Protected guard={!signedIn}>
               <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
@@ -200,8 +205,8 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: palette.bg }}>
       <ReducedMotionConfig mode={reduceMotion ? ReduceMotion.Always : ReduceMotion.System} />
-      {/* La cabecera de acceso es verde azulado: íconos claros ahí; en el resto, según el tema. */}
-      <StatusBar style={!showIntro && !signedIn ? 'light' : scheme === 'dark' ? 'light' : 'dark'} />
+      {/* El acceso y el bloqueo son verdes: íconos claros ahí; en el resto, según el tema. */}
+      <StatusBar style={!showIntro && (!signedIn || locked) ? 'light' : scheme === 'dark' ? 'light' : 'dark'} />
       {/* Mientras dura la intro, la app de debajo no existe para TalkBack ni VoiceOver. */}
       <View
         style={{ flex: 1 }}

@@ -9,7 +9,7 @@ import { draftA, expense, setupApp } from './test-app';
 
 jest.mock('expo-sqlite', () => ({}));
 
-const SEEDS = Number(process.env.MONKEY_SEEDS ?? 10);
+const SEEDS = Number(process.env.MONKEY_SEEDS ?? 20);
 const STEPS = 120;
 
 /** Azar repetible: la misma semilla da siempre la misma secuencia. */
@@ -98,6 +98,7 @@ const play = async (seed: number, worked: Map<string, number>, report: (problem:
         ),
       'quitar pago fijo': () => app.fixedPayments.deactivateFixedPayment(user, pick(pays)),
       archivar: () => app.categoryCatalog.setCategoryArchived(user, pick(cats), next() < 0.7),
+      'quitar categoría': () => app.categoryCatalog.removeCategory(user, pick(cats), pick([null, ...cats])),
       meta: () => app.goals.save(user, next() < 0.6 ? null : pick(goalIds), { name: pick(['Viaje', 'Moto', '']), targetCents: amount() }),
       aportar: () => app.goals.contribute(user, profile, pick(goalIds), amount()),
       retirar: () => app.goals.withdraw(user, pick(goalIds), amount()),

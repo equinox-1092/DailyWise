@@ -6,8 +6,9 @@ import { suggestCategoryBudgets } from '@/app/features/categories/domain/categor
 import { dueDatesBetween } from '@/app/features/fixed-payments/domain/fixed-payment';
 import { type FinancialProfile, monthlyEquivalent, type PaySchedule } from '@/app/features/budget/domain/financial-profile';
 import { type Cents, percentOf } from '@/app/shared/domain/money';
-import type { DraftFixedPayment, SetupDraft, SetupStep } from './setup-draft';
+import type { DraftFixedPayment, SetupDraft } from './setup-draft';
 
+const DEFAULT_SAVINGS_BP = 1_000;
 const DEFAULT_CUSHION_CENTS = 5_000;
 const FIXED_CUSHION_BP = 500;
 const VARIABLE_CUSHION_BP = 1_000;
@@ -83,28 +84,20 @@ export const setupSuggestions = (draft: SetupDraft, today: LocalDate): SetupSugg
   };
 };
 
-/** Valores sugeridos al entrar a un paso, para no empezar con campos vacíos. */
-export const applyStepDefaults = (step: SetupStep, draft: SetupDraft, today: LocalDate): SetupDraft => {
-  switch (step) {
-    case 'ESTIMADOS': {
-      const s = setupSuggestions(draft, today);
-      return {
-        ...draft,
-        cushionCents: draft.cushionCents ?? s.cushionCents,
-        categoryEstimates: draft.categoryEstimates ?? s.categoryBudgets,
-      };
-    }
-    case 'COLCHON':
-      return { ...draft, cushionCents: draft.cushionCents ?? setupSuggestions(draft, today).cushionCents };
-    case 'META':
-      return { ...draft, savings: draft.savings ?? { mode: 'PORCENTAJE', value: 1_000 } };
-    case 'INGRESO_VARIABLE':
-      return { ...draft, variableIncome: { savingsPercent: 1_000, ...draft.variableIncome } };
-    case 'PAGOS_FIJOS':
-      return { ...draft, fixedPayments: draft.fixedPayments ?? [] };
-    default:
-      return draft;
-  }
+/** Completa con lo sugerido lo que no se preguntó: ahorro, imprevistos y cómo son los gastos. Todo se puede cambiar antes de empezar. */
+export const withSuggestions = (draft: SetupDraft, today: LocalDate): SetupDraft => {
+  const filled: SetupDraft =
+    draft.incomeType === 'VARIABLE'
+      ? { ...draft, variableIncome: { savingsPercent: DEFAULT_SAVINGS_BP, ...draft.variableIncome } }
+      : { ...draft, savings: draft.savings ?? { mode: 'PORCENTAJE', value: DEFAULT_SAVINGS_BP } };
+  const fixed = fixedPaymentsMonthlyTotal(draft.fixedPayments ?? []);
+  return {
+    ...filled,
+    fixedPayments: draft.fixedPayments ?? [],
+    // Más de la mitad del ingreso se va en lo que se repite cada mes.
+    expenseStyle: draft.expenseStyle ?? (fixed > 0 && fixed * 2 > referenceMonthlyIncome(filled, today) ? 'FIJOS' : 'FLUCTUANTES'),
+    cushionCents: draft.cushionCents ?? setupSuggestions(filled, today).cushionCents,
+  };
 };
 
 /** Pagos fijos pendientes desde hoy hasta `until`, según las respuestas (incluye vencidos de este mes). */

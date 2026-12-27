@@ -23,7 +23,5 @@ export const sqliteProfileRepository = (db: Db): ProfileRepository => ({
     );
   },
 
-  async markTutorialSeen(userId, seen) {
-    await db.runAsync('UPDATE user_settings SET tutorial_seen = ? WHERE user_id = ?', seen ? 1 : 0, userId);
-  },
+
 });

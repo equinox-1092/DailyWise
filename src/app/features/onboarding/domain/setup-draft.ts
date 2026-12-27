@@ -75,7 +75,7 @@ export const profileEditSteps = (draft: SetupDraft): SetupStep[] => {
   return steps;
 };
 
-export type StepErrors =Partial<Record<string, DomainErrorCode>>;
+export type StepErrors = Partial<Record<string, DomainErrorCode>>;
 
 /** Próximo cobro: más allá de un año el presupuesto diario cae a 0 y se crean miles de vencimientos. */
 const MAX_PAY_DATE_DAYS = 366;
@@ -168,8 +168,44 @@ export const validateStep = (step: SetupStep, draft: SetupDraft, today: LocalDat
   }
 };
 
-/** Primer paso incompleto, para retomar donde quedó. */
-export const firstIncompleteStep = (draft: SetupDraft, today: LocalDate): SetupStep => {
-  const steps = setupSteps(draft);
-  return steps.find((s) => Object.keys(validateStep(s, draft, today)).length > 0) ?? 'RESUMEN';
+/** Las pantallas de los primeros pasos. Cada una reúne varias comprobaciones. */
+export const SETUP_PAGES = ['INGRESO', 'PAGOS', 'SALDO', 'NUMERO'] as const;
+export type SetupPage = (typeof SETUP_PAGES)[number];
+
+/** Paso con el que se guarda cada pantalla, y pantalla de cada paso (también de los borradores de versiones anteriores). */
+export const STEP_OF: Record<SetupPage, SetupStep> = { INGRESO: 'TIPO_INGRESO', PAGOS: 'PAGOS_FIJOS', SALDO: 'SALDO', NUMERO: 'RESUMEN' };
+const PAGE_OF: Record<SetupStep, SetupPage> = {
+  TIPO_INGRESO: 'INGRESO',
+  INGRESO_FIJO: 'INGRESO',
+  INGRESO_VARIABLE: 'INGRESO',
+  PAGOS_FIJOS: 'PAGOS',
+  SALDO: 'SALDO',
+  TIPO_GASTO: 'NUMERO',
+  ESTIMADOS: 'NUMERO',
+  COLCHON: 'NUMERO',
+  META: 'NUMERO',
+  RESUMEN: 'NUMERO',
+};
+
+/** Con ingreso variable, el dinero disponible se pregunta en la pantalla del saldo y no en la del ingreso. */
+export const validatePage = (page: SetupPage, draft: SetupDraft, today: LocalDate): StepErrors => {
+  const variable = draft.incomeType === 'VARIABLE';
+  switch (page) {
+    case 'INGRESO': {
+      const { disponible: _later, ...rest } = validateStep(variable ? 'INGRESO_VARIABLE' : 'INGRESO_FIJO', draft, today);
+      return { ...validateStep('TIPO_INGRESO', draft, today), ...rest };
+    }
+    case 'PAGOS':
+      return validateStep('PAGOS_FIJOS', draft, today);
+    case 'SALDO':
+      return variable ? clean({ saldo: nonNegativeError(draft.variableIncome?.availableCents ?? -1) }) : validateStep('SALDO', draft, today);
+    case 'NUMERO':
+      return Object.assign({}, ...setupSteps(draft).map((step) => validateStep(step, draft, today))) as StepErrors;
+  }
+};
+
+/** Dónde retomar un borrador: la pantalla en la que quedó, o antes si falta algo. */
+export const resumePage = (saved: SetupStep, draft: SetupDraft, today: LocalDate): SetupPage => {
+  const left = PAGE_OF[saved];
+  return SETUP_PAGES.slice(0, SETUP_PAGES.indexOf(left)).find((p) => Object.keys(validatePage(p, draft, today)).length > 0) ?? left;
 };

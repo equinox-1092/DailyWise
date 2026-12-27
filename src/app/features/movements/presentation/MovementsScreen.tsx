@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
 import { router, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { addDays, monthOf } from '@/app/shared/domain/calendar';
@@ -11,15 +11,15 @@ import type { Movement } from '@/app/features/movements/domain/movement';
 import type { MovementCursor } from '@/app/features/movements/domain/movement-repository';
 import { type MovementSearch, movementSearch } from '@/app/features/movements/domain/movement-search';
 import { t } from '@/app/shared/i18n';
-import { AmountText } from '@/app/shared/presentation/components/amount-text';
-import { EmptyState, LoadError } from '@/app/shared/presentation/components/feedback';
+import { BigAmount } from '@/app/shared/presentation/components/day-ring';
+import { EmptyState, LoadError, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
 import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
 import { TextField } from '@/app/shared/presentation/components/inputs';
-import { MonthPicker } from '@/app/shared/presentation/components/month-picker';
-import { AppText, Card, Chip, IconButton, Row, ScrollEdge, useTabBarSpace } from '@/app/shared/presentation/components/primitives';
+import { MonthSheet } from '@/app/shared/presentation/components/month-picker';
+import { AppText, Button, Chip, IconButton, Row, ScrollEdge, useTabBarSpace, Wrap } from '@/app/shared/presentation/components/primitives';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { dayLabel, formatMoney } from '@/app/shared/presentation/format/format';
+import { formatMoney, longDate, monthTitle, weekdayDate } from '@/app/shared/presentation/format/format';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer, useLoadWhenSeen, useToday } from '@/app/main/session/container-context';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
@@ -33,7 +33,7 @@ const PAGE_SIZE = 50;
 const SEARCH_DELAY = 250;
 /** Todo, pagos detectados por confirmar, solo ingresos o una categoría. */
 type Filter = null | 'PENDIENTES' | 'INGRESO' | number;
-type ListItem = { kind: 'day'; date: string } | { kind: 'movement'; movement: Movement };
+type ListItem = { kind: 'day'; date: string; cents: number | null } | { kind: 'movement'; movement: Movement; first: boolean; last: boolean };
 
 interface Props {
   pendingCount: number;
@@ -60,14 +60,18 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
   // `text` es lo escrito; `search`, lo que ya se busca. Buscando se ignora el mes: se busca en todo el historial.
   const [text, setText] = useState('');
   const [found, setFound] = useState<MovementSearch | null>(null);
+  // La búsqueda ocupa la cabecera solo cuando se abre.
+  const [finding, setFinding] = useState(false);
   if (pendientes !== opened) {
     setOpened(pendientes);
     if (pendientes) {
       setFilter('PENDIENTES');
+      setFinding(false);
       setText('');
       setFound(null);
     }
   }
+  const [picking, setPicking] = useState<'MES' | 'FILTRO' | null>(null);
   const searching = text.trim() !== '';
   const search = searching ? found : null;
   const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -121,11 +125,17 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
   const rows = useMemo(() => {
     const out: ListItem[] = [];
     if (showPending) return out;
-    let lastDate = '';
-    for (const m of items) {
-      if (m.date !== lastDate) out.push({ kind: 'day', date: m.date });
-      lastDate = m.date;
-      out.push({ kind: 'movement', movement: m });
+    // Con una página llena puede haber más del último día: su total saldría corto y no se muestra.
+    const more = items.length % PAGE_SIZE === 0;
+    for (let i = 0; i < items.length; ) {
+      const { date } = items[i];
+      let end = i;
+      while (end < items.length && items[end].date === date) end += 1;
+      const day = items.slice(i, end);
+      const cents = day.reduce((sum, m) => sum + (m.type === 'GASTO' ? m.amountCents : 0), 0);
+      out.push({ kind: 'day', date, cents: cents === 0 || (more && end === items.length) ? null : cents });
+      day.forEach((movement, j) => out.push({ kind: 'movement', movement, first: j === 0, last: j === day.length - 1 }));
+      i = end;
     }
     return out;
   }, [items, showPending]);
@@ -164,80 +174,123 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
     else setFound(null);
   };
 
+  const closeSearch = () => {
+    onSearch('');
+    setFinding(false);
+  };
+
+  const current = monthOf(today);
+  const left = totals ? totals.incomeCents - totals.expenseCents : 0;
+  const active = filter === 'PENDIENTES' ? t('Por confirmar') : filter === 'INGRESO' ? t('Ingresos') : filter === null ? null : categoryLabel(meta?.categories.get(filter)?.name ?? '');
+  const dayTitle = (date: string) => (date === today ? t('Hoy') : date === yesterday ? t('Ayer') : searching ? longDate(date, today) : weekdayDate(date));
+  /** Sin ingresos no hay "lo que queda": manda lo gastado. */
+  const figure =
+    totals && totals.incomeCents === 0
+      ? { label: t('Gastaste este mes'), cents: totals.expenseCents }
+      : left < 0
+        ? { label: t('Gastaste de más'), cents: -left }
+        : { label: month === current ? t('Te queda del mes') : t('Te quedó del mes'), cents: left };
+
   const header = (
-    <View style={{ gap: space.md, paddingBottom: space.xs }}>
-      {!searching && (
-        <Card>
-          <MonthPicker month={month} current={monthOf(today)} onChange={setMonth} />
-          <View style={{ height: 1, backgroundColor: c.border }} />
-          <Row>
-            {(
-              [
-                [t('Ingresos'), totals?.incomeCents, c.good],
-                [t('Gastos'), totals?.expenseCents, c.text],
-                [t('Balance'), totals && totals.incomeCents - totals.expenseCents, c.text],
-              ] as const
-            ).map(([label, cents, color]) => (
-              <View key={label} style={{ flex: 1, alignItems: 'center' }}>
-                <AppText variant="caption" muted>
-                  {label}
+    <View style={{ gap: space.lg, paddingBottom: space.xs }}>
+      {!finding && !showPending && totals && (
+        <View style={{ gap: space.md }}>
+          <View style={{ alignItems: 'center', gap: 2, paddingTop: space.sm }}>
+            <AppText muted>{figure.label}</AppText>
+            <BigAmount text={formatMoney(figure.cents)} size={40} color={left < 0 && totals.incomeCents > 0 ? c.bad : undefined} live />
+          </View>
+          {totals.incomeCents > 0 && (
+            <View style={{ gap: space.sm }}>
+              <ProgressBar ratio={totals.expenseCents / totals.incomeCents} light={left < 0 ? 'ROJO' : undefined} />
+              <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 0 }}>
+                <AppText variant="note" money>
+                  {t('Gastaste {amount}', { amount: formatMoney(totals.expenseCents) })}
                 </AppText>
-                <AmountText variant="heading" color={color} text={cents === undefined ? '…' : formatMoney(cents)} />
-              </View>
-            ))}
-          </Row>
-        </Card>
+                <AppText variant="note" muted money>
+                  {t('de {amount}', { amount: formatMoney(totals.incomeCents) })}
+                </AppText>
+              </Row>
+            </View>
+          )}
+        </View>
       )}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.page }} contentContainerStyle={{ paddingHorizontal: space.page, gap: space.sm }}>
-        <Chip label={t('Todos')} selected={filter === null} onPress={() => setFilter(null)} />
-        {!searching && (pendingCount > 0 || showPending) && (
-          <Chip label={t('Pendientes ({n})', { n: pendingCount })} icon="cellphone-check" selected={showPending} onPress={() => setFilter('PENDIENTES')} />
-        )}
-        <Chip label={t('Ingresos')} icon="arrow-down" selected={filter === 'INGRESO'} onPress={() => setFilter('INGRESO')} />
-        {categories.map((x) => (
-          <Chip key={x.id} label={categoryLabel(x.name)} icon={x.icon} selected={filter === x.id} onPress={() => setFilter(x.id)} />
-        ))}
-      </ScrollView>
+      {active !== null && (
+        <Wrap>
+          <Chip accessibilityRole="button" accessibilityLabel={t('Quitar el filtro {name}', { name: active })} label={active} icon="close" selected onPress={() => setFilter(null)} />
+        </Wrap>
+      )}
       {showPending ? (
         <FirstTimeHint hintKey="pendientes" text={t('Desliza a la izquierda para descartar. A la derecha, para confirmar si no falta nada.')} />
       ) : (
-        <FirstTimeHint hintKey="repetir" text={t('Toca para editar. Desliza a la izquierda para eliminar o a la derecha para repetirlo hoy.')} />
+        items.length > 0 && !finding && <FirstTimeHint hintKey="repetir" text={t('Desliza a la izquierda para eliminar o a la derecha para repetirlo hoy.')} />
       )}
-      {!searching && (filter === null || showPending) && renderPending(showPending, () => setFilter('PENDIENTES'))}
+      {!finding && (filter === null || showPending) && renderPending(showPending, () => setFilter('PENDIENTES'))}
     </View>
   );
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: c.bg }}>
-      <TabHeader title={t('Movimientos')} />
-      <View style={{ paddingHorizontal: space.page, paddingBottom: space.sm }}>
-        <TextField
-          label={t('Buscar en todos tus movimientos')}
-          hideLabel
-          icon="magnify"
-          placeholder={t('Buscar por texto o monto')}
-          value={text}
-          onChangeText={onSearch}
-          maxLength={80}
-          autoCorrect={false}
-          returnKeyType="search"
-          right={text !== '' && <IconButton icon="close" label={t('Borrar búsqueda')} onPress={() => onSearch('')} />}
+      {finding ? (
+        <View style={{ paddingHorizontal: space.page, paddingBottom: space.sm }}>
+          <Row gap={space.xs} style={{ minHeight: 56, marginLeft: -space.md }}>
+            <IconButton icon="arrow-left" label={t('Cerrar la búsqueda')} onPress={closeSearch} />
+            <AppText variant="title" accessibilityRole="header">
+              {t('Buscar')}
+            </AppText>
+          </Row>
+          <TextField
+            label={t('Texto o monto')}
+            icon="magnify"
+            value={text}
+            onChangeText={onSearch}
+            maxLength={80}
+            autoFocus
+            autoCorrect={false}
+            returnKeyType="search"
+            hint={t('Busca en todos tus meses')}
+            right={text !== '' && <IconButton icon="close" label={t('Borrar búsqueda')} onPress={() => onSearch('')} />}
+          />
+        </View>
+      ) : (
+        <TabHeader
+          title={monthTitle(month, current)}
+          titleHint={t('Cambiar de mes')}
+          onTitle={() => setPicking('MES')}
+          right={
+            <>
+              <IconButton icon="magnify" label={t('Buscar')} onPress={() => setFinding(true)} />
+              <IconButton icon="tune-variant" label={t('Filtrar')} color={filter === null ? undefined : c.primary} onPress={() => setPicking('FILTRO')} />
+            </>
+          }
         />
-      </View>
+      )}
       <View style={{ flex: 1 }}>
         <FlashList
-          data={rows}
+          data={finding && !searching ? [] : rows}
           keyExtractor={(r) => (r.kind === 'day' ? `d-${r.date}` : `m-${r.movement.id}`)}
           getItemType={(r) => r.kind}
           renderItem={({ item }) =>
             item.kind === 'day' ? (
-              <AppText variant="caption" muted accessibilityRole="header" style={{ paddingTop: space.md, paddingBottom: space.sm }}>
-                {dayLabel(item.date, today, yesterday)}
-              </AppText>
+              <Row style={{ justifyContent: 'space-between', paddingTop: space.lg, paddingBottom: space.sm, paddingHorizontal: space.xs }}>
+                <AppText variant="label" accessibilityRole="header">
+                  {dayTitle(item.date)}
+                </AppText>
+                {item.cents !== null && (
+                  <AppText variant="note" muted money>
+                    {formatMoney(item.cents)}
+                  </AppText>
+                )}
+              </Row>
             ) : (
-              <View style={{ paddingBottom: space.sm }}>
-                <MovementRow movement={item.movement} category={meta?.categories.get(item.movement.categoryId ?? -1)} onPress={openMovement} onDelete={remove} onRepeat={repeat} />
-              </View>
+              <MovementRow
+                movement={item.movement}
+                first={item.first}
+                last={item.last}
+                category={meta?.categories.get(item.movement.categoryId ?? -1)}
+                onPress={openMovement}
+                onDelete={remove}
+                onRepeat={repeat}
+              />
             )
           }
           onEndReached={showPending ? undefined : loadMore}
@@ -250,11 +303,11 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
           ListHeaderComponent={header}
           ListFooterComponent={failed && rows.length > 0 ? <LoadError text={t('No pudimos cargar más movimientos.')} onRetry={loadMore} /> : null}
           ListEmptyComponent={
-            showPending ? null : failed ? (
+            showPending || (finding && !searching) ? null : failed ? (
               <LoadError text={t('No pudimos cargar tus movimientos.')} onRetry={loadMore} />
             ) : !loaded ? (
               <View style={{ paddingTop: space.md }}>
-                <Skeleton parts={['row', 'row', 'row', 'row', 'row']} gap={space.sm} />
+                <Skeleton parts={['figure', 'group', 'group']} />
               </View>
             ) : searching ? (
               <EmptyState icon="magnify" title={t('Sin resultados')} body={t('Prueba otra palabra, un monto o quita el filtro.')} />
@@ -273,6 +326,32 @@ export const MovementsScreen = ({ pendingCount, renderPending }: Props) => {
         />
         <ScrollEdge y={scrolled} />
       </View>
+      <MonthSheet
+        visible={picking === 'MES'}
+        month={month}
+        current={current}
+        onClose={() => setPicking(null)}
+        onPick={(m) => {
+          setMonth(m);
+          setPicking(null);
+        }}
+      />
+      <Sheet visible={picking === 'FILTRO'} onClose={() => setPicking(null)} title={t('Ver solo')}>
+        <Wrap>
+          <Chip label={t('Todos')} selected={filter === null} onPress={() => setFilter(null)} />
+          {(pendingCount > 0 || showPending) && (
+            <Chip label={t('Por confirmar, {n}', { n: pendingCount })} icon="cellphone-check" selected={showPending} onPress={() => setFilter('PENDIENTES')} />
+          )}
+          <Chip label={t('Ingresos')} icon="cash-plus" selected={filter === 'INGRESO'} onPress={() => setFilter('INGRESO')} />
+        </Wrap>
+        <AppText variant="label">{t('Categoría')}</AppText>
+        <Wrap>
+          {categories.map((x) => (
+            <Chip key={x.id} label={categoryLabel(x.name)} icon={x.icon} selected={filter === x.id} onPress={() => setFilter(x.id)} />
+          ))}
+        </Wrap>
+        <Button label={t('Ver movimientos')} onPress={() => setPicking(null)} />
+      </Sheet>
     </SafeAreaView>
   );
 };

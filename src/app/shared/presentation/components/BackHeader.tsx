@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
+import { View } from 'react-native';
 import { t } from '@/app/shared/i18n';
-import { space } from '@/app/shared/presentation/theme/tokens';
+import { space, TOUCH } from '@/app/shared/presentation/theme/tokens';
 import { AppText, IconButton, Row } from './primitives';
 import { useGoBack } from '@/app/shared/presentation/use-go-back';
 
@@ -12,5 +13,16 @@ export const BackHeader = ({ title, right }: { title: string; right?: ReactNode 
       {title}
     </AppText>
     {right}
+  </Row>
+);
+
+/** Cabecera de lo que se abre encima para una sola tarea: cerrar, título al centro y, si hace falta, otra acción. */
+export const CloseHeader = ({ title, right, color, onClose }: { title: string; right?: ReactNode; color?: string; onClose: () => void }) => (
+  <Row gap={space.xs} style={{ paddingHorizontal: space.sm, minHeight: 56 }}>
+    <IconButton icon="close" label={t('Cerrar')} color={color} onPress={onClose} />
+    <AppText variant="title" color={color} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, textAlign: 'center' }}>
+      {title}
+    </AppText>
+    {right ?? <View style={{ width: TOUCH }} />}
   </Row>
 );

@@ -11,7 +11,6 @@ export interface ProfileState {
 export interface ProfileRepository {
   get(userId: number): Promise<ProfileState>;
   save(userId: number, profile: FinancialProfile): Promise<void>;
-  markTutorialSeen(userId: number, seen: boolean): Promise<void>;
 }
 
 /** Consultas agregadas para el presupuesto. Todas calculadas con SQL. */

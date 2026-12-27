@@ -31,7 +31,7 @@ export const AmountKeypad = memo(({ onKey }: { onKey: (key: string) => void }) =
           onLongPress={key === '⌫' ? () => onKey('CLEAR') : undefined}
           style={({ pressed }) => [s.key, { backgroundColor: pressed ? c.border : c.surfaceAlt }]}
         >
-          {key === '⌫' ? <Icon name="backspace-outline" /> : <AppText variant="heading">{key}</AppText>}
+          {key === '⌫' ? <Icon name="backspace-outline" /> : <AppText variant="title" style={s.digit}>{key}</AppText>}
         </Pressable>
       ))}
     </View>
@@ -41,6 +41,7 @@ AmountKeypad.displayName = 'AmountKeypad';
 
 const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  digit: { fontSize: 22, lineHeight: 28 },
   // Base menor que un tercio y crece: con los espacios siguen cabiendo tres por fila en 320 dp.
-  key: { flexBasis: '30%', flexGrow: 1, height: 46, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  key: { flexBasis: '30%', flexGrow: 1, height: 56, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
 });

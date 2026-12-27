@@ -3,7 +3,7 @@ import { type DimensionValue, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
 import { t } from '@/app/shared/i18n';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
-import { loader, motion, radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { layout, loader, motion, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { Card, Row } from './primitives';
 
 const Bone = ({ w, h, round = radius.sm }: { w: DimensionValue; h: number; round?: number }) => (
@@ -22,24 +22,11 @@ const Item = ({ first = '60%' }: { first?: DimensionValue }) => (
   </Row>
 );
 const Title = () => <Bone w="35%" h={18} />;
-const Tile = () => (
-  <Card style={s.tile}>
-    <Bone w={40} h={40} round={radius.md} />
-    <Bone w="70%" h={18} />
-    <Bone w="50%" h={12} />
-  </Card>
-);
-
 /** Piezas con la forma y el alto de lo que van a reemplazar. */
 const PARTS = {
   item: () => (
     <Card>
       <Item />
-    </Card>
-  ),
-  row: () => (
-    <Card style={s.compact}>
-      <Item first="50%" />
     </Card>
   ),
   group: () => (
@@ -50,48 +37,20 @@ const PARTS = {
     </Card>
   ),
   title: Title,
-  button: () => <Bone w="100%" h={TOUCH} round={radius.md} />,
-  total: () => (
-    <Card>
-      <Bone w="40%" h={16} />
-      <Bone w="55%" h={32} />
-    </Card>
+  button: () => <Bone w="100%" h={layout.field} round={radius.control} />,
+  /** El aro con su cifra. */
+  ring: () => (
+    <View style={s.ring}>
+      <Bone w="30%" h={16} />
+      <Bone w="55%" h={48} />
+      <Bone w="35%" h={14} />
+    </View>
   ),
-  progress: () => (
-    <Card>
-      <Row gap={space.md}>
-        <Bone w={40} h={40} round={radius.md} />
-        <View style={s.lines}>
-          <Bone w="55%" h={16} />
-          <Bone w="35%" h={12} />
-        </View>
-      </Row>
-      <Bone w="100%" h={8} round={radius.pill} />
-      <Bone w="100%" h={TOUCH} round={radius.md} />
-    </Card>
-  ),
-  robot: () => (
-    <Row gap={space.md}>
-      <Bone w={91} h={112} round={radius.lg} />
-      <View style={s.lines}>
-        <Bone w="100%" h={56} round={radius.lg} />
-      </View>
-    </Row>
-  ),
-  today: () => (
-    <Card>
-      <Bone w="45%" h={18} />
-      <Bone w="60%" h={40} />
-      <Bone w="100%" h={8} round={radius.pill} />
-      <Bone w="100%" h={TOUCH} round={radius.md} />
-      <Bone w="100%" h={TOUCH} round={radius.md} />
-    </Card>
-  ),
-  tiles: () => (
-    <Row gap={space.md}>
-      <Tile />
-      <Tile />
-    </Row>
+  figure: () => (
+    <View style={s.figure}>
+      <Bone w="35%" h={16} />
+      <Bone w="55%" h={40} />
+    </View>
   ),
   bars: () => (
     <Card>
@@ -111,6 +70,8 @@ const PARTS = {
       <Bone w="35%" h={24} round={radius.pill} />
     </Card>
   ),
+  /** Una tarjeta de crédito. */
+  bank: () => <Bone w="100%" h={196} round={radius.lg} />,
   field: () => (
     <View style={{ gap: space.sm }}>
       <Bone w="30%" h={14} />
@@ -149,9 +110,9 @@ export const Skeleton = ({ parts, gap = space.lg }: { parts: readonly SkeletonPa
 
 const s = StyleSheet.create({
   lines: { flex: 1, gap: space.sm },
-  tile: { flex: 1, gap: space.sm },
-  compact: { paddingVertical: space.md },
   group: { gap: space.xl },
   bars: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 112 },
   flame: { alignItems: 'center' },
+  ring: { height: 284, alignItems: 'center', justifyContent: 'center', gap: space.md },
+  figure: { alignItems: 'center', gap: space.sm, paddingVertical: space.sm },
 });

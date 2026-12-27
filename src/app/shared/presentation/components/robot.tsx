@@ -45,6 +45,7 @@ const LOOPS = 4;
 const REST: Partial<Record<RobotMood, { yaw: number; pitch: number }>> = { duda: { yaw: 17.5, pitch: -8 } };
 
 const BLINK_MS = 130;
+const SHUT = 0.12;
 const EYE = '#A8F0E4';
 
 const toStep = (deg: number, { max, step, count }: typeof PITCH): number => {
@@ -58,12 +59,12 @@ const soft = (v: number, max: number): number => {
   return Math.abs(v) <= max ? v : Math.sign(v) * (max + rubberband(Math.abs(v) - max, max / 2));
 };
 
-type EyeProps = { side: -1 | 1; height: number; yaw: SharedValue<number>; pitch: SharedValue<number>; blink: SharedValue<number>; mood: RobotMood };
+type EyeProps = { side: -1 | 1; height: number; yaw: SharedValue<number>; pitch: SharedValue<number>; blink: SharedValue<number>; mood: RobotMood; shy: boolean };
 
 /** Ojo sobre la pantalla del robot: la misma proyección con la que se dibujó la hoja, en el ángulo del cuadro visible. */
-const Eye = ({ side, height, yaw, pitch, blink, mood }: EyeProps) => {
+const Eye = ({ side, height, yaw, pitch, blink, mood, shy }: EyeProps) => {
   const k = height / 330;
-  const happy = mood === 'feliz' || mood === 'celebra';
+  const happy = !shy && (mood === 'feliz' || mood === 'celebra');
   const w = (happy ? 21 : 15) * k;
   const h = (happy ? 14 : mood === 'duda' && side === 1 ? 14 : 26) * k;
   const style = useAnimatedStyle(() => {
@@ -114,9 +115,20 @@ const PoseLayer = ({ mood, height, clock, onReady }: { mood: RobotMood; height: 
  * Robot 3D que dice con el cuerpo cómo va tu dinero. Al arrastrar de lado mira el dedo; al tocarlo, salta y repite su gesto.
  * Es un dibujo de apoyo: el texto que lo acompaña siempre dice lo mismo, y es lo que lee TalkBack.
  */
-export const Robot = ({ mood, height }: { mood: RobotMood; height: number }) => {
+export const Robot = (props: RobotProps) => <RobotBody {...props} focused={useIsFocused()} />;
+
+interface RobotProps {
+  mood: RobotMood;
+  height: number;
+  /** Hacia dónde mira por su cuenta (grados, negativo a la izquierda). Sin esto, de frente. */
+  yaw?: number;
+  /** Cierra los ojos: no mira lo que se escribe. */
+  shy?: boolean;
+}
+
+/** El mismo robot donde no hay navegación (el bloqueo). `focused`: se ve la pantalla que lo lleva. */
+export const RobotBody = ({ mood, height, yaw: gaze, shy = false, focused }: RobotProps & { focused: boolean }) => {
   const reduce = useReduceMotion();
-  const focused = useIsFocused();
   const pose = POSE[mood];
   const [plays, setPlays] = useState(0);
   // La hoja de la mirada pesa unos 15 MB en memoria: con una pose encima, solo se carga al tocar el robot.
@@ -134,7 +146,7 @@ export const Robot = ({ mood, height }: { mood: RobotMood; height: number }) => 
   const hop = useSharedValue(0);
   const blink = useSharedValue(1);
   const looking = useSharedValue(0);
-  const rest = REST[mood] ?? { yaw: 0, pitch: 0 };
+  const rest = gaze === undefined ? (REST[mood] ?? { yaw: 0, pitch: 0 }) : { yaw: gaze, pitch: 0 };
 
   // Al volver a la pantalla reacciona otra vez: el ánimo suele cambiar mientras se registra un gasto en otra.
   useEffect(() => {
@@ -153,17 +165,18 @@ export const Robot = ({ mood, height }: { mood: RobotMood; height: number }) => 
   }, [rest.yaw, rest.pitch, yaw, pitch]);
 
   useEffect(() => {
-    if (reduce || !focused) return;
+    blink.set(withTiming(shy ? SHUT : 1, { duration: BLINK_MS }));
+    if (reduce || !focused || shy) return;
     let timer: ReturnType<typeof setTimeout>;
     const next = () => {
       timer = setTimeout(() => {
-        blink.set(withSequence(withTiming(0.12, { duration: BLINK_MS / 2 }), withTiming(1, { duration: BLINK_MS / 2 })));
+        blink.set(withSequence(withTiming(SHUT, { duration: BLINK_MS / 2 }), withTiming(1, { duration: BLINK_MS / 2 })));
         next();
       }, 2200 + Math.random() * 2600);
     };
     next();
     return () => clearTimeout(timer);
-  }, [reduce, focused, blink]);
+  }, [reduce, focused, shy, blink]);
 
   const poke = () => {
     void Haptics.selectionAsync().catch(() => undefined);
@@ -221,8 +234,8 @@ export const Robot = ({ mood, height }: { mood: RobotMood; height: number }) => 
             <Animated.View style={[StyleSheet.absoluteFill, lookMix]}>
               <RobotFrames of={LOOK} height={height} progress={lookTo} />
             </Animated.View>
-            <Eye side={-1} {...{ height, yaw, pitch, blink, mood }} />
-            <Eye side={1} {...{ height, yaw, pitch, blink, mood }} />
+            <Eye side={-1} {...{ height, yaw, pitch, blink, mood, shy }} />
+            <Eye side={1} {...{ height, yaw, pitch, blink, mood, shy }} />
           </Animated.View>
         )}
         {layers.map(

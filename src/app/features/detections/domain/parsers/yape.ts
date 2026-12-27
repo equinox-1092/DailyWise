@@ -2,7 +2,7 @@ import { extract, type Parser, template } from './templates';
 
 /**
  * SUPUESTO: reemplazar con texto real. Ninguna de estas frases se verificó contra la app de Yape.
- * Para ajustarlas, pega un aviso real en el simulador (Ajustes, solo en desarrollo) y edita la línea que corresponda.
+ * Para ajustarlas, pega un aviso real en el simulador (Perfil, solo en desarrollo) y edita la línea que corresponda.
  */
 const TEMPLATES = [
   template('INGRESO', String.raw`(?:^|[.!]\s*){nombre} te (?:yape[oó]|envi[oó])(?: un (?:pago|yape))?(?: por| de)? {monto}`),

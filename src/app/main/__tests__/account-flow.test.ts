@@ -24,6 +24,14 @@ describe('cuenta', () => {
     await expect(app.auth.login('ana', 'nueva1234')).resolves.toEqual(ana);
   });
 
+  it('mantener la sesión dice lo que de verdad pasará al abrir', async () => {
+    const { app, ana } = await withProfile();
+    await app.auth.keepSession(ana.id);
+    expect(await app.auth.sessionKept(ana.id)).toBe(true);
+    await app.auth.logout();
+    expect(await app.auth.sessionKept(ana.id)).toBe(false);
+  });
+
   it('borrar la cuenta no deja filas suyas en ninguna tabla y no toca a otros', async () => {
     const { app, ana, profile, food } = await withProfile();
     const beto = await app.auth.register('beto', 'clave1234');

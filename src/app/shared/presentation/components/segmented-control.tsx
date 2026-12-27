@@ -6,18 +6,16 @@ import { AppText, Press } from './primitives';
 
 /**
  * Interruptor de opciones excluyentes. El activo se distingue por la pastilla y el color del texto.
- * El indicador se desliza con transform (hilo de UI). `solid`: pastilla con el acento, solo en la entrada.
+ * El indicador se desliza con transform (hilo de UI).
  */
 export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
-  solid,
 }: {
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
-  solid?: boolean;
 }) {
   const c = useTheme();
   const [segment, setSegment] = useState(0);
@@ -25,6 +23,8 @@ export function SegmentedControl<T extends string>({
     0,
     options.findIndex((o) => o.value === value),
   );
+  // En oscuro no hay sombra que la levante: se tiñe.
+  const flat = c.cardShadow === 'none';
   const x = useSharedValue(0);
   const placed = useRef(false);
   useEffect(() => {
@@ -45,7 +45,7 @@ export function SegmentedControl<T extends string>({
       style={[s.track, { backgroundColor: c.surfaceAlt }]}
       onLayout={(e) => setSegment((e.nativeEvent.layout.width - PAD * 2) / options.length)}
     >
-      {segment > 0 && <Animated.View style={[s.pill, { width: segment, backgroundColor: solid ? c.primary : c.surface, boxShadow: solid ? 'none' : c.cardShadow }, pill]} />}
+      {segment > 0 && <Animated.View style={[s.pill, { width: segment, backgroundColor: flat ? c.primarySoft : c.surface, boxShadow: c.cardShadow }, pill]} />}
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -56,7 +56,7 @@ export function SegmentedControl<T extends string>({
             onPress={() => onChange(o.value)}
             style={s.segment}
           >
-            <AppText variant="label" color={!active ? c.textMuted : solid ? c.onPrimary : c.text}>
+            <AppText variant="label" color={!active ? c.textMuted : flat ? c.onPrimarySoft : c.text}>
               {o.label}
             </AppText>
           </Press>
@@ -68,7 +68,7 @@ export function SegmentedControl<T extends string>({
 
 const PAD = 4;
 const s = StyleSheet.create({
-  track: { flexDirection: 'row', padding: PAD, borderRadius: radius.pill },
-  pill: { position: 'absolute', top: PAD, bottom: PAD, left: PAD, borderRadius: radius.pill },
-  segment: { flex: 1, minHeight: TOUCH - PAD, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.sm },
+  track: { flexDirection: 'row', padding: PAD, borderRadius: radius.control },
+  pill: { position: 'absolute', top: PAD, bottom: PAD, left: PAD, borderRadius: radius.control - PAD },
+  segment: { flex: 1, minHeight: TOUCH, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.sm },
 });

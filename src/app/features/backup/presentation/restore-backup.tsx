@@ -3,9 +3,9 @@ import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useContainer } from '@/app/main/session/container-context';
 import { t } from '@/app/shared/i18n';
 import { LoadingOverlay } from '@/app/shared/presentation/components/brand-motion';
-import { ErrorText, Notice, Sheet } from '@/app/shared/presentation/components/feedback';
+import { ErrorText, Sheet } from '@/app/shared/presentation/components/feedback';
 import { TextField } from '@/app/shared/presentation/components/inputs';
-import { Button } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeFileError } from '@/app/shared/presentation/format/error-messages';
 import { setPrefs, usePrefs } from '@/app/shared/presentation/prefs';
@@ -41,13 +41,13 @@ export const RestoreBackup = ({ fresh }: { fresh?: boolean }) => {
 
   return (
     <>
-      <Button label={t('Elegir archivo de respaldo')} icon="file-restore-outline" kind="secondary" loading={busy} onPress={() => void pick()} />
+      <Button label={fresh ? t('Elegir archivo de respaldo') : t('Restaurar desde un archivo')} icon={fresh ? 'file-restore-outline' : undefined} kind={fresh ? 'primary' : 'ghost'} loading={busy} onPress={() => void pick()} />
       {!file && <ErrorText text={error} />}
       {/* Con la restauración en marcha no se cierra: los datos ya cambiaron y hay que aplicarlos. */}
       <Sheet visible={file !== null} onClose={() => !busy && setFile(null)} title={t('¿Restaurar este respaldo?')}>
         {file && (
           <>
-            {!fresh && <Notice tone="bad" icon="alert-outline" text={t('Reemplaza todos tus datos actuales. No se puede deshacer.')} />}
+            {!fresh && <AppText muted>{t('Reemplaza todos tus datos actuales. No se puede deshacer.')}</AppText>}
             {file.encrypted && (
               <TextField
                 label={t('Contraseña del respaldo')}

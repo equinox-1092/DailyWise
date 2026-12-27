@@ -31,9 +31,9 @@ const transitionSpec: BottomTabNavigationOptions['transitionSpec'] = {
 
 export default function TabsLayout() {
   const reduce = useReduceMotion();
-  // Sin foco hay una pantalla encima (ajustes, registrar…): ahí la barra no se ve.
+  // Sin foco hay una pantalla encima (registrar, tarjetas…): ahí la barra no se ve.
   const hidden = !useIsFocused();
-  const onHome = usePathname() === '/';
+  const adds = usePathname() === '/movimientos';
   return (
     <View style={{ flex: 1 }}>
       <Tabs
@@ -46,8 +46,8 @@ export default function TabsLayout() {
         <Tabs.Screen name="resumen" />
         <Tabs.Screen name="perfil" />
       </Tabs>
-      {/* Inicio ya tiene "Registrar gasto": ahí el "+" repetiría el botón y taparía montos. */}
-      <RegisterFab hidden={hidden || onHome} />
+      {/* Solo en Movimientos: Inicio ya tiene "Registrar gasto" y las demás tienen su propia acción. */}
+      <RegisterFab hidden={hidden || !adds} />
     </View>
   );
 }

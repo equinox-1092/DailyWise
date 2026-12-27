@@ -2,7 +2,7 @@
   "expo": {
     "name": "DailyWise",
     "slug": "DailyWise",
-    "version": "1.7.3",
+    "version": "1.10.6",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "dailywise",
@@ -22,7 +22,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.dailywise.app",
-      "versionCode": 8,
+      "versionCode": 11,
       "allowBackup": false
     },
     "plugins": [
@@ -63,8 +63,8 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Para tomar la foto de un recibo.",
-          "photosPermission": "Para elegir la foto de un recibo.",
+          "cameraPermission": "Para tomar la foto de un recibo o la de tu perfil.",
+          "photosPermission": "Para elegir la foto de un recibo o la de tu perfil.",
           "microphonePermission": false
         }
       ],
@@ -78,7 +78,8 @@
       "./plugins/with-release-signing",
       "./plugins/with-no-device-copy",
       "./plugins/with-payment-notifications",
-      "./plugins/with-aging-icon"
+      "./plugins/with-aging-icon",
+      "./plugins/with-quiet-reader"
     ],
     "experiments": {
       "typedRoutes": true,

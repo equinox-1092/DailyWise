@@ -9,13 +9,13 @@ import { Button, ListGroup, Screen } from '@/app/shared/presentation/components/
 import { type Prefs, setPrefs, usePrefs } from '@/app/shared/presentation/prefs';
 
 type Key = keyof Prefs['reminders'];
-const ROWS: { key: Key; icon: string; title: string; detail: string }[] = [
-  { key: 'gastos', icon: 'pencil-outline', title: msg('Registrar gastos'), detail: msg('Cada día a las 9:00 p. m.') },
-  { key: 'pagos', icon: 'calendar-clock', title: msg('Pagos fijos'), detail: msg('Antes de cada vencimiento') },
-  { key: 'sueldo', icon: 'cash-plus', title: msg('Día de cobro'), detail: msg('Para registrar tu sueldo') },
-  { key: 'resumen', icon: 'chart-box-outline', title: msg('Resumen semanal'), detail: msg('Domingos a las 7:00 p. m.') },
-  { key: 'detectados', icon: 'cellphone-check', title: msg('Movimientos detectados'), detail: msg('Un solo aviso, sin montos') },
-  { key: 'respaldo', icon: 'cloud-alert-outline', title: msg('Respaldo'), detail: msg('Si pasas 30 días sin crear uno') },
+const ROWS: { key: Key; icon: string; title: string; detail?: string }[] = [
+  { key: 'gastos', icon: 'pencil-outline', title: msg('Anotar tus gastos'), detail: msg('Cada día, 9:00 p. m.') },
+  { key: 'pagos', icon: 'calendar-clock-outline', title: msg('Pagos por vencer'), detail: msg('Antes de cada vencimiento') },
+  { key: 'sueldo', icon: 'cash-plus', title: msg('Día de cobro') },
+  { key: 'resumen', icon: 'chart-box-outline', title: msg('Tu semana'), detail: msg('Domingos, 7:00 p. m.') },
+  { key: 'detectados', icon: 'cellphone-check', title: msg('Yape, Plin y banco'), detail: msg('Un solo aviso, sin montos') },
+  { key: 'respaldo', icon: 'cloud-upload-outline', title: msg('Respaldo'), detail: msg('Si pasas 30 días sin crear uno') },
 ];
 
 /** Qué avisos enviar. Cada interruptor se aplica al tocarlo; al activar uno se pide el permiso del sistema. */
@@ -38,12 +38,12 @@ export const RemindersScreen = () => {
       {granted === false && rows.some((r) => reminders[r.key]) && (
         <>
           <Notice tone="warn" icon="bell-off-outline" text={t('Activa las notificaciones de DailyWise en tu teléfono para recibir estos avisos.')} />
-          <Button label={t('Abrir ajustes del teléfono')} icon="open-in-new" kind="secondary" onPress={() => void Linking.openSettings()} />
+          <Button label={t('Abrir ajustes del teléfono')} icon="open-in-new" kind="neutral" onPress={() => void Linking.openSettings()} />
         </>
       )}
       <ListGroup>
         {rows.map((r) => (
-          <ToggleRow key={r.key} icon={r.icon} title={t(r.title)} detail={t(r.detail)} value={reminders[r.key]} onChange={(on) => void toggle(r.key, on)} />
+          <ToggleRow key={r.key} icon={r.icon} title={t(r.title)} detail={r.detail && t(r.detail)} value={reminders[r.key]} onChange={(on) => void toggle(r.key, on)} />
         ))}
       </ListGroup>
     </Screen>

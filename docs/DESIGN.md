@@ -6,7 +6,8 @@ The direction comes from the mockups in `docs/nuevo_estilo/` (one folder per scr
 
 - **An everyday tool, friendly and trustworthy.** Nothing competes with the "Disponible hoy" (Available today) amount.
 - **Dial:** ENERGY 2 / RHYTHM 1 / MOTION 2. A predictable layout, rounded type, and motion that answers what the user did.
-- **Own motif:** the amount in soles leads every screen, and the streak flame is the only warm accent.
+- **One figure, one action.** Each screen opens with one large amount (`BigAmount`, `Figure`) and has one primary button. Explanations sit behind a tap.
+- **Own motif:** the day ring (`day-ring.tsx`), 60 marks around the figure. The lit ones are what is left, and an amber mark shows where they end. The text in the middle always says the same thing. Inicio uses its upper half (`half`, 45 marks) over the green scene.
 
 ## Color
 
@@ -14,9 +15,9 @@ The direction comes from the mockups in `docs/nuevo_estilo/` (one folder per scr
   <img src="../assets/readme/palette.svg" width="100%" alt="DailyWise color tokens: light and dark interface palettes and the fixed brand colors of the mark">
 </p>
 
-- **The user picks the theme** in Ajustes → Apariencia: Claro, Oscuro or Sistema (the default).
+- **The user picks the theme** in Perfil → Apariencia: Claro, Oscuro or Sistema (the default).
 - **Greys carry a little teal**, so white cards lift off the background and nothing looks like a wireframe.
-- **Teal is for actions.** First-time hints are grey (`surfaceAlt`) for that reason: they are help, not a button. Amber (`accent`) belongs to streaks and nothing else.
+- **Teal is for actions.** First-time hints are grey (`surfaceAlt`) for that reason: they are help, not a button. Amber (`accent`) belongs to the streak and to the mark on the day ring, and nothing else.
 - **Status colors** (`good`, `warn`, `bad`) only communicate status, and always come with an icon or text.
 - **AA contrast in both themes**, checked by `theme/__tests__/contrast.test.ts`: 4.5:1 for text and 3:1 for control outlines. Where a mockup value fell short (the dark `borderStrong`), the code uses a lighter one.
 
@@ -24,19 +25,21 @@ The direction comes from the mockups in `docs/nuevo_estilo/` (one folder per scr
 |---|---|---|---|
 | `bg` | `#F3F6F5` | `#0F1413` | Screen background |
 | `surface` | `#FFFFFF` | `#19201F` | Cards and sheets |
-| `sheet` | `#FFFFFF` | `#1F2827` | Sign-in form sheet |
-| `surfaceAlt` | `#E9EFED` | `#263130` | Tracks, filled fields |
+| `sheet` | `#FFFFFF` | `#1F2827` | Sheets that rise from the bottom |
+| `surfaceAlt` | `#E9EFED` | `#2E3B39` | Secondary buttons, chips, filled areas |
+| `track` | `#CBD6D3` | `#34413F` | The unlit part of a ring or bar |
 | `text` | `#14201E` | `#ECF2F0` | Body text and amounts |
 | `textMuted` | `#55625F` | `#A3B0AD` | Captions and secondary text |
 | `border` | `#DBE3E0` | `#2C3735` | Dividers |
 | `borderStrong` | `#7A8784` | `#74827F` | Outlines of controls |
 | `primary` | `#0F766E` | `#5DBDB2` | Actions and focus |
 | `primarySoft` | `#D9F2EE` | `#00504A` | Highlighted cards, icon tiles |
-| `accent` | `#F59E0B` | `#FFB95F` | Streak flame, the one warm accent |
+| `accent` | `#F59E0B` | `#FFB95F` | Streak flame and the ring mark |
 | `accentSoft` | `#FFEEDE` | `#472A00` | Streak tiles and pills |
 | `good` | `#137333` | `#81C995` | Within the limit, income, "Guardado" |
-| `warn` | `#B06000` | `#FFB95F` | Near the limit, due soon |
-| `bad` | `#B3261E` | `#FFB4AB` | Over the limit, errors, deleting |
+| `warn` | `#8F4E00` | `#E6CC5C` | Near the limit, due soon |
+| `bad` | `#B3261E` | `#F28B82` | Over the limit, errors, deleting |
+| `scene` | `#0A524C` | `#07332F` | Green scene of the start, lock and scan screens and of a credit card. Its text uses `onScene` and `sceneMuted` |
 
 Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) has its own text color (`on…Soft`).
 
@@ -46,7 +49,7 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 - The mark appears on the icon, the notification icon, the splash, the intro (3 s, once per cold start, skipped on tap), the loading animation, the headers and the welcome screen.
 - **The raised logo** (`brand-badge.tsx`) is used by the splash, the intro, the loading animation and the welcome screen. It is a still plate (`badge.webp`) with only the flame area animated on top, from two WebP frame sheets: `badge-flame-ignite.webp` (32 frames, the flame lights) and `badge-flame-loop.webp` (78 frames, the flame sways). The frames come from video, but the app has no video player. The alpha works on both themes, and reduced motion shows one still frame.
 - Everything else in the brand stays in vectors: icons and headers.
-- The 3D illustration (`savings-illustration.webp`) is only for sign-in and the first tutorial page. Four smaller ones in the same style (`empty-*.webp`) replace the icon when Metas, Deudas, Tarjetas or Movimientos have nothing yet; a search or filter without results keeps its icon.
+- Four small 3D illustrations (`empty-*.webp`) replace the icon when Metas, Deudas, Tarjetas or Movimientos have nothing yet; a search or filter without results keeps its icon.
 - **Celebrations** (`celebration.tsx`) are frame sheets too, played once and left on the last frame: `goal-reached.webp` (56 frames, coins stack up and a flag rises) and `streak-flame.webp` (48 frames, the flame flares and settles). Reduced motion shows only the last frame. Like every frame sheet, neither side passes 2048 px.
 - **Spinning coins** (`GoalReachedCoins`): after the coins land, the stack makes one turn and then follows a sideways drag, with inertia. `goal-spin.webp` holds the same stack at 60 angles; its frame 0 matches the last frame of `goal-reached.webp`.
 - **Robot** (`robot.tsx`): shows with its body how the money is going, on Home and in "¿Me alcanza?". The text next to it always says the same thing. Each pose has its own cropped sheet (`robot-celebrate`, `-despair`, `-sad`, `-asleep`, `-wave`), and only the visible one is loaded: 60 frames per second for fast poses, 30 for slow ones. Poses that swing back and forth store half the loop. `robot-look.webp` has 75 head angles with a blank screen; two neighbouring angles are blended, and the eyes are views drawn on top. No sheet side may pass 2048 px: Android halves larger images and they look blurry. Each pose plays four loops and stops. The rules for Home live in `robot-mood.ts`: urgent things first, good news last.
@@ -62,37 +65,44 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 
 | Style | Size / line height | Weight | Use |
 |---|---|---|---|
-| `wordmark` | 36 / 46 | 700 | "DailyWise" in the intro and sign-in |
-| `display` | 42 / 50 | 700 | Today's amount |
-| `hero` | 30 / 37 | 700 | Sign-in headline |
-| `headline` | 24 / 31 | 600 | One main figure or question per screen |
+| `wordmark` | 36 / 46 | 700 | "DailyWise" in the intro and on the start screen |
+| `display` | 40 / 46 | 700 | Base of the big amounts (`BigAmount` shrinks to fit one line) |
+| `hero` | 32 / 39 | 700 | Start screen headline |
+| `headline` | 28 / 35 | 700 | The question or message of a screen |
 | `title` | 20 / 27 | 600 | Screen and sheet titles |
-| `heading` | 16 / 22 | 600 | Card headings, amounts in rows |
-| `body` | 15 / 22 | 400 | Body text |
-| `label` | 14 / 20 | 600 | Buttons and field labels |
-| `caption` | 12 / 17 | 500 | Notes and hints |
+| `heading` | 16 / 24 | 600 | Card headings, amounts in rows, buttons |
+| `body` | 16 / 24 | 400 | Body text |
+| `row` | 16 / 24 | 500 | Row titles |
+| `label` | 14 / 20 | 600 | Field labels, group titles |
+| `note` | 14 / 20 | 400 | Row details |
+| `caption` | 13 / 18 | 500 | Hints |
 
 ## Shape and surfaces
 
 - **Depth is a soft two-layer shadow in light and a thin border in dark.** Never both.
 - **Content runs under the floating bar** and dissolves into the background, there and under the header once scrolled (`ScrollEdge`). Sections reserve the space with `useTabBarSpace`.
-- **Radii** 8 / 12 / 16 (`sm` / `md` / `lg`), 24 for sheets, 32 for the sign-in sheet; pills only for status, the streak and the active tab. Spacing steps 4 / 8 / 12 / 16 / 20 / 24 / 32.
+- **Radii** 8 / 12 / 16 / 20 / 24 (`sm` / `md` / `control` / `lg` / `xl`), 28 for sheets, 32 for the sheet over the green scene (`hero`); pills only for status, the streak and the active tab. Spacing steps 4 / 8 / 12 / 16 / 20 / 24 / 32.
 - **Touch areas of at least 48 dp**, and the app's own number pad for amounts.
-- The tab bar floats: 64 dp high, 12 dp from the sides and bottom, with a `primarySoft` pill behind the active tab (`tabActive`). Tabs show only their icon; the active one also shows its name below. All five have the same width and never move, so targets stay in place. TalkBack reads every name. It only shows on the five sections.
-- **The "+" button** floats over Movimientos, Metas, Resumen and Perfil. Not on Inicio, which already has "Registrar gasto": there it would repeat the button and cover amounts.
+- The tab bar floats: 64 dp high, 12 dp from the sides and bottom, with a `primarySoft` pill behind the active tab (`tabActive`). Tabs show only their icon; the active one also shows its name to the right, inside the pill. The active tab takes the width of its name and the other four share the rest (`tab-slots.ts`), at least 48 dp each on a 360 dp phone. The name does not grow with the system font size. TalkBack reads every name. It only shows on the five sections.
+- **The "+" button** floats over Movimientos and, as a circle, over Categorías. Inicio already has "Registrar", and the other sections have their own action.
+- **Inicio opens with a green scene** (`home-scene.tsx`): who you are, the figure of the day in its half ring, and the balance. The three most used actions overlap its edge. Once the figure scrolls away, a compact bar drops from the top with the same figure and "Registrar".
+- **Amounts in Inicio can be hidden** with the eye next to the figure. Every amount becomes the same four dots, so its size gives nothing away, and TalkBack says "Monto oculto". It is remembered on the phone.
+- **Profile photo** (`profile-photo.tsx`): a circle in Inicio and Perfil that opens "Tu foto". Without a photo, Inicio shows the logo and Perfil the initial.
+- **Dates are picked on a wheel** (`date-wheel.tsx`): day, month and year, with the usual answers as chips, or typed. A screen reader moves it one step at a time.
 - Settings are grouped rows (`ListGroup` / `ListRow`) that show their current value. Inside one group the icons share a column: a row that warns or deletes colors its icon (`iconColor`), and `tone` tiles are for groups where every row has one.
 - **Necessity** on a movement is an icon with its own shape (check, minus, alert), not a colored dot.
 
 ## Buttons
 
-- `brand` (teal gradient, the same in both themes) is only for the sign-in button.
-- `primary` (solid teal), `secondary` (soft teal), `neutral`, `ghost`, `danger` and `dangerSoft`. One primary per screen, in the footer when it saves.
+- `primary` (solid teal), `secondary` and `neutral` (grey), `ghost` (text only), `danger`, `dangerSoft` and `dangerGhost`. One primary per screen, in the footer when it saves.
+- `soft` (`primarySoft`) is for an action inside a row, such as "Pagar".
+- `scene` and `sceneGhost` are for the green scene, where the button is light in both themes.
 - **Switches and one-tap choices apply at once** (Idioma, Apariencia, Recordatorios, Seguridad), with no save button. Forms with typed values do have one.
 - **Any form that saves uses `SaveButton`**: the icon turns into a spinner, then the button turns green while the check draws itself and the phone vibrates. If validation fails it shakes. The data is already stored when the check appears; only leaving the screen waits (600 ms). Taps after the first one are ignored.
 
 ## Motion
 
-Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with one ease-out curve; exits are faster than entrances. What the finger moves uses `spring`: it keeps its speed when released or redirected, and only bounces when it was thrown. Only transform and opacity move, except the sign-in sheet, which changes its margin.
+Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with one ease-out curve; exits are faster than entrances. What the finger moves uses `spring`: it keeps its speed when released or redirected, and only bounces when it was thrown. Only transform and opacity move.
 
 | Where | What moves | Why |
 |---|---|---|
@@ -103,7 +113,8 @@ Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with 
 | Segmented control, switches | The thumb slides | Shows the change |
 | Swipe actions | The phone ticks when the action locks open | You feel it is ready |
 | Bars, rings, charts | Fill once (500 ms) | Draws a figure |
-| Tab bar | Starts on tap, before the section loads: the pill slides and stretches to the new name (300 ms spring), the icon rises and fills, and the old name leaves first (160 ms) | Shows the change |
+| Tab bar | Starts on tap, before the section loads: the pill slides and stretches to the new name, the icon hops 9 dp and fills, the other icons make room, and the old name leaves first (160 ms) | Shows the change |
+| Compact bar in Inicio | Drops from the top when the figure scrolls out of view, leaves faster | The figure stays at hand |
 | Tab bar and "+" | Slide down when another screen opens, back up on return | Inner screens have no bar |
 | Tab sections | The old one fades out, the new one fades in with a 24 dp slide from its tab's side (240 ms) | Softens the change, shows direction |
 | Setup and tutorial steps | The new step slides over the old one; header and footer stay still | Forward or back, never an empty screen |
@@ -111,8 +122,10 @@ Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with 
 | Intro | The unlit logo grows, the flame lights, the mark slides left and the name appears | Presents the brand while data loads |
 | `Skeleton` | Gray blocks shaped like the cards about to arrive, still at first, with one soft opacity pulse after 1 s; no pulse with reduced motion | The screen is loading and nothing will jump; hidden for the first 120 ms so short waits do not flash |
 | `LoadingOverlay` | The logo stays still and its flame sways, in a loop | Something that blocks the screen is taking a while; hidden for the first 300 ms |
-| Welcome screen | The raised logo lights its flame once | The account was created |
-| Sign-in sheet | Slides up over the header while the keyboard is open (240 ms); the headline and illustration fade | Leaves room for the form |
+| Start and lock screens | The flame inside the ring of marks sways, and the marks light one by one (900 ms) | Presents the idea: one figure a day |
+| Day ring | Fills when it mounts (900 ms), then follows the figure | Draws how much is left |
+| Date wheel | Follows the finger with inertia and ticks on each value | You feel each step |
+| Scan | A light crosses the photo while it is read; then each value lands in its row (110 ms apart) and its place is marked on the photo | Shows what was found and where |
 | Streak flame | Flares once in the streak notice and on opening Rachas | The streak went up |
 | Goal reached | Coins stack up and a flag rises, in a sheet with undo | A goal got to its amount |
 

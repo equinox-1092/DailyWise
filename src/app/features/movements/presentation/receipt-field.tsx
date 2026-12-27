@@ -21,7 +21,7 @@ export const ReceiptField = ({ name, onChange }: { name: string | null; onChange
     setBusy(true);
     try {
       const picked = await receipts.pick(from);
-      if (picked) onChange(picked);
+      if (picked) onChange(picked.name);
     } catch (e) {
       showToast({ message: describeError(e), tone: 'bad' });
     }
@@ -30,17 +30,17 @@ export const ReceiptField = ({ name, onChange }: { name: string | null; onChange
 
   return (
     <>
-      <AppText variant="label">{t('Foto del recibo (opcional)')}</AppText>
+      <AppText variant="label">{t('Foto del recibo')}</AppText>
       {name === null ? (
         <Row>
-          <Button label={t('Tomar foto')} icon="camera-outline" kind="secondary" disabled={busy} onPress={() => void pick('camara')} style={{ flex: 1 }} />
-          <Button label={t('Elegir foto')} icon="image-outline" kind="secondary" disabled={busy} onPress={() => void pick('galeria')} style={{ flex: 1 }} />
+          <Button label={t('Tomar')} icon="camera-outline" kind="neutral" disabled={busy} onPress={() => void pick('camara')} style={{ flex: 1 }} />
+          <Button label={t('Elegir')} icon="image-outline" kind="neutral" disabled={busy} onPress={() => void pick('galeria')} style={{ flex: 1 }} />
         </Row>
       ) : (
         <Row gap={space.md}>
           {missing === name ? (
             <AppText muted style={{ flex: 1 }}>
-              {t('La foto ya no está en este teléfono.')}
+              {t('La foto ya no está en este teléfono')}
             </AppText>
           ) : (
             <>
@@ -49,7 +49,7 @@ export const ReceiptField = ({ name, onChange }: { name: string | null; onChange
                 <Image source={{ uri: receipts.uri(name) }} resizeMethod="resize" onError={() => setMissing(name)} style={[s.thumb, { borderColor: c.border, backgroundColor: c.surfaceAlt }]} />
               </Press>
               <AppText muted style={{ flex: 1 }}>
-                {t('Toca la foto para verla completa.')}
+                {t('Toca la foto para verla completa')}
               </AppText>
             </>
           )}

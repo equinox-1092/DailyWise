@@ -1,16 +1,15 @@
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import type { Notice } from '@/app/features/onboarding/application/inbox';
 import { useAppStore } from '@/app/main/session/app-store';
 import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
 import { openNotice, useNotices } from '@/app/main/session/notices';
-import { addDays } from '@/app/shared/domain/calendar';
-import { msg, t } from '@/app/shared/i18n';
+import { t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
-import { EmptyState, LoadError, Pill } from '@/app/shared/presentation/components/feedback';
-import { AppText, Button, Card, Icon, IconTile, ListGroup, Row, Screen, SectionTitle, TextLink, type Tone } from '@/app/shared/presentation/components/primitives';
+import { EmptyState, LoadError } from '@/app/shared/presentation/components/feedback';
+import { AppText, Button, Card, GroupTitle, Icon, ListGroup, ListRow, Row, Screen, TextLink, type Tone } from '@/app/shared/presentation/components/primitives';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
-import { dayLabel, formatMoney, plural, timeLabel } from '@/app/shared/presentation/format/format';
+import { formatMoney, timeLabel, weekdayDate } from '@/app/shared/presentation/format/format';
 import { setPrefs, usePrefs } from '@/app/shared/presentation/prefs';
 import { radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
@@ -25,15 +24,8 @@ const LOOK: Record<string, { icon: string; tone: Tone }> = {
   respaldo: { icon: 'cloud-alert-outline', tone: 'warn' },
 };
 
-/** Los mismos nombres e iconos que en Recordatorios, donde se cambian después. */
-const OFFER: { icon: string; title: string; detail: string }[] = [
-  { icon: 'pencil-outline', title: msg('Registrar gastos'), detail: msg('Cada día a las 9:00 p. m.') },
-  { icon: 'calendar-clock', title: msg('Pagos fijos'), detail: msg('Antes de cada vencimiento') },
-  { icon: 'chart-box-outline', title: msg('Resumen semanal'), detail: msg('Domingos a las 7:00 p. m.') },
-];
-
 /** Se explica para qué sirven antes de que Android pregunte. Solo se ofrece una vez. */
-const AskCard = () => {
+const Ask = () => {
   const c = useTheme();
   const { notifier } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
@@ -45,37 +37,23 @@ const AskCard = () => {
     invalidate(); // reprograma los recordatorios y vuelve a leer el permiso
   };
   return (
-    <Card>
+    <View style={s.ask}>
       <View style={[s.bell, { backgroundColor: c.primarySoft }]}>
-        <Icon name="bell-outline" size={40} color={c.onPrimarySoft} />
-        <View style={s.flame}>
-          <Icon name="fire" size={16} color={c.accent} />
-        </View>
+        <Icon name="bell-outline" size={52} color={c.onPrimarySoft} />
       </View>
-      <View>
-        <AppText variant="title" accessibilityRole="header" style={s.center}>
-          {t('Activa recordatorios')}
+      <View style={{ gap: space.xs }}>
+        <AppText variant="headline" accessibilityRole="header" style={s.center}>
+          {t('Te avisamos solo lo útil')}
         </AppText>
         <AppText muted style={s.center}>
-          {t('Solo lo útil para tu dinero')}
+          {t('Pagos por vencer, tu semana y anotar tus gastos')}
         </AppText>
       </View>
-      {OFFER.map((o) => (
-        <Row key={o.title} gap={space.md}>
-          <IconTile icon={o.icon} round />
-          <View style={{ flex: 1 }}>
-            <AppText variant="heading">{t(o.title)}</AppText>
-            <AppText variant="caption" muted>
-              {t(o.detail)}
-            </AppText>
-          </View>
-        </Row>
-      ))}
-      <View style={{ gap: space.sm }}>
+      <View style={{ gap: space.xs, alignSelf: 'stretch' }}>
         <Button label={t('Activar')} disabled={asking} onPress={() => void activate()} />
         <Button label={t('Ahora no')} kind="ghost" disabled={asking} onPress={() => setPrefs({ askedNotices: true })} />
       </View>
-    </Card>
+    </View>
   );
 };
 
@@ -84,45 +62,44 @@ const OffCard = () => {
   return (
     <Card tone="warn">
       <Row gap={space.md}>
-        <IconTile icon="bell-off-outline" tone="surface" round />
+        <Icon name="bell-off-outline" size={24} color={c.onWarnSoft} />
         <View style={{ flex: 1 }}>
           <AppText variant="heading" color={c.onWarnSoft}>
-            {t('Notificaciones desactivadas')}
+            {t('Tu teléfono bloquea los avisos')}
           </AppText>
-          <AppText variant="caption" color={c.onWarnSoft}>
-            {t('Actívalas en los ajustes de tu teléfono.')}
+          <AppText variant="note" color={c.onWarnSoft}>
+            {t('Actívalos para que te lleguen')}
           </AppText>
         </View>
       </Row>
-      <Button label={t('Abrir ajustes del teléfono')} icon="open-in-new" kind="secondary" onPress={() => void Linking.openSettings()} />
+      <Button label={t('Abrir ajustes del teléfono')} kind="neutral" onPress={() => void Linking.openSettings()} />
     </Card>
   );
 };
 
-const NoticeRow = ({ notice, unread, onPress }: { notice: Notice; unread: boolean; onPress: () => void }) => {
+const NoticeRow = ({ notice, unread, today, onPress }: { notice: Notice; unread: boolean; today: string; onPress: () => void }) => {
   const c = useTheme();
-  const [pressed, setPressed] = useState(false);
   const look = LOOK[notice.key.split('-')[0]];
-  const foot = [notice.amountCents !== undefined && formatMoney(notice.amountCents), timeLabel(notice.at)].filter(Boolean).join(', ');
+  // Son de esta semana: basta el día.
+  const when = notice.date === today ? timeLabel(notice.at) : weekdayDate(notice.date).slice(0, 3);
+  const detail = [notice.body, notice.amountCents !== undefined && formatMoney(notice.amountCents)].filter(Boolean).join(' ');
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[unread && t('Sin leer'), notice.title, notice.body, foot].filter(Boolean).join(', ')}
+    <ListRow
+      icon={look.icon}
+      tone={look.tone}
+      title={notice.title}
+      detail={detail}
+      label={[unread && t('Sin leer'), notice.title, detail, when].filter(Boolean).join(', ')}
+      right={
+        <Row gap={space.xs + 2}>
+          {unread && <View style={[s.dot, { backgroundColor: c.primary }]} />}
+          <AppText variant="note" muted>
+            {when}
+          </AppText>
+        </Row>
+      }
       onPress={onPress}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
-      style={[s.row, pressed && { backgroundColor: c.surfaceAlt }]}
-    >
-      <IconTile icon={look.icon} tone={look.tone} round />
-      <View style={{ flex: 1 }}>
-        <AppText variant="heading">{notice.title}</AppText>
-        <AppText muted>{notice.body}</AppText>
-        <AppText variant="caption" muted money>
-          {foot}
-        </AppText>
-      </View>
-      <View style={[s.dot, unread && { backgroundColor: c.primary }]} />
-    </Pressable>
+    />
   );
 };
 
@@ -136,45 +113,49 @@ export const NoticesScreen = () => {
   const wanted = usePrefs((p) => Object.values(p.reminders).some(Boolean));
   const { data: granted } = useAsync(() => notifier.granted(), [notifier]);
   const today = useToday();
+  const ask = granted === false && !asked;
 
-  const groups = new Map<string, Notice[]>();
-  for (const n of notices ?? []) groups.set(n.date, [...(groups.get(n.date) ?? []), n]);
-
-  let list;
-  if (!notices) {
-    list = failed ? <LoadError text={t('No pudimos cargar tus avisos.')} onRetry={invalidate} /> : <Skeleton parts={['title', 'group']} />;
-  } else if (notices.length === 0) {
-    list = <EmptyState icon="bell-outline" title={t('Estás al día')} body={t('Aquí verás tus pagos, cobros y resúmenes pendientes.')} />;
-  } else {
-    list = [...groups].map(([date, items], i) => (
-      <View key={date} style={{ gap: space.sm }}>
-        <SectionTitle
-          title={dayLabel(date, today, addDays(today, -1))}
-          right={i === 0 && unread.size > 0 ? <TextLink label={t('Marcar leídos')} onPress={() => markRead([...unread])} /> : undefined}
+  const group = (items: Notice[]) => (
+    <ListGroup>
+      {items.map((n) => (
+        <NoticeRow
+          key={n.key}
+          notice={n}
+          today={today}
+          unread={unread.has(n.key)}
+          onPress={() => {
+            markRead([n.key]);
+            openNotice(n.key);
+          }}
         />
-        <ListGroup>
-          {items.map((n) => (
-            <NoticeRow
-              key={n.key}
-              notice={n}
-              unread={unread.has(n.key)}
-              onPress={() => {
-                markRead([n.key]);
-                openNotice(n.key);
-              }}
-            />
-          ))}
-        </ListGroup>
-      </View>
-    ));
-  }
+      ))}
+    </ListGroup>
+  );
+  const now = (notices ?? []).filter((n) => n.date === today);
+  const before = (notices ?? []).filter((n) => n.date !== today);
+
+  let list = null;
+  if (!notices) list = failed ? <LoadError text={t('No pudimos cargar tus avisos.')} onRetry={invalidate} /> : <Skeleton parts={['group']} />;
+  else if (notices.length > 0) {
+    list = (
+      <>
+        {now.length > 0 && group(now)}
+        {before.length > 0 && (
+          <View style={{ gap: space.sm }}>
+            <GroupTitle title={t('Antes')} />
+            {group(before)}
+          </View>
+        )}
+      </>
+    );
+  } else if (!ask) list = <EmptyState icon="bell-outline" title={t('Estás al día')} body={t('Aquí verás tus pagos, cobros y resúmenes pendientes.')} />;
 
   return (
     <Screen
-      header={<BackHeader title={t('Avisos')} right={unread.size > 0 ? <Pill tone="primary" text={plural(unread.size, t('nuevo'), t('nuevos'))} /> : undefined} />}
+      header={<BackHeader title={t('Avisos')} right={unread.size > 0 ? <TextLink label={t('Marcar leídos')} onPress={() => markRead([...unread])} /> : undefined} />}
       edges={['top', 'bottom']}
     >
-      {granted === false && !asked && <AskCard />}
+      {ask && <Ask />}
       {granted === false && asked && wanted && <OffCard />}
       {list}
     </Screen>
@@ -182,9 +163,8 @@ export const NoticesScreen = () => {
 };
 
 const s = StyleSheet.create({
-  bell: { width: 80, height: 80, borderRadius: radius.pill, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
-  flame: { position: 'absolute' },
+  ask: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: space.xl, paddingVertical: space.xl },
+  bell: { width: 112, height: 112, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   center: { textAlign: 'center' },
-  row: { flexDirection: 'row', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md },
-  dot: { width: 8, height: 8, borderRadius: radius.pill, marginTop: 7 },
+  dot: { width: 8, height: 8, borderRadius: radius.pill },
 });

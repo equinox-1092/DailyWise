@@ -4,11 +4,12 @@ import { homeReaction } from '../robot-mood';
 jest.mock('@/app/shared/presentation/components/robot', () => ({}));
 
 const calm = { overdue: 0, hasMovements: true, noSpendToday: false, firstMonth: false };
-const home = (reason: StatusReason, over: { remaining?: number; spent?: number; target?: number; saved?: number; today?: string } = {}) => ({
+const home = (reason: StatusReason, over: { remaining?: number; spent?: number; target?: number; saved?: number; today?: string; tomorrow?: number } = {}) => ({
   today: over.today ?? '2026-12-05',
   status: { reason, light: 'VERDE' as const },
   remainingCents: over.remaining ?? 3000,
   spentTodayCents: over.spent ?? 1000,
+  tomorrowBudgetCents: over.tomorrow ?? 4500,
   budget: { budgetCents: 4000, shortfallCents: 12000 },
   savings: { monthTargetCents: over.target ?? 0, setAsideThisMonthCents: over.saved ?? 0 },
 });
@@ -23,6 +24,12 @@ it('se entristece si te pasas un poco o el ahorro va atrasado', () => {
   expect(homeReaction(home('VAS_BIEN', { target: 10000, saved: 4999, today: '2026-12-20' }), calm).mood).toBe('triste');
   expect(homeReaction(home('VAS_BIEN', { target: 10000, saved: 4999, today: '2026-12-19' }), calm).mood).toBe('feliz');
   expect(homeReaction(home('VAS_BIEN', { target: 10000, saved: 0, today: '2026-12-26' }), { ...calm, firstMonth: true }).mood).toBe('feliz');
+});
+
+it('dice lo de mañana, y no promete nada si mañana tampoco hay', () => {
+  expect(homeReaction(home('VAS_BIEN'), calm).detail).toContain('45.00');
+  const none = homeReaction(home('SUPERO_PRESUPUESTO', { remaining: -100, tomorrow: 0 }), calm);
+  expect(none).toEqual({ mood: 'triste', text: 'Te pasaste un poco' });
 });
 
 it('lo urgente va antes que la celebración', () => {

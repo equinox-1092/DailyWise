@@ -14,6 +14,7 @@ import { sqliteMovementRepository } from '@/app/features/movements/data/sqlite-m
 import type { Reminder, ReminderChoices } from '@/app/features/onboarding/application/ports';
 import { sqliteSetupRepository } from '@/app/features/onboarding/data/sqlite-setup-repository';
 import type { SetupDraft } from '@/app/features/onboarding/domain/setup-draft';
+import type { PhotoText } from '@/app/features/scan/domain/text-reader';
 import { sqliteGoalRepository } from '@/app/features/goals/data/sqlite-goal-repository';
 import { sqliteBackupRepository } from '@/app/features/backup/data/sqlite-backup-repository';
 import { sqliteStreakRepository } from '@/app/features/streaks/data/sqlite-streak-repository';
@@ -34,7 +35,7 @@ export const setupApp = () => {
   const shared: { name: string; content: string }[] = [];
   const choices: ReminderChoices = { gastos: false, pagos: true, sueldo: true, resumen: false, detectados: true, respaldo: false };
   const lastBackup = new Map<number, number>();
-  const phone = { session: null as number | null, available: true, granted: true, allowed: [] as readonly string[], active: [] as RawNotification[], detected: [] as number[] };
+  const phone = { session: null as number | null, available: true, granted: true, allowed: [] as readonly string[], active: [] as RawNotification[], detected: [] as number[], photoText: { width: 1, height: 1, lines: [] } as PhotoText };
   let picked: string | null = null;
   const attempts = new Map<string, number>();
   /** Fotos guardadas: nombre y contenido en base64. */
@@ -66,7 +67,10 @@ export const setupApp = () => {
     widget: { show: () => undefined, clear: () => undefined },
     biometrics: { available: async () => true, confirm: async () => true },
     receipts: {
-      pick: async () => null,
+      pick: async () => {
+        photos.set('escaneada.webp', '');
+        return { name: 'escaneada.webp', readUri: 'escaneada.webp', release: () => undefined };
+      },
       uri: (name) => name,
       read: async (name) => photos.get(name) ?? null,
       write: async (base64) => {
@@ -76,6 +80,7 @@ export const setupApp = () => {
       },
       keepOnly: (used) => [...photos.keys()].forEach((name) => used.has(name) || photos.delete(name)),
     },
+    profilePhotos: { pick: async () => null, uri: (name) => name, keepOnly: () => undefined },
     notifier: { granted: async () => true, onOpen: () => () => undefined, ensurePermission: async () => true, replaceAll: async (r) => void reminders.push(r), showDetected: async (n) => void phone.detected.push(n) },
     detections: sqliteDetectionRepository(db),
     reader: {
@@ -88,6 +93,7 @@ export const setupApp = () => {
       active: async () => phone.active,
     },
     hash: (text) => createHash('sha256').update(text).digest('hex'),
+    textReader: { read: async () => phone.photoText },
     reminderChoices: () => choices,
     lastBackup: (id) => lastBackup.get(id),
     uow: sqliteUnitOfWork(db),

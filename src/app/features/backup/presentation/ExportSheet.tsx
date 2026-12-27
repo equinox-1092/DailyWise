@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { ActivityIndicator } from 'react-native';
 import type { Movement } from '@/app/features/movements/domain/movement';
 import { categoryLabel } from '@/app/features/categories/presentation/category-label';
 import { useUserId } from '@/app/main/session/app-store';
@@ -8,10 +7,9 @@ import { type MonthKey, monthOf } from '@/app/shared/domain/calendar';
 import { t } from '@/app/shared/i18n';
 import { ErrorText, Sheet } from '@/app/shared/presentation/components/feedback';
 import { MonthPicker } from '@/app/shared/presentation/components/month-picker';
-import { ListGroup, ListRow } from '@/app/shared/presentation/components/primitives';
+import { Button } from '@/app/shared/presentation/components/primitives';
 import { monthLabel } from '@/app/shared/presentation/format/format';
 import { describeShareError } from '@/app/shared/presentation/format/error-messages';
-import { useTheme } from '@/app/shared/presentation/theme/tokens';
 import { monthReportHtml, movementsCsv } from './reports';
 
 type Kind = 'VER' | 'PDF' | 'CSV';
@@ -24,7 +22,6 @@ export const ExportSheet = ({ visible, initialMonth, onClose }: { visible: boole
 );
 
 const ExportForm = ({ initialMonth, onDone }: { initialMonth: MonthKey; onDone: () => void }) => {
-  const c = useTheme();
   const userId = useUserId();
   const { budget, movements, categoryCatalog, backup } = useContainer();
   const [month, setMonth] = useState(initialMonth);
@@ -72,12 +69,7 @@ const ExportForm = ({ initialMonth, onDone }: { initialMonth: MonthKey; onDone: 
       setBusy(null);
     }
   };
-  /** Lo que cambia en la fila tocada mientras se arma el archivo. */
-  const row = (kind: Kind, detail: string) => ({
-    detail: busy === kind ? t('Preparando tu reporte…') : detail,
-    right: busy === kind ? <ActivityIndicator color={c.primary} /> : undefined,
-    onPress: () => void run(kind),
-  });
+  const button = (kind: Kind) => ({ loading: busy === kind, disabled: busy !== null && busy !== kind, onPress: () => void run(kind) });
 
   return (
     <>
@@ -89,12 +81,10 @@ const ExportForm = ({ initialMonth, onDone }: { initialMonth: MonthKey; onDone: 
           setError(null);
         }}
       />
-      <ListGroup>
-        <ListRow icon="file-eye-outline" tone="primary" title={t('Ver el PDF')} {...row('VER', t('Imprímelo o guárdalo en el teléfono'))} />
-        <ListRow icon="file-pdf-box" tone="bad" title={t('Compartir el PDF')} {...row('PDF', t('Por WhatsApp, correo o Drive'))} />
-        <ListRow icon="file-delimited-outline" tone="good" title={t('Compartir CSV')} {...row('CSV', t('Datos para Excel o Sheets'))} />
-      </ListGroup>
       <ErrorText text={error} />
+      <Button label={t('Compartir el PDF')} icon="share-variant-outline" {...button('PDF')} />
+      <Button label={t('Ver antes de enviar')} icon="file-pdf-box" kind="neutral" {...button('VER')} />
+      <Button label={t('Compartir para Excel')} kind="ghost" {...button('CSV')} />
     </>
   );
 };

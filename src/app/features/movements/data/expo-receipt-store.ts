@@ -1,13 +1,15 @@
 import { Directory, File, Paths } from 'expo-file-system';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import * as ImagePicker from 'expo-image-picker';
+import { SaveFormat } from 'expo-image-manipulator';
+import type { ImagePickerAsset } from 'expo-image-picker';
 import type { ReceiptStore } from '@/app/features/movements/application/ports';
-import { DomainError } from '@/app/shared/domain/errors';
+import { discard, pickImage, reencoded } from '@/app/shared/data/photo-file';
 import { newRequestId } from '@/app/shared/domain/request-id';
 
 /** Lado mayor. En WebP, un recibo se lee bien y pesa menos que en JPEG. Las fotos guardadas antes siguen en JPEG. */
 const MAX_SIDE = 1400;
 const QUALITY = 0.55;
+/** Para leer hacen falta letras de unos 16 píxeles; una boleta larga reducida a `MAX_SIDE` no llega. */
+const READ_SIDE = 2600;
 
 const folder = () => {
   const dir = new Directory(Paths.document, 'recibos');
@@ -18,29 +20,25 @@ const newName = (type: 'jpg' | 'webp') => `${newRequestId()}.${type}`;
 /** Así empieza un WebP en base64 ("RIFF"). */
 const WEBP_START = 'UklGR';
 
-const launch = async (from: 'camara' | 'galeria') => {
-  if (from === 'galeria') return ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
-  if (!(await ImagePicker.requestCameraPermissionsAsync()).granted) throw new DomainError('CAMARA_SIN_PERMISO');
-  return ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 });
-};
+const shrunk = (photo: ImagePickerAsset, side: number, format: SaveFormat, compress: number) =>
+  reencoded(
+    photo.uri,
+    (image) => {
+      if (Math.max(photo.width, photo.height) > side) image.resize(photo.width >= photo.height ? { width: side } : { height: side });
+    },
+    format,
+    compress,
+  );
 
 export const expoReceiptStore: ReceiptStore = {
-  async pick(from) {
-    const result = await launch(from);
-    if (result.canceled) return null;
-    const { uri, width, height } = result.assets[0];
-    const context = ImageManipulator.manipulate(uri);
-    if (Math.max(width, height) > MAX_SIDE) context.resize(width >= height ? { width: MAX_SIDE } : { height: MAX_SIDE });
-    // Volver a codificarla también le quita la ubicación y los demás datos de la cámara.
-    const saved = await (await context.renderAsync()).saveAsync({ format: SaveFormat.WEBP, compress: QUALITY });
+  async pick(from, { forReading } = {}) {
+    const photo = await pickImage(from);
+    if (!photo) return null;
     const name = newName('webp');
-    await new File(saved.uri).move(new File(folder(), name));
-    try {
-      new File(uri).delete(); // la copia a tamaño completo que dejó el selector en la caché
-    } catch {
-      // Android la borra cuando necesita espacio.
-    }
-    return name;
+    await (await shrunk(photo, MAX_SIDE, SaveFormat.WEBP, QUALITY)).move(new File(folder(), name));
+    const copy = forReading ? await shrunk(photo, READ_SIDE, SaveFormat.JPEG, 0.9) : null;
+    discard(new File(photo.uri)); // la copia a tamaño completo que dejó el selector en la caché
+    return { name, readUri: copy?.uri ?? new File(folder(), name).uri, release: () => copy && discard(copy) };
   },
 
   uri: (name) => new File(folder(), name).uri,

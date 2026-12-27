@@ -80,12 +80,6 @@ export const LoadingOverlay = ({ visible, label }: { visible: boolean; label: st
   );
 };
 
-/** El logo enciende su llama, una vez. Para el momento en que la cuenta queda creada. */
-export const BrandIgnite = ({ size = loader.size }: { size?: number }) => {
-  const progress = useTimeline(1, 1, loader.igniteMs);
-  return <BrandBadge size={size} sheet="ignite" progress={progress} />;
-};
-
 const s = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
   overlay: { flex: 1, gap: space.xl, padding: space.xl },

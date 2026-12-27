@@ -1,31 +1,31 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Category } from '@/app/features/categories/domain/category';
-import { categoryLabel } from '@/app/features/categories/presentation/category-label';
+import { CategoryChips } from '@/app/features/categories/presentation/CategoryChips';
 import type { MovementType, Necessity } from '@/app/features/movements/domain/movement';
 import { t } from '@/app/shared/i18n';
-import { monthOf } from '@/app/shared/domain/calendar';
 import { isDomainError } from '@/app/shared/domain/errors';
 import { parseAmountInput } from '@/app/shared/domain/money';
 import { newRequestId } from '@/app/shared/domain/request-id';
 import { AmountKeypad, applyKey } from '@/app/shared/presentation/components/amount-keypad';
 import { FirstTimeHint } from '@/app/main/session/shell-ui';
-import { Choice } from '@/app/shared/presentation/components/inputs';
-import { AppText, Button, Chip, IconButton, Row, Wrap } from '@/app/shared/presentation/components/primitives';
+import { CloseHeader } from '@/app/shared/presentation/components/BackHeader';
+import { BigAmount } from '@/app/shared/presentation/components/day-ring';
+import { AppText, Button, IconButton, ListRow, Row } from '@/app/shared/presentation/components/primitives';
 import { ErrorText } from '@/app/shared/presentation/components/feedback';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
-import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { centsToInput, formatMoney } from '@/app/shared/presentation/format/format';
-import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
+import { centsToInput, typedMoney } from '@/app/shared/presentation/format/format';
+import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useContainer, useToday } from '@/app/main/session/container-context';
 import { motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { useGoBack } from '@/app/shared/presentation/use-go-back';
-import { type Details, MovementDetails, necessityOptions } from './movement-details';
-import { savedExpenseToast } from './saved-expense-toast';
+import { type Details, MovementDetails, NecessityRow } from './movement-details';
+import { useAddMovement } from './use-add-movement';
+import { useDayNote } from './use-day-note';
 import { useRepeat } from './use-repeat';
 
 /**
@@ -36,12 +36,12 @@ export const RegisterScreen = () => {
   const close = useGoBack();
   const c = useTheme();
   const userId = useUserId();
-  const profile = useProfile();
-  const { movements, categoryCatalog, budget } = useContainer();
+  const { movements, categoryCatalog } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
   const showToast = useAppStore((s) => s.showToast);
-  // monto: viene de "¿Me alcanza?" para registrar lo que se simuló.
-  const { id, monto } = useLocalSearchParams<{ id?: string; monto?: string }>();
+  // monto: lo que se simuló en "¿Me alcanza?". recibo: la foto que no se pudo leer al escanear.
+  const { id, monto, recibo } = useLocalSearchParams<{ id?: string; monto?: string; recibo?: string }>();
+  const { width } = useWindowDimensions();
   const editingId = id ? Number(id) : null;
   const today = useToday();
 
@@ -55,7 +55,7 @@ export const RegisterScreen = () => {
   const [amount, setAmount] = useState(monto && parseAmountInput(monto) !== null ? monto : '');
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [necessity, setNecessity] = useState<Necessity>('NECESARIO');
-  const [details, setDetails] = useState<Details>({ date: today, paymentMethod: 'EFECTIVO', description: '', notes: '', cardId: null, installments: 1, receipt: null });
+  const [details, setDetails] = useState<Details>({ date: today, paymentMethod: 'EFECTIVO', description: '', notes: '', cardId: null, installments: 1, receipt: recibo ?? null });
   const [showDetails, setShowDetails] = useState(false);
   // Si pasó la medianoche con la pantalla abierta, la fecha por defecto avanza; una elegida a mano se respeta.
   const [openedOn, setOpenedOn] = useState(today);
@@ -88,21 +88,8 @@ export const RegisterScreen = () => {
   }, [categoryCatalog, editingId, movements, userId]);
 
   const cents = parseAmountInput(amount) ?? 0;
-
-  /** Cómo quedó el día. Si no se puede calcular, el aviso sale sin ese dato: el gasto ya está guardado. */
-  const afterExpense = async () => {
-    if (details.date !== today) return null;
-    try {
-      const [home, month] = await Promise.all([budget.home(userId, profile), movements.monthTotals(userId, monthOf(today))]);
-      return {
-        remainingCents: home.remainingCents,
-        nearLimit: home.status.reason === 'CERCA_DEL_LIMITE',
-        categorySpentCents: month.byCategory.find((x) => x.categoryId === categoryId)?.spentCents ?? 0,
-      };
-    } catch {
-      return null;
-    }
-  };
+  const addMovement = useAddMovement();
+  const note = useDayNote({ ...details, type, amountCents: cents });
 
   const save = async () => {
     setError(null);
@@ -115,17 +102,7 @@ export const RegisterScreen = () => {
       fixedOccurrenceId: null,
     };
     if (editingId !== null) await movements.update(userId, editingId, draft);
-    else {
-      const created = await movements.add(userId, draft, requestId);
-      const after = type === 'GASTO' ? await afterExpense() : null;
-      showToast({
-        ...(type === 'INGRESO'
-          ? { message: t('Ingreso registrado'), detail: t('+ {amount}. Cuenta desde mañana.', { amount: formatMoney(cents) }), tone: 'primary' as const }
-          : savedExpenseToast(cents, categories.find((x) => x.id === categoryId), after)),
-        actionLabel: t('Deshacer'),
-        onAction: () => movements.remove(userId, created.id).then(invalidate),
-      });
-    }
+    else await addMovement(draft, requestId, categories);
     invalidate();
   };
 
@@ -151,72 +128,68 @@ export const RegisterScreen = () => {
     }
   };
 
+  const isExpense = type === 'GASTO';
+  const over = editingId === null && note.over;
+  const title = editingId ? t('Editar') : isExpense ? t('Gasto') : t('Ingreso');
+  const switchType = (
+    <IconButton
+      icon={isExpense ? 'cash-plus' : 'cash-minus'}
+      label={isExpense ? t('Cambiar a ingreso') : t('Cambiar a gasto')}
+      onPress={() => {
+        setType(isExpense ? 'INGRESO' : 'GASTO');
+        setError(null);
+      }}
+    />
+  );
+
   return (
     <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: c.bg }}>
-      <Row style={{ paddingHorizontal: space.sm, justifyContent: 'space-between' }}>
-        <IconButton icon="close" label={t('Cerrar')} onPress={close} />
-        <AppText variant="title" accessibilityRole="header">{editingId ? t('Editar movimiento') : t('Registrar')}</AppText>
-        {editingId ? <IconButton icon="trash-can-outline" label={t('Eliminar')} color={c.bad} onPress={remove} /> : <View style={{ width: 48 }} />}
-      </Row>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: space.page, paddingVertical: space.sm, gap: space.md }} keyboardShouldPersistTaps="handled">
-        <SegmentedControl
-          options={[
-            { value: 'GASTO', label: t('Gasto') },
-            { value: 'INGRESO', label: t('Ingreso') },
-          ]}
-          value={type}
-          onChange={setType}
-        />
-        <AppText
-          variant="display"
-          money
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          accessibilityLabel={t('Monto {amount}', { amount: formatMoney(cents) })}
-          color={amount ? c.text : c.textMuted}
-          style={{ textAlign: 'center' }}
-        >
-          S/ {amount || '0.00'}
-        </AppText>
+      <CloseHeader
+        title={title}
+        onClose={close}
+        right={
+          editingId ? (
+            <Row gap={0}>
+              {switchType}
+              <IconButton icon="trash-can-outline" label={t('Eliminar')} color={c.bad} onPress={remove} />
+            </Row>
+          ) : (
+            switchType
+          )
+        }
+      />
+      <ScrollView contentContainerStyle={{ paddingHorizontal: space.page, paddingBottom: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">
+        <View style={{ alignItems: 'center', paddingVertical: space.sm, gap: space.xs }}>
+          <BigAmount text={typedMoney(amount)} width={width - 2 * space.page} color={amount ? c.text : c.textMuted} live />
+          {/* Siempre ocupa su línea: al llegar el dato nada salta. Al editar no se dice: el monto anterior ya está descontado. */}
+          <AppText variant="note" money muted={!over} color={over ? c.bad : undefined} style={{ textAlign: 'center' }}>
+            {(editingId === null && note.text) || ' '}
+          </AppText>
+        </View>
         {error?.field === 'monto' && <ErrorText text={error.message} />}
-        {ready && type === 'GASTO' && (
-          <Animated.View entering={FadeIn.duration(motion.base)} style={{ gap: space.md }}>
+        {ready && isExpense && (
+          <Animated.View entering={FadeIn.duration(motion.base)} style={{ gap: space.sm }}>
             <FirstTimeHint hintKey="registrar" text={t('Usamos tu última categoría. Escribe el monto y guarda.')} />
-            <Wrap>
-              {categories.map((cat) => (
-                <Chip key={cat.id} label={categoryLabel(cat.name)} icon={cat.icon} selected={categoryId === cat.id} onPress={() => setCategoryId(cat.id)} />
-              ))}
-            </Wrap>
-            <AppText variant="label">{t('¿Era necesario?')}</AppText>
-            <Choice options={necessityOptions()} value={necessity} onChange={setNecessity} />
+            <CategoryChips categories={categories} value={categoryId} onChange={setCategoryId} short />
           </Animated.View>
         )}
-        <Button
-          label={showDetails ? t('Menos detalles') : t('Más detalles')}
-          kind="ghost"
-          icon={showDetails ? 'chevron-up' : 'chevron-down'}
-          onPress={() => setShowDetails(!showDetails)}
-        />
-        {canRepeat && editingId !== null && (
-          <Button
-            label={t('Repetir hoy')}
-            icon="repeat"
-            kind="secondary"
-            onPress={() => void repeat(editingId, requestId).then((done) => done && close())}
-          />
-        )}
+        <View>
+          {editingId === null && <ListRow flush icon="line-scan" title={t('Escanear boleta o captura')} onPress={() => router.replace('/escanear')} />}
+          {ready && isExpense && <NecessityRow value={necessity} onChange={setNecessity} />}
+          <ListRow flush icon={showDetails ? 'chevron-up' : 'chevron-down'} title={showDetails ? t('Menos detalles') : t('Más detalles')} arrow={false} onPress={() => setShowDetails(!showDetails)} />
+        </View>
         {showDetails && (
           <MovementDetails
             value={details}
             onChange={(p) => setDetails((d) => ({ ...d, ...p }))}
             today={today}
             amountCents={cents}
-            isExpense={type === 'GASTO'}
+            isExpense={isExpense}
             dateError={error?.field === 'fecha' ? error.message : undefined}
           />
         )}
       </ScrollView>
-      <View style={{ paddingHorizontal: space.page, paddingVertical: space.sm, gap: space.sm }}>
+      <View style={{ paddingHorizontal: space.page, paddingVertical: space.sm, gap: space.md }}>
         {error?.field !== 'monto' && <ErrorText text={error?.message} />}
         <AmountKeypad
           onKey={(k) => {
@@ -224,14 +197,12 @@ export const RegisterScreen = () => {
             setError(null);
           }}
         />
-        <SaveButton
-          label={editingId ? t('Guardar cambios') : t('Guardar')}
-          icon="check"
-          disabled={!ready}
-          save={save}
-          onSaved={close}
-          onError={fail}
-        />
+        <View style={{ gap: space.xs }}>
+          <SaveButton label={editingId ? t('Guardar cambios') : t('Guardar')} icon="check" disabled={!ready} save={save} onSaved={close} onError={fail} />
+          {canRepeat && editingId !== null && (
+            <Button label={t('Repetir hoy')} icon="repeat" kind="ghost" onPress={() => void repeat(editingId, requestId).then((done) => done && close())} />
+          )}
+        </View>
       </View>
     </SafeAreaView>
   );

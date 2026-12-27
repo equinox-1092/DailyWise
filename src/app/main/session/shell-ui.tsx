@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -18,7 +18,6 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { t } from '@/app/shared/i18n';
-import { BrandLogo } from '@/app/shared/presentation/components/brand-mark';
 import { StreakClip } from '@/app/shared/presentation/components/celebration';
 import { AppText, Card, Icon, IconButton, IconTile, Press, Row, TextLink } from '@/app/shared/presentation/components/primitives';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
@@ -34,42 +33,52 @@ import { useNotices } from './notices';
 export const StreakPill = () => {
   const c = useTheme();
   const streak = useAppStore((st) => st.streak);
-  if (!streak) return null;
+  // Sin nada que mostrar todavía no ocupa sitio.
+  if (!streak || (streak.current === 0 && streak.best === 0 && !streak.canConfirmToday)) return null;
   const days = daysText(streak.current);
   return (
     <Press accessibilityLabel={t('Racha: {days}. Ver rachas', { days })} onPress={() => router.push('/rachas')} hitSlop={8} style={[s.pill, { backgroundColor: c.accentSoft }]}>
       <Icon name="fire" size={16} color={c.accent} />
-      <AppText variant="caption" color={c.onAccentSoft}>
-        {days}
+      <AppText variant="label" color={c.onAccentSoft}>
+        {streak.current}
       </AppText>
     </Press>
   );
 };
 
-/** Abre Avisos. El punto dice que hay algo sin leer. */
-const Bell = () => {
+/** Abre Avisos. El punto dice que hay algo sin leer. Va en un disco sobre la cabecera verde de Inicio. */
+export const Bell = () => {
   const c = useTheme();
   const { unread } = useNotices();
   const label = unread.size > 0 ? `${t('Avisos')}, ${plural(unread.size, t('nuevo'), t('nuevos'))}` : t('Avisos');
   return (
-    <Press accessibilityLabel={label} onPress={() => router.push('/avisos')} style={s.bell}>
-      <Icon name="bell-outline" size={24} />
-      {unread.size > 0 && <View style={[s.bellDot, { backgroundColor: c.bad, borderColor: c.bg }]} />}
+    <Press accessibilityLabel={label} onPress={() => router.push('/avisos')} style={[s.bell, { backgroundColor: c.sceneTrack }]}>
+      <Icon name="bell-outline" size={24} color={c.onScene} />
+      {unread.size > 0 && <View style={[s.bellDot, { backgroundColor: c.sceneBad }]} />}
     </Press>
   );
 };
 
-/** Cabecera de las pestañas: logo, título y racha. Inicio añade la campana. */
-export const TabHeader = ({ title, bell }: { title: string; bell?: boolean }) => {
-  const c = useTheme();
+/** Cabecera de las demás pestañas: el título y sus acciones. Con `onTitle`, el título se toca y lleva flecha. */
+export const TabHeader = ({ title, right, onTitle, titleHint }: { title: string; right?: ReactNode; onTitle?: () => void; titleHint?: string }) => {
+  const text = (
+    <AppText variant="headline" accessibilityRole={onTitle ? undefined : 'header'} numberOfLines={1} style={{ flexShrink: 1 }}>
+      {title}
+    </AppText>
+  );
   return (
     <Row style={s.header}>
-      <BrandLogo size={32} color={c.primary} />
-      <AppText variant="title" accessibilityRole="header" numberOfLines={1} style={{ flex: 1 }}>
-        {title}
-      </AppText>
-      {bell && <Bell />}
-      <StreakPill />
+      <View style={{ flex: 1, flexDirection: 'row' }}>
+        {onTitle ? (
+          <Press accessibilityLabel={`${title}. ${titleHint ?? ''}`} onPress={onTitle} style={s.title}>
+            {text}
+            <Icon name="chevron-down" size={26} />
+          </Press>
+        ) : (
+          text
+        )}
+      </View>
+      {right && <View style={s.headerRight}>{right}</View>}
     </Row>
   );
 };
@@ -224,10 +233,12 @@ export const ToastHost = () => {
 
 const s = StyleSheet.create({
   header: { minHeight: 56, paddingHorizontal: space.page },
+  title: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: TOUCH, flexShrink: 1 },
+  headerRight: { flexDirection: 'row', marginRight: -space.md },
   pill: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 32, paddingHorizontal: space.md, borderRadius: radius.pill },
   hint: { flexDirection: 'row', alignItems: 'center', paddingVertical: space.md },
-  bell: { width: TOUCH, height: TOUCH, marginHorizontal: -space.sm, alignItems: 'center', justifyContent: 'center' },
-  bellDot: { position: 'absolute', top: 11, right: 11, width: 12, height: 12, borderRadius: radius.pill, borderWidth: 2 },
+  bell: { width: TOUCH, height: TOUCH, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  bellDot: { position: 'absolute', top: 11, right: 12, width: 9, height: 9, borderRadius: radius.pill },
   // Alto real para que Android entregue los toques: los hijos absolutos fuera del padre no los reciben.
   toastBox: { position: 'absolute', left: space.md, right: space.md, height: 160, alignItems: 'center' },
   // La que entra y la que sale comparten el sitio: no se empujan.

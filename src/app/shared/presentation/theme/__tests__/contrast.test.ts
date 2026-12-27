@@ -18,7 +18,9 @@ const TEXT: Pair[] = [
   ['text', 'sheet'], ['textMuted', 'sheet'], ['primary', 'sheet'], ['bad', 'sheet'],
   ['onAccentSoft', 'accentSoft'], ['good', 'surface'], ['onGood', 'good'], ['onGoodSoft', 'goodSoft'],
   ['warn', 'surface'], ['onWarnSoft', 'warnSoft'], ['bad', 'bg'], ['bad', 'surface'], ['onBad', 'bad'],
-  ['onBadSoft', 'badSoft'],
+  ['onBadSoft', 'badSoft'], ['bad', 'badSoft'], ['warn', 'sheet'], ['good', 'sheet'], ['text', 'primarySoft'],
+  ['onScene', 'scene'], ['sceneMuted', 'scene'], ['sceneLight', 'scene'], ['scene', 'onScene'],
+  ['onSceneLight', 'sceneLight'], ['sceneBad', 'scene'], ['onBanner', 'banner'], ['bannerMuted', 'banner'], ['onBanner', 'bannerButton'],
 ];
 /** Contornos de controles e iconos: 3:1. */
 const GRAPHIC: Pair[] = [['borderStrong', 'surface'], ['borderStrong', 'bg'], ['borderStrong', 'sheet'], ['primary', 'surfaceAlt']];

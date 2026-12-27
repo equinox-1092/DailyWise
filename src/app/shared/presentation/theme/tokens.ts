@@ -17,7 +17,7 @@ export const brand = {
 } as const;
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, page: 20, xl: 24, xxl: 32 } as const;
-export const radius = { sm: 8, md: 12, lg: 16, sheet: 24, hero: 32, pill: 999 } as const;
+export const radius = { sm: 8, md: 12, control: 16, lg: 20, xl: 24, sheet: 28, hero: 32, pill: 999 } as const;
 
 /** Área táctil mínima (Material: 48 dp). */
 export const TOUCH = 48;
@@ -25,11 +25,8 @@ export const TOUCH = 48;
 /** Anchos y alturas de pantalla que no son espaciado. */
 export const layout = {
   formMax: 440,
-  // Ilustración de acceso: ~18 % del alto, acotada para pantallas pequeñas y en horizontal.
-  artRatio: 0.18,
-  artMin: 88,
-  artMax: 168,
-  field: 56, // campos y botón de acceso
+  field: 56, // campos y botón principal
+  secondary: 52, // botón que acompaña al principal
   tabBar: 64,
   tabBarGap: 12, // margen de la barra flotante a los lados y abajo
   fab: 56,
@@ -45,6 +42,7 @@ export const motion = {
   base: 220, // cambio de estado
   enter: 240, // entrada de superficies
   stagger: 45, // desfase entre piezas de la entrada
+  ring: 900, // el aro del día
   fill: 500, // barras, anillos y gráficos: dibujan un dato, no bloquean nada
   shift: 12, // desplazamiento de entrada (dp)
   shake: 8, // amplitud de la sacudida (dp)
@@ -56,12 +54,13 @@ export const motion = {
 
 /**
  * Resortes, para lo que se toca o se arrastra: si cambia de destino a mitad de camino, siguen con la velocidad
- * que traían. Solo rebota (`fling`) lo que el dedo lanzó.
+ * que traían. Solo rebota lo que el dedo lanzó (`fling`) y el icono de la pestaña elegida (`hop`).
  */
 export const spring = {
   settle: { duration: 300, dampingRatio: 1 },
   follow: { duration: 150, dampingRatio: 1 }, // sigue al dedo de cerca sin pegarse a él
   fling: { duration: 300, dampingRatio: 0.8 },
+  hop: { duration: 360, dampingRatio: 0.5 }, // el salto del icono al elegir una pestaña
   dismiss: { duration: 200, dampingRatio: 1, overshootClamping: true },
 } as const;
 
@@ -91,7 +90,6 @@ export const intro = {
 export const loader = {
   size: 112,
   loopMs: 2900, // una vuelta de la llama
-  igniteMs: 1300, // la llama se enciende
   showAfter: 300, // las esperas más cortas no la muestran
   skeletonAfter: 120, // antes que la llama: tiene la forma de lo que viene y no distrae
   pulseAfter: 1000, // el esqueleto late solo en esperas largas
@@ -109,12 +107,14 @@ export const font = {
 /** El espacio entre letras depende del tamaño: se cierra en lo grande y se abre un poco en lo chico. */
 export const type = {
   wordmark: { fontSize: 36, lineHeight: 46, fontFamily: font.bold, letterSpacing: -0.5 },
-  display: { fontSize: 42, lineHeight: 50, fontFamily: font.bold, letterSpacing: -1.4 },
-  hero: { fontSize: 30, lineHeight: 37, fontFamily: font.bold, letterSpacing: -0.8 },
-  headline: { fontSize: 24, lineHeight: 31, fontFamily: font.semibold, letterSpacing: -0.5 },
+  display: { fontSize: 40, lineHeight: 46, fontFamily: font.bold, letterSpacing: -1.2 },
+  hero: { fontSize: 32, lineHeight: 39, fontFamily: font.bold, letterSpacing: -0.8 },
+  headline: { fontSize: 28, lineHeight: 35, fontFamily: font.bold, letterSpacing: -0.6 },
   title: { fontSize: 20, lineHeight: 27, fontFamily: font.semibold, letterSpacing: -0.35 },
-  heading: { fontSize: 16, lineHeight: 22, fontFamily: font.semibold, letterSpacing: -0.15 },
-  body: { fontSize: 15, lineHeight: 22, fontFamily: font.regular, letterSpacing: 0 },
+  heading: { fontSize: 16, lineHeight: 24, fontFamily: font.semibold, letterSpacing: -0.15 },
+  body: { fontSize: 16, lineHeight: 24, fontFamily: font.regular, letterSpacing: 0 },
+  row: { fontSize: 16, lineHeight: 24, fontFamily: font.medium, letterSpacing: 0 },
   label: { fontSize: 14, lineHeight: 20, fontFamily: font.semibold, letterSpacing: 0 },
-  caption: { fontSize: 12, lineHeight: 17, fontFamily: font.medium, letterSpacing: 0.1 },
+  note: { fontSize: 14, lineHeight: 20, fontFamily: font.regular, letterSpacing: 0 },
+  caption: { fontSize: 13, lineHeight: 18, fontFamily: font.medium, letterSpacing: 0 },
 };

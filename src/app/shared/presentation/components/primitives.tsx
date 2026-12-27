@@ -26,7 +26,7 @@ import Animated, {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '@/app/shared/i18n';
 import { useReduceMotion, useTextScale } from '@/app/shared/presentation/prefs';
-import { brand, easeOut, layout, motion, type Palette, radius, space, TOUCH, type, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { easeOut, font, layout, motion, type Palette, radius, space, TOUCH, type, useTheme } from '@/app/shared/presentation/theme/tokens';
 
 const EDGE = 20;
 
@@ -235,19 +235,31 @@ export const PressCard = ({
   </Press>
 );
 
-/** `brand`: verde del logo, igual en los dos temas. Solo en la pantalla de acceso. */
-export type ButtonKind = 'brand' | 'primary' | 'secondary' | 'neutral' | 'ghost' | 'danger' | 'dangerSoft';
+/** Uno principal por pantalla; los demás, grises o solo texto. `scene` va sobre la escena verde. */
+export type ButtonKind = 'soft' | 'scene' | 'sceneGhost' | 'primary' | 'secondary' | 'neutral' | 'ghost' | 'danger' | 'dangerSoft' | 'dangerGhost';
 
 export const buttonColors = (c: Palette, kind: ButtonKind) =>
   ({
-    brand: { bg: brand.teal, fg: brand.paper },
     primary: { bg: c.primary, fg: c.onPrimary },
-    secondary: { bg: c.primarySoft, fg: c.onPrimarySoft },
+    secondary: { bg: c.surfaceAlt, fg: c.text },
     neutral: { bg: c.surfaceAlt, fg: c.text },
+    // Acción de una fila, teñida.
+    soft: { bg: c.primarySoft, fg: c.onPrimarySoft },
+    // Sobre la escena verde: papel claro con texto oscuro, en los dos temas.
+    scene: { bg: c.onScene, fg: c.scene },
+    sceneGhost: { bg: 'transparent', fg: c.onScene },
     ghost: { bg: 'transparent', fg: c.primary },
     danger: { bg: c.bad, fg: c.onBad },
     dangerSoft: { bg: c.badSoft, fg: c.onBadSoft },
+    dangerGhost: { bg: 'transparent', fg: c.bad },
   })[kind];
+
+const isText = (kind: ButtonKind) => kind === 'ghost' || kind === 'sceneGhost' || kind === 'dangerGhost';
+
+/** El principal pesa más que el que lo acompaña, y el de solo texto, menos. */
+export const buttonSize = (kind: ButtonKind): ViewStyle => ({
+  minHeight: isText(kind) ? TOUCH : kind === 'secondary' || kind === 'neutral' ? layout.secondary : layout.field,
+});
 
 export const Button = ({
   label,
@@ -271,7 +283,7 @@ export const Button = ({
 }) => {
   const c = useTheme();
   // Deshabilitado: gris legible, no el color de marca a media opacidad.
-  const { bg, fg } = disabled ? { bg: kind === 'ghost' ? 'transparent' : c.surfaceAlt, fg: c.textMuted } : buttonColors(c, kind);
+  const { bg, fg } = disabled ? { bg: isText(kind) ? 'transparent' : c.surfaceAlt, fg: c.textMuted } : buttonColors(c, kind);
   const off = disabled || loading;
   return (
     <Press
@@ -279,10 +291,10 @@ export const Button = ({
       accessibilityState={{ disabled: off, busy: loading }}
       onPress={onPress}
       disabled={off}
-      style={[styles.button, { backgroundColor: bg }, style]}
+      style={[styles.button, buttonSize(kind), { backgroundColor: bg }, style]}
     >
       {loading ? <ActivityIndicator color={fg} /> : icon && <Icon name={icon} size={20} color={fg} />}
-      <AppText variant="label" color={fg} style={styles.buttonLabel}>
+      <AppText variant="heading" color={fg} style={styles.buttonLabel}>
         {loading ? t('Un momento…') : label}
       </AppText>
       {trailing && !loading && <Icon name={trailing} size={18} color={fg} />}
@@ -344,6 +356,7 @@ export const Chip = ({
   onPress,
   icon,
   tone,
+  tight,
   ...rest
 }: {
   label: string;
@@ -352,11 +365,14 @@ export const Chip = ({
   icon?: string;
   /** Siempre teñido con su tono (necesidad). */
   tone?: Tone;
+  /** Menos margen, para que varios quepan en una fila. */
+  tight?: boolean;
 } & Omit<PressableProps, 'style' | 'children'>) => {
   const c = useTheme();
   const look = tone ? toneOf(c, tone) : null;
-  const fg = look ? look.fg : selected ? c.onPrimary : c.text;
-  const iconColor = look ? look.icon : selected ? c.onPrimary : c.textMuted;
+  // Elegido se tiñe, no se rellena: el color fuerte queda para la acción principal.
+  const fg = look ? look.fg : selected ? c.onPrimarySoft : c.text;
+  const iconColor = look ? look.icon : fg;
   return (
     <Press
       accessibilityRole="radio"
@@ -364,18 +380,18 @@ export const Chip = ({
       {...rest}
       accessibilityState={{ checked: selected }}
       onPress={onPress}
-      hitSlop={{ top: 4, bottom: 4 }}
       style={[
         styles.chip,
         {
-          backgroundColor: look ? look.bg : selected ? c.primary : c.surfaceAlt,
+          backgroundColor: look ? look.bg : selected ? c.primarySoft : c.surfaceAlt,
           borderColor: look && selected ? look.icon : 'transparent',
         },
+        tight && { paddingHorizontal: space.sm },
       ]}
     >
-      {icon && <Icon name={icon} size={18} color={iconColor} />}
+      {icon && <Icon name={icon} size={20} color={iconColor} />}
       {label !== '' && (
-        <AppText variant="caption" color={fg}>
+        <AppText variant={selected ? 'label' : 'note'} color={fg} style={!selected && { fontFamily: font.medium }}>
           {label}
         </AppText>
       )}
@@ -389,17 +405,14 @@ export const IconTile = ({
   tone = 'primary',
   size = 40,
   round,
-  solid,
 }: {
   icon: string;
   tone?: Tone;
   size?: number;
   round?: boolean;
-  /** Relleno con el acento, para lo elegido o destacado. */
-  solid?: boolean;
 }) => {
   const c = useTheme();
-  const look = solid ? { bg: c.primary, icon: c.onPrimary } : toneOf(c, tone);
+  const look = toneOf(c, tone);
   return (
     <View
       style={{
@@ -425,55 +438,85 @@ export const ListRow = ({
   detail,
   value,
   right,
+  checked,
+  flush,
+  arrow = true,
+  label,
   onPress,
 }: {
   icon?: string;
-  /** Para avisar o borrar en un grupo de iconos sueltos: con `tone`, esa fila quedaría desalineada. */
+  /** Para avisar o borrar: tiñe el icono y el título. */
   iconColor?: string;
-  /** Icono en su recuadro y título en negrita. En un grupo, todas las filas o ninguna. */
+  /** Color del icono cuando dice un estado (bien, cuidado, mal). */
   tone?: Tone;
   title: string;
   detail?: string;
   value?: string;
   right?: ReactNode;
+  /** La fila es una opción de una lista de la que se elige una. */
+  checked?: boolean;
+  /** Suelta en la pantalla, sin tarjeta alrededor. */
+  flush?: boolean;
+  /** false: se toca, pero no lleva a otra pantalla. */
+  arrow?: boolean;
+  /** Para el lector de pantalla, si `right` dice algo que no está en los textos. */
+  label?: string;
   onPress?: () => void;
 }) => {
   const c = useTheme();
   const [pressed, setPressed] = useState(false);
   const body = (
     <>
-      {icon && (tone ? <IconTile icon={icon} tone={tone} round /> : <Icon name={icon} size={20} color={iconColor ?? c.primary} />)}
+      {icon && <Icon name={icon} size={24} color={iconColor ?? (tone && tone !== 'surface' && tone !== 'primary' && tone !== 'neutral' ? c[tone] : c.textMuted)} />}
       <View style={{ flex: 1 }}>
-        <AppText variant={tone ? 'heading' : 'body'}>{title}</AppText>
+        <AppText variant="row" color={iconColor}>
+          {title}
+        </AppText>
         {detail && (
-          <AppText variant="caption" muted>
+          <AppText variant="note" muted>
             {detail}
           </AppText>
         )}
       </View>
       {value && (
-        <AppText variant="caption" muted money style={{ flexShrink: 1, textAlign: 'right' }}>
+        <AppText variant="note" muted money style={{ flexShrink: 1, textAlign: 'right' }}>
           {value}
         </AppText>
       )}
       {right}
-      {onPress && <Icon name="chevron-right" size={20} color={c.textMuted} />}
+      {checked !== undefined ? (
+        <Icon name={checked ? 'check-circle' : 'circle-outline'} size={24} color={checked ? c.primary : c.borderStrong} />
+      ) : (
+        onPress && arrow && <Icon name="chevron-right" size={20} color={c.textMuted} />
+      )}
     </>
   );
-  if (!onPress) return <View style={styles.listRow}>{body}</View>;
+  const box = [styles.listRow, flush && styles.flushRow];
+  if (!onPress) return <View style={box}>{body}</View>;
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[title, detail, value].filter(Boolean).join(', ')}
+      accessibilityRole={checked === undefined ? 'button' : 'radio'}
+      accessibilityState={checked === undefined ? undefined : { checked }}
+      accessibilityLabel={label ?? [title, detail, value].filter(Boolean).join(', ')}
       onPress={onPress}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
-      style={[styles.listRow, pressed && { backgroundColor: c.surfaceAlt }]}
+      style={[box, pressed && (flush ? { opacity: 0.6 } : { backgroundColor: c.surfaceAlt })]}
     >
       {body}
     </Pressable>
   );
 };
+
+/** Título de un grupo: chico y gris, para que mande lo de abajo. */
+export const GroupTitle = ({ title, right }: { title: string; right?: ReactNode }) => (
+  <Row style={{ justifyContent: 'space-between' }}>
+    <AppText variant="label" muted accessibilityRole="header" style={{ flex: 1, paddingLeft: space.xs }}>
+      {title}
+    </AppText>
+    {right}
+  </Row>
+);
 
 /** Grupo de filas en una sola tarjeta, con líneas entre ellas. */
 export const ListGroup = ({ title, children }: { title?: string; children: ReactNode }) => {
@@ -481,14 +524,11 @@ export const ListGroup = ({ title, children }: { title?: string; children: React
   const rows = (Array.isArray(children) ? (children as ReactNode[]).flat() : [children]).filter(Boolean);
   return (
     <View style={{ gap: space.sm }}>
-      {title && (
-        <AppText variant="caption" muted accessibilityRole="header" style={{ paddingLeft: space.xs }}>
-          {title}
-        </AppText>
-      )}
+      {title && <GroupTitle title={title} />}
       <Card style={styles.group}>
         {rows.map((row, i) => (
-          <View key={i} style={i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }}>
+          <View key={i}>
+            {i > 0 && <View style={[styles.divider, { backgroundColor: c.border }]} />}
             {row}
           </View>
         ))}
@@ -531,11 +571,11 @@ export const styles = StyleSheet.create({
   tabular: { fontVariant: ['tabular-nums'] },
   page: { paddingHorizontal: space.page, paddingTop: space.xs, gap: space.lg },
   footer: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.lg, gap: space.sm },
+  divider: { height: 1, marginHorizontal: space.lg },
   card: { borderRadius: radius.lg, borderWidth: 1, padding: space.lg, gap: space.md },
   group: { padding: 0, gap: 0, overflow: 'hidden' },
   button: {
-    minHeight: TOUCH,
-    borderRadius: radius.md,
+    borderRadius: radius.control,
     paddingHorizontal: space.lg,
     paddingVertical: space.sm,
     flexDirection: 'row',
@@ -544,14 +584,14 @@ export const styles = StyleSheet.create({
     gap: space.sm,
   },
   buttonLabel: { flexShrink: 1, textAlign: 'center' },
-  small: { minHeight: 40, borderRadius: radius.md, paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center' },
+  small: { minHeight: 40, borderRadius: radius.md, paddingHorizontal: space.lg, alignItems: 'center', justifyContent: 'center' },
   iconButton: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
   iconDisc: { width: 36, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   chip: {
-    minHeight: 40,
+    minHeight: TOUCH,
     minWidth: TOUCH,
-    paddingHorizontal: space.md,
-    borderRadius: radius.pill,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.control,
     borderWidth: 1.5,
     flexDirection: 'row',
     alignItems: 'center',
@@ -559,11 +599,12 @@ export const styles = StyleSheet.create({
     gap: space.xs + 2,
   },
   listRow: {
-    minHeight: TOUCH + 8,
+    minHeight: 64,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
     paddingHorizontal: space.lg,
     paddingVertical: space.sm,
   },
+  flushRow: { minHeight: TOUCH, paddingHorizontal: 0, paddingVertical: space.xs },
 });

@@ -22,9 +22,9 @@
   <rect x="736" y="68" width="120" height="84" rx="12" fill="#137333" stroke="#DBE3E0" stroke-width="1.5"/>
   <text x="736" y="180" font-size="20" font-weight="600" fill="#14201E">good</text>
   <text x="736" y="206" font-size="18" fill="#55625F">#137333</text>
-  <rect x="872" y="68" width="120" height="84" rx="12" fill="#B06000" stroke="#DBE3E0" stroke-width="1.5"/>
+  <rect x="872" y="68" width="120" height="84" rx="12" fill="#8F4E00" stroke="#DBE3E0" stroke-width="1.5"/>
   <text x="872" y="180" font-size="20" font-weight="600" fill="#14201E">warn</text>
-  <text x="872" y="206" font-size="18" fill="#55625F">#B06000</text>
+  <text x="872" y="206" font-size="18" fill="#55625F">#8F4E00</text>
   <rect x="1008" y="68" width="120" height="84" rx="12" fill="#B3261E" stroke="#DBE3E0" stroke-width="1.5"/>
   <text x="1008" y="180" font-size="20" font-weight="600" fill="#14201E">bad</text>
   <text x="1008" y="206" font-size="18" fill="#55625F">#B3261E</text>
@@ -48,12 +48,12 @@
   <rect x="736" y="310" width="120" height="84" rx="12" fill="#81C995" stroke="#2C3735" stroke-width="1.5"/>
   <text x="736" y="422" font-size="20" font-weight="600" fill="#ECF2F0">good</text>
   <text x="736" y="448" font-size="18" fill="#A3B0AD">#81C995</text>
-  <rect x="872" y="310" width="120" height="84" rx="12" fill="#FFB95F" stroke="#2C3735" stroke-width="1.5"/>
+  <rect x="872" y="310" width="120" height="84" rx="12" fill="#E6CC5C" stroke="#2C3735" stroke-width="1.5"/>
   <text x="872" y="422" font-size="20" font-weight="600" fill="#ECF2F0">warn</text>
-  <text x="872" y="448" font-size="18" fill="#A3B0AD">#FFB95F</text>
-  <rect x="1008" y="310" width="120" height="84" rx="12" fill="#FFB4AB" stroke="#2C3735" stroke-width="1.5"/>
+  <text x="872" y="448" font-size="18" fill="#A3B0AD">#E6CC5C</text>
+  <rect x="1008" y="310" width="120" height="84" rx="12" fill="#F28B82" stroke="#2C3735" stroke-width="1.5"/>
   <text x="1008" y="422" font-size="20" font-weight="600" fill="#ECF2F0">bad</text>
-  <text x="1008" y="448" font-size="18" fill="#A3B0AD">#FFB4AB</text>
+  <text x="1008" y="448" font-size="18" fill="#A3B0AD">#F28B82</text>
   <text x="56" y="502" font-size="24" font-weight="700" fill="#14201E">Brand, fixed in both themes</text>
   <rect x="56" y="522" width="120" height="84" rx="12" fill="#0F766E" stroke="#DBE3E0" stroke-width="1.5"/>
   <text x="56" y="634" font-size="20" font-weight="600" fill="#14201E">teal</text>

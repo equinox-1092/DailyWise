@@ -1,119 +1,126 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView } from 'react-native';
+import { View } from 'react-native';
+import { savingsText } from '@/app/features/budget/presentation/savings-text';
 import { profileToDraft } from '@/app/features/onboarding/application/onboarding';
 import { profileEditSteps, type SetupDraft, type StepErrors, validateStep } from '@/app/features/onboarding/domain/setup-draft';
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
-import { useContainer, useToday } from '@/app/main/session/container-context';
-import { t } from '@/app/shared/i18n';
+import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
+import { msg, t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
-import { ErrorText, Notice } from '@/app/shared/presentation/components/feedback';
-import { OptionCard } from '@/app/shared/presentation/components/inputs';
-import { AppText, Card, Row, Screen } from '@/app/shared/presentation/components/primitives';
+import { BigAmount } from '@/app/shared/presentation/components/day-ring';
+import { ErrorText, Sheet } from '@/app/shared/presentation/components/feedback';
+import { CentsInput } from '@/app/shared/presentation/components/inputs';
+import { AppText, ListGroup, ListRow, Screen } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
-import { useGoBack } from '@/app/shared/presentation/use-go-back';
-import { CushionField } from './expense-steps';
-import { FixedIncomeFields, VariableIncomeFields } from './income-steps';
+import { formatMoney, plural } from '@/app/shared/presentation/format/format';
+import { space } from '@/app/shared/presentation/theme/tokens';
+import { CushionField, StyleField } from './expense-steps';
+import { HowOften, PayDays, VariableFields } from './income-steps';
 import { errorFor, type StepProps } from './step-kit';
 
-/** Cambiar el perfil financiero en una sola pantalla. El historial no se toca. */
+type Edit = 'ingreso' | 'imprevistos' | 'gastos';
+const EVERY = { SEMANAL: msg('Cada semana'), QUINCENAL: msg('Cada quincena'), MENSUAL: msg('Cada mes') };
+
+/** Ingreso, ahorro, pagos fijos e imprevistos en una lista: se toca lo que se quiere cambiar. El historial no se toca. */
 export const ProfileEditScreen = () => {
-  const goBack = useGoBack();
-  const c = useTheme();
   const userId = useUserId();
   const profile = useProfile();
   const setProfile = useAppStore((s) => s.setProfile);
-  const { onboarding } = useContainer();
+  const { onboarding, budget, fixedPayments } = useContainer();
   const today = useToday();
+  const [edit, setEdit] = useState<Edit | null>(null);
   const [draft, setDraft] = useState<SetupDraft>(() => profileToDraft(profile, today));
   const [errors, setErrors] = useState<StepErrors>({});
   const [saveError, setSaveError] = useState<string | null>(null);
+  const { data } = useAsync(async () => {
+    const [home, payments] = await Promise.all([budget.home(userId, profile), fixedPayments.listFixedPayments(userId)]);
+    return { budgetCents: home.budget.budgetCents, payments: payments.filter((p) => p.active).length };
+  }, [userId, profile]);
 
+  const open = (what: Edit) => {
+    setDraft(profileToDraft(profile, today));
+    setErrors({});
+    setSaveError(null);
+    setEdit(what);
+  };
   const update = (patch: Partial<SetupDraft>) => {
     setDraft((d) => ({ ...d, ...patch }));
     setErrors({});
     setSaveError(null);
   };
-  const props: StepProps = { draft, update, errors, today, editing: true };
-  const fixed = draft.incomeType === 'FIJO';
+  const props: StepProps = { draft, update, errors, today };
 
   const save = async () => {
-    // Al pasar de variable a fijo se conserva el porcentaje de ahorro que ya tenía.
-    const next: SetupDraft = fixed ? { ...draft, savings: draft.savings ?? { mode: 'PORCENTAJE', value: profile.savings.value } } : draft;
+    // Al pasar de variable a fijo se conserva el porcentaje de ahorro que ya tenía, y al revés.
+    const next: SetupDraft =
+      draft.incomeType === 'FIJO'
+        ? { ...draft, savings: draft.savings ?? { mode: 'PORCENTAJE', value: profile.savings.value } }
+        : { ...draft, variableIncome: { availableCents: 0, savingsPercent: profile.savings.mode === 'PORCENTAJE' ? profile.savings.value : 1_000, ...draft.variableIncome } };
     const found = Object.assign({}, ...profileEditSteps(next).map((step) => validateStep(step, next, today))) as StepErrors;
     setErrors(found);
-    if (Object.keys(found).length > 0) return false;
+    const [field] = Object.keys(found);
+    if (field) {
+      setSaveError(errorFor(found, field) ?? null);
+      return false;
+    }
     setProfile(await onboarding.changeProfile(userId, profile, next));
   };
 
+  const income = profile.fixedIncome;
+  const savings = savingsText(profile);
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior="padding">
-      <Screen
-        header={<BackHeader title={t('Mi perfil')} />}
-        edges={['top', 'bottom']}
-        footer={
-          <>
-            <ErrorText text={saveError ?? errorFor(errors, 'meta') ?? (Object.keys(errors).length > 0 ? t('Revisa los campos marcados.') : null)} />
-            <SaveButton
-              label={t('Guardar cambios')}
-              savedLabel={t('Cambios guardados')}
-              icon="check"
-              save={save}
-              onSaved={goBack}
-              onError={(e) => setSaveError(describeError(e))}
-            />
-          </>
-        }
+    <Screen header={<BackHeader title={t('Ingreso y ahorro')} />} edges={['top', 'bottom']}>
+      <View style={{ alignItems: 'center', gap: space.xs, paddingVertical: space.sm }}>
+        <AppText muted>{t('Con esto, tu día es de')}</AppText>
+        <BigAmount text={formatMoney(data?.budgetCents ?? 0)} size={40} />
+      </View>
+      <ListGroup>
+        <ListRow
+          icon="cash-multiple"
+          title={t('Recibes')}
+          detail={income ? t(EVERY[income.schedule.frequency]) : t('Varía cada vez')}
+          value={income ? formatMoney(income.amountCents) : undefined}
+          onPress={() => open('ingreso')}
+        />
+        <ListRow icon="piggy-bank-outline" title={t('Ahorras')} detail={savings.detail} value={savings.value} onPress={() => router.push('/meta-ahorro')} />
+        <ListRow icon="calendar-sync-outline" title={t('Pagos fijos')} value={data && plural(data.payments, t('pago'), t('pagos'))} onPress={() => router.push('/pagos-fijos')} />
+        <ListRow icon="shield-check-outline" title={t('Para imprevistos')} value={formatMoney(profile.cushionCents)} onPress={() => open('imprevistos')} />
+        <ListRow icon="repeat" title={t('Tus gastos')} value={profile.expenseStyle === 'FIJOS' ? t('Casi todo se repite') : t('Cambian cada mes')} onPress={() => open('gastos')} />
+      </ListGroup>
+      <AppText variant="note" muted style={{ textAlign: 'center' }}>
+        {t('Se aplica desde hoy. Tu historial no cambia')}
+      </AppText>
+      <Sheet
+        full={edit === 'ingreso'}
+        visible={edit !== null}
+        onClose={() => setEdit(null)}
+        title={edit === 'ingreso' ? t('Lo que recibes') : edit === 'imprevistos' ? t('Para imprevistos') : t('¿Cómo son tus gastos?')}
       >
-        <AppText variant="heading" accessibilityRole="header">
-          {t('Tu ingreso')}
-        </AppText>
-        <Row gap={space.md} style={{ alignItems: 'stretch' }}>
-          <OptionCard
-            compact
-            title={t('Fijo')}
-            example={t('Sueldo o monto mensual')}
-            icon="calendar-check-outline"
-            selected={fixed}
-            onPress={() => update({ incomeType: 'FIJO' })}
-          />
-          <OptionCard
-            compact
-            title={t('Variable')}
-            example={t('Cambia cada vez')}
-            icon="chart-line-variant"
-            selected={!fixed}
-            onPress={() => update({ incomeType: 'VARIABLE' })}
-          />
-        </Row>
-        <Card>{fixed ? <FixedIncomeFields {...props} /> : <VariableIncomeFields {...props} />}</Card>
-        <AppText variant="heading" accessibilityRole="header">
-          {t('Tus gastos')}
-        </AppText>
-        <Row gap={space.md} style={{ alignItems: 'stretch' }}>
-          <OptionCard
-            compact
-            title={t('Mayormente fijos')}
-            example={t('Alquiler, servicios, cuotas.')}
-            icon="repeat"
-            selected={draft.expenseStyle === 'FIJOS'}
-            onPress={() => update({ expenseStyle: 'FIJOS' })}
-          />
-          <OptionCard
-            compact
-            title={t('Fluctuantes')}
-            example={t('Comida, salidas, compras.')}
-            icon="swap-vertical"
-            selected={draft.expenseStyle === 'FLUCTUANTES'}
-            onPress={() => update({ expenseStyle: 'FLUCTUANTES' })}
-          />
-        </Row>
-        <Card>
-          <CushionField {...props} />
-        </Card>
-        <Notice icon="information-outline" text={t('Se aplica desde hoy; tu historial no cambia.')} />
-      </Screen>
-    </KeyboardAvoidingView>
+        {edit === 'ingreso' && (
+          <>
+            <HowOften draft={draft} update={update} />
+            {draft.incomeType === 'VARIABLE' ? (
+              <VariableFields {...props} />
+            ) : (
+              <>
+                <CentsInput label={t('Monto por cobro')} cents={draft.fixedIncome?.amountCents} onCents={(cents) => update({ fixedIncome: { ...draft.fixedIncome, amountCents: cents ?? undefined } })} error={errorFor(errors, 'monto')} />
+                <PayDays {...props} />
+              </>
+            )}
+          </>
+        )}
+        {edit === 'imprevistos' && (
+          <>
+            <AppText muted>{t('Un colchón que no cuenta como dinero para gastar')}</AppText>
+            <CushionField {...props} />
+          </>
+        )}
+        {edit === 'gastos' && <StyleField {...props} />}
+        <ErrorText text={saveError} />
+        <SaveButton label={t('Guardar cambios')} savedLabel={t('Cambios guardados')} icon="check" save={save} onSaved={() => setEdit(null)} onError={(e) => setSaveError(describeError(e))} />
+      </Sheet>
+    </Screen>
   );
 };

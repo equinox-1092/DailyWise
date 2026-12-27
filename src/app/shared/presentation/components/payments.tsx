@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import type { LocalDate } from '@/app/shared/domain/calendar';
 import type { Payment } from '@/app/shared/domain/due';
 import type { Cents } from '@/app/shared/domain/money';
 import { t } from '@/app/shared/i18n';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { formatDate, formatMoney } from '@/app/shared/presentation/format/format';
+import { formatMoney, longDate } from '@/app/shared/presentation/format/format';
+import { useTheme } from '@/app/shared/presentation/theme/tokens';
 import { ErrorText } from './feedback';
 import { CentsInput, Choice } from './inputs';
-import { AppText, IconButton, ListRow } from './primitives';
+import { AppText, IconButton, ListGroup, ListRow, Row } from './primitives';
 import { SaveButton } from './save-button';
 
 /** Monto de un pago a una tarjeta o a una deuda, con los montos habituales a un toque. */
@@ -57,18 +58,26 @@ export const PaymentForm = ({
   );
 };
 
-export const PaymentList = ({ payments, onRemove }: { payments: readonly Payment[]; onRemove: (p: Payment) => void }) =>
-  payments.length > 0 && (
-    <View>
-      <AppText variant="label">{t('Pagos registrados')}</AppText>
+export const PaymentList = ({ payments, today, onRemove }: { payments: readonly Payment[]; today: LocalDate; onRemove: (p: Payment) => void }) => {
+  const c = useTheme();
+  if (payments.length === 0) return null;
+  return (
+    <ListGroup title={t('Pagos hechos')}>
       {payments.map((p) => (
         <ListRow
           key={p.id}
           icon="check-circle-outline"
-          title={formatMoney(p.amountCents)}
-          detail={formatDate(p.date)}
-          right={<IconButton icon="trash-can-outline" label={t('Eliminar el pago de {amount}', { amount: formatMoney(p.amountCents) })} onPress={() => onRemove(p)} />}
+          title={longDate(p.date, today, 'short')}
+          right={
+            <Row gap={0}>
+              <AppText variant="heading" money>
+                {formatMoney(p.amountCents)}
+              </AppText>
+              <IconButton icon="trash-can-outline" color={c.textMuted} label={t('Eliminar el pago de {amount}', { amount: formatMoney(p.amountCents) })} onPress={() => onRemove(p)} />
+            </Row>
+          }
         />
       ))}
-    </View>
+    </ListGroup>
   );
+};

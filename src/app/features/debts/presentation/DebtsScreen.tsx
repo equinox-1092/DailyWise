@@ -1,28 +1,33 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { type DebtDirection, type DebtView, PERSON_MAX } from '@/app/features/debts/domain/debt';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
 import { FirstTimeHint } from '@/app/main/session/shell-ui';
 import type { LocalDate } from '@/app/shared/domain/calendar';
+import { anyDate } from '@/app/shared/domain/date-wheel';
+import type { Payment } from '@/app/shared/domain/due';
 import { t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
-import { EmptyState, ErrorText, LoadError, Pill, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
-import { CentsInput, Checkbox, Choice, DateInput, TextField } from '@/app/shared/presentation/components/inputs';
+import { EmptyState, ErrorText, LoadError, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
+import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
+import { Figure } from '@/app/shared/presentation/components/day-ring';
+import { DateField } from '@/app/shared/presentation/components/date-wheel';
+import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
+import { ToggleRow } from '@/app/shared/presentation/components/controls';
 import { PaymentForm, PaymentList } from '@/app/shared/presentation/components/payments';
-import { AppText, Button, Card, IconTile, PressCard, Row, Screen, SectionTitle } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button, Card, Icon, IconButton, ListGroup, ListRow, Row, Screen, SmallButton } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { formatDate, formatMoney } from '@/app/shared/presentation/format/format';
-import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { formatMoney, longDate } from '@/app/shared/presentation/format/format';
+import { radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
 const EMPTY_ART = require('../../../../../assets/images/empty-debts.webp');
 
-const DIRECTION_ICON: Record<DebtDirection, string> = { ME_DEBEN: 'arrow-top-right', DEBO: 'arrow-bottom-left' };
-
 const DebtForm = ({ debt, onDone }: { debt: DebtView | undefined; onDone: () => void }) => {
   const userId = useUserId();
+  const today = useToday();
   const { debts, notifier } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
   const [form, setForm] = useState({
@@ -37,28 +42,36 @@ const DebtForm = ({ debt, onDone }: { debt: DebtView | undefined; onDone: () => 
   return (
     <>
       {!debt && (
-        <Choice<DebtDirection>
+        <SegmentedControl<DebtDirection>
           options={[
-            { value: 'ME_DEBEN', label: t('Presté'), icon: DIRECTION_ICON.ME_DEBEN },
-            { value: 'DEBO', label: t('Me prestaron'), icon: DIRECTION_ICON.DEBO },
+            { value: 'ME_DEBEN', label: t('Presté') },
+            { value: 'DEBO', label: t('Me prestaron') },
           ]}
           value={form.direction}
           onChange={(direction) => setForm({ ...form, direction })}
         />
       )}
-      <TextField label={lent ? t('¿A quién?') : t('¿Quién te prestó?')} value={form.person} onChangeText={(person) => setForm({ ...form, person })} maxLength={PERSON_MAX} />
+      <TextField icon="account-outline" label={lent ? t('¿A quién?') : t('¿Quién te prestó?')} value={form.person} onChangeText={(person) => setForm({ ...form, person })} maxLength={PERSON_MAX} />
       <CentsInput label={t('Monto')} cents={form.amount} onCents={(amount) => setForm({ ...form, amount })} />
-      <DateInput
+      <DateField
         label={lent ? t('Te paga el (opcional)') : t('Le pagas el (opcional)')}
-        hint={lent ? t('Te avisamos un día antes.') : t('Te avisamos un día antes y apartamos el dinero.')}
+        title={lent ? t('¿Cuándo te paga?') : t('¿Cuándo le pagas?')}
+        hint={lent ? t('Te avisamos un día antes') : t('Te avisamos un día antes y separamos el dinero')}
+        today={today}
+        {...anyDate(today)}
+        optional
         value={form.dueDate}
         onDate={(dueDate) => setForm({ ...form, dueDate })}
       />
-      <Checkbox
-        label={lent ? t('Se lo di antes: no lo restes de mi saldo') : t('Lo recibí antes: no lo sumes a mi saldo')}
-        checked={form.before}
-        onChange={(before) => setForm({ ...form, before })}
-      />
+      <Card style={{ padding: 0 }}>
+        <ToggleRow
+          icon="cash-multiple"
+          title={lent ? t('Se lo di antes') : t('Lo recibí antes')}
+          detail={lent ? t('No lo restes de mi saldo') : t('No lo sumes a mi saldo')}
+          value={form.before}
+          onChange={(before) => setForm({ ...form, before })}
+        />
+      </Card>
       <ErrorText text={error} />
       <SaveButton
         label={t('Guardar')}
@@ -86,54 +99,122 @@ const DebtForm = ({ debt, onDone }: { debt: DebtView | undefined; onDone: () => 
   );
 };
 
-const DebtCard = ({ debt, today, onPress }: { debt: DebtView; today: LocalDate; onPress: () => void }) => {
-  const done = debt.pendingCents === 0;
-  const late = !done && debt.dueDate !== null && debt.dueDate < today;
+const Avatar = ({ name }: { name: string }) => (
+  <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.avatar, { backgroundColor: useTheme().surfaceAlt }]}>
+    <AppText variant="heading" maxFontSizeMultiplier={1.2}>
+      {[...name][0]?.toUpperCase()}
+    </AppText>
+  </View>
+);
+
+/** `inline`: para seguir una frase, sin mayúscula al empezar. */
+const whenText = (debt: DebtView, today: LocalDate, inline?: boolean) => {
+  if (debt.dueDate === null) return inline ? t('sin fecha') : t('Sin fecha');
+  const date = { date: longDate(debt.dueDate, today, 'short') };
+  if (debt.dueDate < today) return inline ? t('venció el {date}', date) : t('Venció el {date}', date);
+  return inline ? t('vence el {date}', date) : t('Vence el {date}', date);
+};
+
+/** Una deuda pendiente: quién, cuándo, cuánto falta y el pago a un toque. */
+const DebtRow = ({ debt, today, onPress, onPay }: { debt: DebtView; today: LocalDate; onPress: () => void; onPay: () => void }) => {
+  const c = useTheme();
+  const late = debt.dueDate !== null && debt.dueDate < today;
+  const lent = debt.direction === 'ME_DEBEN';
+  const amount = formatMoney(debt.pendingCents);
   return (
-    <PressCard onPress={onPress}>
-      <Row gap={space.md}>
-        <IconTile icon={DIRECTION_ICON[debt.direction]} tone={late ? 'bad' : done ? 'neutral' : 'primary'} round />
+    <Row gap={space.md} style={s.debt}>
+      <Pressable accessibilityRole="button" accessibilityLabel={[debt.person, amount, whenText(debt, today), t('Ver detalle')].join(', ')} onPress={onPress} style={({ pressed }) => [s.person, pressed && { opacity: 0.6 }]}>
+        <Avatar name={debt.person} />
         <View style={{ flex: 1 }}>
-          <AppText variant="heading" numberOfLines={2}>
+          <AppText variant="row" numberOfLines={2}>
             {debt.person}
           </AppText>
-          <AppText variant="caption" muted>
-            {done || debt.dueDate === null
-              ? formatDate(debt.createdOn)
-              : late
-                ? t('Venció el {date}', { date: formatDate(debt.dueDate) })
-                : t('Vence el {date}', { date: formatDate(debt.dueDate) })}
-          </AppText>
+          <Row gap={space.xs}>
+            {late && <Icon name="alert-circle-outline" size={16} color={c.bad} />}
+            <AppText variant="caption" muted={!late} color={late ? c.bad : undefined} style={{ flexShrink: 1 }}>
+              {whenText(debt, today)}
+            </AppText>
+          </Row>
         </View>
-        <View style={{ alignItems: 'flex-end', gap: space.xs }}>
-          <AppText variant="heading" money>
-            {formatMoney(done ? debt.amountCents : debt.pendingCents)}
+      </Pressable>
+      <View style={{ alignItems: 'flex-end', gap: space.xs }}>
+        <AppText variant="heading" money>
+          {amount}
+        </AppText>
+        <SmallButton label={lent ? t('Me pagó') : t('Pagar')} accessibilityLabel={lent ? t('{name} te pagó', { name: debt.person }) : t('Pagar a {name}', { name: debt.person })} onPress={onPay} />
+      </View>
+    </Row>
+  );
+};
+
+const DebtDetail = ({
+  debt,
+  today,
+  onPay,
+  onEdit,
+  onRemovePayment,
+  onReopen,
+  onClose,
+  onRemove,
+}: {
+  debt: DebtView;
+  today: LocalDate;
+  onPay: () => void;
+  onEdit: () => void;
+  onRemovePayment: (p: Payment) => void;
+  onReopen: () => void;
+  onClose: () => void;
+  onRemove: () => void;
+}) => {
+  const c = useTheme();
+  const lent = debt.direction === 'ME_DEBEN';
+  const pending = debt.pendingCents > 0;
+  const paid = { amount: formatMoney(debt.paidCents) };
+  return (
+    <>
+      {pending ? (
+        <>
+          <Figure
+            label={lent ? t('Te debe') : t('Le debes')}
+            text={formatMoney(debt.pendingCents)}
+            detail={debt.paidCents > 0 ? t('de {total}, {when}', { total: formatMoney(debt.amountCents), when: whenText(debt, today, true) }) : whenText(debt, today)}
+          />
+          {debt.paidCents > 0 && <ProgressBar ratio={debt.paidCents / debt.amountCents} />}
+          <Button label={lent ? t('Me pagó') : t('Registrar pago')} icon="check" onPress={onPay} />
+        </>
+      ) : (
+        <View style={{ alignItems: 'center', gap: space.sm, paddingVertical: space.lg }}>
+          <Icon name={debt.closedOn ? 'close-circle-outline' : 'check-circle'} size={72} color={debt.closedOn ? c.textMuted : c.good} />
+          <AppText variant="headline" style={{ textAlign: 'center' }}>
+            {debt.closedOn ? t('Cerrada sin completar') : t('Pagada por completo')}
           </AppText>
-          {late && <Pill tone="bad" icon="alert-circle-outline" text={t('Vencido')} />}
-          {done && (debt.closedOn ? <Pill tone="neutral" icon="close-circle-outline" text={t('Cerrada')} /> : <Pill tone="good" icon="check-circle-outline" text={t('Pagado')} />)}
-        </View>
-      </Row>
-      {!done && debt.paidCents > 0 && (
-        <View style={{ gap: space.xs }}>
-          <ProgressBar ratio={debt.paidCents / debt.amountCents} />
-          <AppText variant="caption" muted money>
-            {t('Pagado {paid} de {total}', { paid: formatMoney(debt.paidCents), total: formatMoney(debt.amountCents) })}
+          <AppText muted money>
+            {debt.closedOn ? t('Tu saldo quedó igual') : lent ? t('Te devolvió {amount}', paid) : t('Devolviste {amount}', paid)}
           </AppText>
         </View>
       )}
-    </PressCard>
+      <PaymentList payments={debt.payments} today={today} onRemove={onRemovePayment} />
+      <ListGroup>
+        {debt.closedOn === null ? (
+          <ListRow icon="pencil-outline" title={t('Editar deuda')} onPress={onEdit} />
+        ) : (
+          <ListRow icon="restore" title={t('Volver a abrir')} detail={t('Seguirá pendiente lo que faltaba')} arrow={false} onPress={onReopen} />
+        )}
+        {pending && <ListRow icon="close-circle-outline" title={lent ? t('No me va a pagar') : t('Ya no la debo')} detail={t('Se cierra y tu saldo queda igual')} arrow={false} onPress={onClose} />}
+        <ListRow icon="trash-can-outline" iconColor={c.bad} title={t('Eliminar deuda')} detail={t('Deshace lo que movió en tu saldo')} arrow={false} onPress={onRemove} />
+      </ListGroup>
+    </>
   );
 };
 
 /** Quién te debe y a quién le debes. */
 export const DebtsScreen = () => {
-  const c = useTheme();
   const userId = useUserId();
   const today = useToday();
   const { debts } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
   const showToast = useAppStore((s) => s.showToast);
-  const [sheet, setSheet] = useState<{ kind: 'form' | 'detail' | 'pay'; id: number | null } | null>(null);
+  const [sheet, setSheet] = useState<{ kind: 'form' | 'detail' | 'pay' | 'done'; id: number | null } | null>(null);
   const { data, error, reload } = useAsync(() => debts.list(userId), [userId]);
   const open = data?.find((d) => d.id === sheet?.id);
   const lent = open?.direction === 'ME_DEBEN';
@@ -152,17 +233,22 @@ export const DebtsScreen = () => {
 
   const pending = (direction: DebtDirection) => data?.filter((d) => d.direction === direction && d.pendingCents > 0) ?? [];
   const groups = [
-    { title: t('Te deben'), items: pending('ME_DEBEN') },
     { title: t('Debes'), items: pending('DEBO') },
-    { title: t('Terminadas'), items: data?.filter((d) => d.pendingCents === 0) ?? [] },
+    { title: t('Te deben'), items: pending('ME_DEBEN') },
   ];
+  const [owe, owed] = groups.map(({ items }) => items.reduce((sum, d) => sum + d.pendingCents, 0));
+  const finished = data?.filter((d) => d.pendingCents === 0) ?? [];
+  const net = owe - owed;
 
   return (
-    <Screen header={<BackHeader title={t('Deudas y préstamos')} />} edges={['top', 'bottom']}>
+    <Screen
+      header={<BackHeader title={t('Deudas')} right={data && data.length > 0 && <IconButton icon="plus" label={t('Agregar deuda')} onPress={() => setSheet({ kind: 'form', id: null })} />} />}
+      edges={['top', 'bottom']}
+    >
       {error ? (
         <LoadError text={t('No pudimos cargar tus deudas.')} onRetry={reload} />
       ) : !data ? (
-        <Skeleton parts={['total', 'button', 'title', 'item', 'item']} />
+        <Skeleton parts={['figure', 'title', 'group']} />
       ) : data.length === 0 ? (
         <EmptyState
           icon="account-cash-outline"
@@ -173,34 +259,31 @@ export const DebtsScreen = () => {
         />
       ) : (
         <>
+          <Figure
+            label={net < 0 ? t('Te deben en total') : t('Debes en total')}
+            text={formatMoney(Math.abs(net))}
+            detail={owe > 0 && owed > 0 ? (net < 0 ? t('Restando lo que debes') : t('Restando lo que te deben')) : undefined}
+          />
           <FirstTimeHint hintKey="deudas" text={t('Prestar baja tu saldo, pero no es un gasto. Vuelve cuando registras el pago.')} />
-          <Card tone="primary">
-            <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
-              {groups.slice(0, 2).map(({ title, items }) => (
-                <View key={title} style={{ flex: 1 }}>
-                  <AppText color={c.onPrimarySoft}>{title}</AppText>
-                  <AppText variant="title" money numberOfLines={1} adjustsFontSizeToFit color={c.onPrimarySoft}>
-                    {formatMoney(items.reduce((sum, d) => sum + d.pendingCents, 0))}
-                  </AppText>
-                </View>
-              ))}
-            </Row>
-          </Card>
-          <Button label={t('Agregar deuda')} icon="plus" onPress={() => setSheet({ kind: 'form', id: null })} />
           {groups.map(
             ({ title, items }) =>
               items.length > 0 && (
-                <View key={title} style={{ gap: space.md }}>
-                  <SectionTitle title={title} />
+                <ListGroup key={title} title={title}>
                   {items.map((d) => (
-                    <DebtCard key={d.id} debt={d} today={today} onPress={() => setSheet({ kind: 'detail', id: d.id })} />
+                    <DebtRow key={d.id} debt={d} today={today} onPress={() => setSheet({ kind: 'detail', id: d.id })} onPay={() => setSheet({ kind: 'pay', id: d.id })} />
                   ))}
-                </View>
+                </ListGroup>
               ),
+          )}
+          {finished.length > 0 && (
+            <ListGroup>
+              <ListRow icon="check-circle-outline" title={t('Terminadas')} value={String(finished.length)} onPress={() => setSheet({ kind: 'done', id: null })} />
+            </ListGroup>
           )}
         </>
       )}
       <Sheet
+        full={sheet?.kind !== 'pay'}
         visible={sheet !== null && (sheet.id === null || open !== undefined)}
         onClose={close}
         title={
@@ -212,16 +295,31 @@ export const DebtsScreen = () => {
               ? lent
                 ? t('{name} te pagó', { name: open?.person ?? '' })
                 : t('Pagar a {name}', { name: open?.person ?? '' })
-              : (open?.person ?? '')
+              : sheet?.kind === 'done'
+                ? t('Terminadas')
+                : (open?.person ?? '')
         }
       >
-        {sheet?.kind === 'form' ? (
+        {sheet?.kind === 'done' ? (
+          <ListGroup>
+            {finished.map((d) => (
+              <ListRow
+                key={d.id}
+                icon={d.closedOn ? 'close-circle-outline' : 'check-circle-outline'}
+                title={d.person}
+                detail={d.closedOn ? t('Cerrada sin completar') : t('Pagada por completo')}
+                value={formatMoney(d.amountCents)}
+                onPress={() => setSheet({ kind: 'detail', id: d.id })}
+              />
+            ))}
+          </ListGroup>
+        ) : sheet?.kind === 'form' ? (
           <DebtForm key={sheet.id ?? 'nueva'} debt={open} onDone={close} />
         ) : sheet?.kind === 'pay' && open && open.pendingCents > 0 ? (
           <PaymentForm
             key={open.id}
             options={[{ label: t('Todo'), cents: open.pendingCents }]}
-            hint={lent ? t('Entra a tu saldo hoy. No cuenta como ingreso.') : t('Sale de tu saldo hoy. No cuenta como gasto.')}
+            hint={lent ? t('Entra a tu saldo. No cuenta como ingreso') : t('Sale de tu saldo. No cuenta como gasto')}
             label={(amount) => (lent ? t('Recibí {amount}', { amount }) : t('Pagar {amount}', { amount }))}
             onPay={(cents) => debts.pay(userId, open.id, cents)}
             onDone={() => {
@@ -231,44 +329,25 @@ export const DebtsScreen = () => {
           />
         ) : (
           open && (
-            <>
-              <AppText muted>
-                {open.pendingCents > 0
-                  ? t('Faltan {left} de {total}.', { left: formatMoney(open.pendingCents), total: formatMoney(open.amountCents) })
-                  : open.closedOn
-                    ? t('Se cerró sin completar el pago. Tu saldo quedó igual.')
-                    : t('Pagada por completo.')}
-              </AppText>
-              {open.pendingCents > 0 && (
-                <Button label={lent ? t('Me pagó') : t('Registrar pago')} icon="cash-check" onPress={() => setSheet({ kind: 'pay', id: open.id })} />
-              )}
-              <PaymentList payments={open.payments} onRemove={(p) => void run(() => debts.removePayment(userId, p.id), t('Pago eliminado. Tu saldo se corrigió.'))} />
-              {open.closedOn === null ? (
-                <Button label={t('Editar deuda')} icon="pencil-outline" kind="secondary" onPress={() => setSheet({ kind: 'form', id: open.id })} />
-              ) : (
-                <Button label={t('Volver a abrir')} icon="restore" kind="secondary" onPress={() => void run(() => debts.reopen(userId, open.id), t('Deuda abierta otra vez.'))} />
-              )}
-              {open.pendingCents > 0 && (
-                <Button
-                  label={lent ? t('No me va a pagar') : t('Ya no la debo')}
-                  icon="close-circle-outline"
-                  kind="ghost"
-                  onPress={() => void run(() => debts.close(userId, open.id), t('Deuda cerrada. Tu saldo queda igual.'), () => debts.reopen(userId, open.id))}
-                />
-              )}
-              <Button
-                label={t('Eliminar deuda')}
-                icon="trash-can-outline"
-                kind="dangerSoft"
-                onPress={() => void run(() => debts.remove(userId, open.id), t('Deuda eliminada'), () => debts.undoRemove(userId, open.id))}
-              />
-              <AppText variant="caption" muted>
-                {t('Eliminarla deshace todo lo que movió en tu saldo. Úsalo solo si la anotaste por error.')}
-              </AppText>
-            </>
+            <DebtDetail
+              debt={open}
+              today={today}
+              onPay={() => setSheet({ kind: 'pay', id: open.id })}
+              onEdit={() => setSheet({ kind: 'form', id: open.id })}
+              onRemovePayment={(p) => void run(() => debts.removePayment(userId, p.id), t('Pago eliminado. Tu saldo se corrigió.'))}
+              onReopen={() => void run(() => debts.reopen(userId, open.id), t('Deuda abierta otra vez.'))}
+              onClose={() => void run(() => debts.close(userId, open.id), t('Deuda cerrada. Tu saldo queda igual.'), () => debts.reopen(userId, open.id))}
+              onRemove={() => void run(() => debts.remove(userId, open.id), t('Deuda eliminada'), () => debts.undoRemove(userId, open.id))}
+            />
           )
         )}
       </Sheet>
     </Screen>
   );
 };
+
+const s = StyleSheet.create({
+  avatar: { width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  debt: { paddingHorizontal: space.lg, paddingVertical: space.md },
+  person: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.md },
+});

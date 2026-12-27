@@ -1,47 +1,55 @@
 import { View } from 'react-native';
 import type { DailyBudget } from '@/app/features/budget/domain/daily-budget';
 import { msg, t } from '@/app/shared/i18n';
-import { daysText, formatDate, formatMoney } from '@/app/shared/presentation/format/format';
+import { Sheet } from '@/app/shared/presentation/components/feedback';
+import { AppText, Button, Row } from '@/app/shared/presentation/components/primitives';
+import { formatMoney } from '@/app/shared/presentation/format/format';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
-import { AppText, Row } from '@/app/shared/presentation/components/primitives';
 
 const Line = ({ label, value, strong }: { label: string; value: string; strong?: boolean }) => (
-  <Row style={{ justifyContent: 'space-between' }}>
-    <AppText variant={strong ? 'heading' : 'body'} muted={!strong} style={{ flex: 1 }}>
+  <Row style={{ justifyContent: 'space-between', minHeight: 40 }}>
+    <AppText variant={strong ? 'heading' : 'body'} style={{ flex: 1 }}>
       {label}
     </AppText>
-    <AppText variant={strong ? 'heading' : 'body'} money>
+    <AppText variant={strong ? 'heading' : 'row'} money>
       {value}
     </AppText>
   </Row>
 );
 
-const REASON = {
-  PROXIMO_COBRO: msg('hasta el día anterior a tu próximo cobro'),
-  COBRO_ESTIMADO: msg('hasta el día anterior a tu cobro estimado'),
-  FIN_DE_MES: msg('hasta fin de mes'),
+const UNTIL = {
+  PROXIMO_COBRO: { one: msg('Para 1 día, hasta cobrar'), many: msg('Entre {n} días, hasta cobrar') },
+  COBRO_ESTIMADO: { one: msg('Para 1 día, hasta tu cobro estimado'), many: msg('Entre {n} días, hasta tu cobro estimado') },
+  FIN_DE_MES: { one: msg('Para 1 día, hasta fin de mes'), many: msg('Entre {n} días, hasta fin de mes') },
 };
 
-/** "¿Cómo se calculó?" con los números del usuario. */
-export const BudgetBreakdown = ({ budget }: { budget: DailyBudget }) => {
+/** Las cuentas de la cifra del día, con los números de cada persona. */
+const Breakdown = ({ budget }: { budget: DailyBudget }) => {
   const c = useTheme();
+  const n = budget.daysToCover;
+  const until = UNTIL[budget.windowReason];
   return (
-    <View style={{ gap: space.sm }}>
-      <Line label={t('Dinero disponible')} value={formatMoney(budget.availableCents)} />
-      <Line label={t('− Ahorro por apartar')} value={formatMoney(budget.pendingSavingsCents)} />
-      <Line label={t('− Pagos pendientes')} value={formatMoney(budget.pendingFixedCents)} />
-      <Line label={t('− Colchón')} value={formatMoney(budget.cushionCents)} />
-      <View style={{ height: 1, backgroundColor: c.border }} />
-      <Line label={t('= Libre para gastar')} value={formatMoney(budget.freeCents)} strong />
-      <Line label={`÷ ${daysText(budget.daysToCover)}`} value={t('hasta {date}', { date: formatDate(budget.windowEnd) })} />
-      <Line label={t('= Por día')} value={formatMoney(budget.budgetCents)} strong />
-      <AppText variant="caption" muted>
-        {t('{days} {until}, contando hoy. No cambia hasta mañana; lo que no gastes pasa a los días siguientes.', {
-          days: daysText(budget.daysToCover),
-          until: t(REASON[budget.windowReason]),
-        })}
-        {budget.shortfallCents > 0 && ` ${t('Te faltan {amount}, así que hoy es S/ 0.00.', { amount: formatMoney(budget.shortfallCents) })}`}
-      </AppText>
+    <View>
+      <Line label={t('Tienes')} value={formatMoney(budget.availableCents)} />
+      <Line label={t('Ahorro por apartar')} value={formatMoney(-budget.pendingSavingsCents)} />
+      <Line label={t('Pagos pendientes')} value={formatMoney(-budget.pendingFixedCents)} />
+      <Line label={t('Para imprevistos')} value={formatMoney(-budget.cushionCents)} />
+      <View style={{ height: 1, backgroundColor: c.border, marginVertical: space.xs }} />
+      <Line label={t('Libre para gastar')} value={formatMoney(budget.freeCents)} strong />
+      <Line label={n === 1 ? t(until.one) : t(until.many, { n })} value={formatMoney(budget.budgetCents)} strong />
     </View>
   );
 };
+
+/** "Cómo se calcula": se abre al tocar la cifra del día. */
+export const BreakdownSheet = ({ budget, visible, onClose }: { budget: DailyBudget; visible: boolean; onClose: () => void }) => (
+  <Sheet visible={visible} onClose={onClose} title={t('De dónde salen tus {amount}', { amount: formatMoney(budget.budgetCents) })}>
+    <Breakdown budget={budget} />
+    <AppText variant="note" muted>
+      {budget.shortfallCents > 0
+        ? t('Te faltan {amount}, por eso hoy es S/ 0.00', { amount: formatMoney(budget.shortfallCents) })
+        : t('No cambia hasta mañana. Lo que no gastes pasa a los días siguientes')}
+    </AppText>
+    <Button label={t('Entendido')} onPress={onClose} />
+  </Sheet>
+);

@@ -1,24 +1,29 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Category } from '@/app/features/categories/domain/category';
-import { categoryLabel } from '@/app/features/categories/presentation/category-label';
+import { CategoryChips } from '@/app/features/categories/presentation/CategoryChips';
 import type { PendingItem } from '@/app/features/detections/application/detections';
 import { missingFields, type PendingDraft } from '@/app/features/detections/domain/pending-movement';
 import type { Movement, MovementType } from '@/app/features/movements/domain/movement';
-import { MovementDetails, necessityOptions } from '@/app/features/movements/presentation/movement-details';
+import { MovementDetails, NecessityRow } from '@/app/features/movements/presentation/movement-details';
+import { SimilarSheet } from '@/app/features/movements/presentation/SimilarSheet';
 import { useUserId } from '@/app/main/session/app-store';
 import { useContainer, useToday } from '@/app/main/session/container-context';
+import { limaToday } from '@/app/shared/domain/calendar';
 import { isDomainError } from '@/app/shared/domain/errors';
 import { t } from '@/app/shared/i18n';
-import { ErrorText, Notice, Sheet } from '@/app/shared/presentation/components/feedback';
-import { CentsInput, Choice } from '@/app/shared/presentation/components/inputs';
-import { AppText, Button, Chip, IconButton, Row, Screen, Wrap } from '@/app/shared/presentation/components/primitives';
+import { AmountSheet } from '@/app/shared/presentation/components/amount-sheet';
+import { CloseHeader } from '@/app/shared/presentation/components/BackHeader';
+import { BigAmount } from '@/app/shared/presentation/components/day-ring';
+import { ErrorText, Notice } from '@/app/shared/presentation/components/feedback';
+import { Choice } from '@/app/shared/presentation/components/inputs';
+import { AppText, Button, IconButton, ListRow, Press, Screen } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { formatMoney, timeLabel } from '@/app/shared/presentation/format/format';
+import { formatMoney, longDate, timeLabel } from '@/app/shared/presentation/format/format';
 import { motion, space } from '@/app/shared/presentation/theme/tokens';
 import { useGoBack } from '@/app/shared/presentation/use-go-back';
 import { missingText, SOURCE } from './labels';
@@ -37,6 +42,9 @@ export const CompleteScreen = () => {
   const [draft, setDraft] = useState<PendingDraft | null>(null);
   const [similar, setSimilar] = useState<Movement | null>(null);
   const [asking, setAsking] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
+  const { width } = useWindowDimensions();
   const [error, setError] = useState<{ field?: string; message: string } | null>(null);
 
   /** Un segundo toque no confirma ni descarta otra vez, ni cierra dos pantallas. */
@@ -71,25 +79,16 @@ export const CompleteScreen = () => {
     };
   }, [detections, draft, userId]);
 
-  const header = (
-    <Row style={{ paddingHorizontal: space.sm, justifyContent: 'space-between' }}>
-      <IconButton icon="close" label={t('Cerrar')} onPress={goBack} />
-      <AppText variant="title" accessibilityRole="header">
-        {t('Completar')}
-      </AppText>
-      <View style={{ width: 48 }} />
-    </Row>
-  );
   if (!loaded || !draft) {
     return (
-      <Screen header={header} edges={['top', 'bottom']}>
+      <Screen header={<CloseHeader title={t('Completar')} onClose={goBack} />} edges={['top', 'bottom']}>
         {error ? (
           <>
             <Notice icon="information-outline" text={t('Este pendiente ya no está. Quizá lo confirmaste o descartaste.')} />
-            <Button label={t('Volver')} kind="secondary" onPress={goBack} />
+            <Button label={t('Volver')} kind="neutral" onPress={goBack} />
           </>
         ) : (
-          <Skeleton parts={['total', 'field', 'field', 'field']} />
+          <Skeleton parts={['figure', 'field', 'field']} />
         )}
       </Screen>
     );
@@ -118,7 +117,9 @@ export const CompleteScreen = () => {
   };
   const fail = (e: unknown) => {
     setAsking(false);
-    setError({ field: isDomainError(e) ? e.field : undefined, message: describeError(e) });
+    const field = isDomainError(e) ? e.field : undefined;
+    setError({ field, message: describeError(e) });
+    if (field === 'fecha' || field === 'cuotas') setShowDetails(true);
   };
   const drop = async () => {
     if (busy.current) return;
@@ -131,71 +132,104 @@ export const CompleteScreen = () => {
     goBack();
   };
 
+  const isIncome = draft.type === 'INGRESO';
+  const day = limaToday(pending.notifiedAt);
+  const source = t(SOURCE[pending.source].label);
+  const time = timeLabel(pending.notifiedAt);
   return (
     <Screen
-      header={header}
+      header={
+        <CloseHeader
+          title={day === today ? `${source}, ${time}` : `${source}, ${longDate(day, today, 'short')}, ${time}`}
+          onClose={goBack}
+          right={
+            draft.type && (
+              <IconButton
+                icon={isIncome ? 'cash-minus' : 'cash-plus'}
+                label={isIncome ? t('Cambiar a gasto') : t('Cambiar a ingreso')}
+                onPress={() => patch({ type: isIncome ? 'GASTO' : 'INGRESO' })}
+              />
+            )
+          }
+        />
+      }
       edges={['top', 'bottom']}
       footer={
         <>
           {error?.field !== 'monto' && error?.field !== 'fecha' && <ErrorText text={error?.message} />}
           {missing.length > 0 && (
-            <AppText variant="caption" muted accessibilityLiveRegion="polite" style={{ textAlign: 'center' }}>
+            <AppText variant="note" muted accessibilityLiveRegion="polite" style={{ textAlign: 'center' }}>
               {missingText(missing)}
             </AppText>
           )}
-          <Row>
-            <Button label={t('Descartar')} kind="dangerSoft" onPress={() => void drop()} style={{ flex: 1 }} />
-            {similar ? (
-              <Button label={t('Confirmar')} icon="check" onPress={() => setAsking(true)} style={{ flex: 1 }} />
-            ) : (
-              <SaveButton label={t('Confirmar')} icon="check" disabled={missing.length > 0} save={save} onError={fail} style={{ flex: 1 }} />
-            )}
-          </Row>
+          {similar ? (
+            <Button label={t('Confirmar')} icon="check" onPress={() => setAsking(true)} />
+          ) : (
+            <SaveButton label={t('Confirmar')} icon="check" disabled={missing.length > 0} save={save} onError={fail} />
+          )}
+          <Button label={draft.type === null ? t('Descartar') : isIncome ? t('No fue un ingreso') : t('No fue un gasto')} kind="ghost" onPress={() => void drop()} />
         </>
       }
     >
-      <AppText variant="caption" muted>
-        {t('Detectado en {source} a las {time}.', { source: t(SOURCE[pending.source].label), time: timeLabel(pending.notifiedAt) })}
-      </AppText>
-      {pending.possibleDuplicate && (
-        <Notice tone="warn" icon="content-copy" text={t('Hay otro del mismo monto con pocos minutos de diferencia. Revisa que no sea el mismo.')} />
+      <Press
+        accessibilityLabel={`${formatMoney(draft.amountCents)}. ${t('Toca para cambiar el monto')}`}
+        onPress={() => setTyping(true)}
+        style={{ alignItems: 'center', gap: space.xs, paddingTop: space.lg, paddingBottom: space.sm }}
+      >
+        <AppText muted numberOfLines={1}>
+          {pending.counterparty ?? (draft.type === null ? t('Movimiento') : isIncome ? t('Ingreso') : t('Gasto'))}
+        </AppText>
+        <BigAmount text={formatMoney(draft.amountCents)} width={width - 2 * space.page} />
+        <AppText variant="note" muted>
+          {t('Toca para cambiar el monto')}
+        </AppText>
+      </Press>
+      <ErrorText text={error?.field === 'monto' ? error.message : undefined} />
+      {pending.possibleDuplicate && <Notice tone="warn" icon="content-copy" text={t('Hay otro del mismo monto con pocos minutos de diferencia. Revisa que no sea el mismo.')} />}
+      {draft.type === null && (
+        <View style={{ gap: space.sm }}>
+          <AppText variant="title">{t('¿Gastaste o recibiste?')}</AppText>
+          <Choice<MovementType>
+            options={[
+              { value: 'GASTO', label: t('Gasto'), icon: 'arrow-up' },
+              { value: 'INGRESO', label: t('Ingreso'), icon: 'arrow-down' },
+            ]}
+            value={draft.type}
+            onChange={(type) => patch({ type })}
+          />
+        </View>
       )}
-      <CentsInput label={t('Monto')} cents={draft.amountCents} onCents={(cents) => patch({ amountCents: cents ?? 0 })} error={error?.field === 'monto' ? error.message : undefined} />
-      <AppText variant="label">{t('Tipo')}</AppText>
-      <Choice<MovementType>
-        options={[
-          { value: 'GASTO', label: t('Gasto'), icon: 'arrow-up' },
-          { value: 'INGRESO', label: t('Ingreso'), icon: 'arrow-down' },
-        ]}
-        value={draft.type}
-        onChange={(type) => patch({ type })}
-      />
-      {draft.type !== 'INGRESO' && (
+      {!isIncome && (
         <Animated.View entering={FadeIn.duration(motion.base)} style={{ gap: space.md }}>
-          <AppText variant="label">{t('Categoría')}</AppText>
-          <Wrap>
-            {loaded.categories.map((x) => (
-              <Chip key={x.id} label={categoryLabel(x.name)} icon={x.icon} selected={draft.categoryId === x.id} onPress={() => patch({ categoryId: x.id })} />
-            ))}
-          </Wrap>
-          <AppText variant="label">{t('¿Era necesario?')}</AppText>
-          <Choice options={necessityOptions()} value={draft.necessity} onChange={(necessity) => patch({ necessity })} />
+          <AppText variant="title">{t('¿En qué lo gastaste?')}</AppText>
+          <CategoryChips categories={loaded.categories} value={draft.categoryId} onChange={(categoryId) => patch({ categoryId })} />
+          <NecessityRow value={draft.necessity} onChange={(necessity) => patch({ necessity })} />
         </Animated.View>
       )}
-      <MovementDetails value={draft} onChange={patch} today={today} amountCents={draft.amountCents} isExpense={draft.type !== 'INGRESO'} dateError={error?.field === 'fecha' ? error.message : undefined} />
+      <ListRow flush icon={showDetails ? 'chevron-up' : 'chevron-down'} title={showDetails ? t('Menos detalles') : t('Más detalles')} arrow={false} onPress={() => setShowDetails(!showDetails)} />
+      {showDetails && (
+        <MovementDetails value={draft} onChange={patch} today={today} amountCents={draft.amountCents} isExpense={!isIncome} dateError={error?.field === 'fecha' ? error.message : undefined} />
+      )}
 
-      <Sheet visible={asking && similar !== null} onClose={() => setAsking(false)} title={t('¿Ya lo registraste?')}>
-        {similar && (
-          <AppText>
-            {t('Tienes un movimiento de {amount} en la misma fecha: {name}.', {
-              amount: formatMoney(similar.amountCents),
-              name: similar.description || (similar.type === 'INGRESO' ? t('Ingreso') : t('Gasto')),
-            })}
-          </AppText>
-        )}
-        <Button label={t('Es el mismo, descartar pendiente')} kind="secondary" onPress={() => void drop()} />
-        <SaveButton label={t('Es otro, confirmar')} icon="check" save={save} onError={fail} />
-      </Sheet>
+      <AmountSheet
+        visible={typing}
+        cents={draft.amountCents}
+        onClose={() => setTyping(false)}
+        onPick={(amountCents) => {
+          setTyping(false);
+          patch({ amountCents });
+        }}
+      />
+      <SimilarSheet
+        visible={asking}
+        similar={similar}
+        category={loaded.categories.find((x) => x.id === similar?.categoryId)}
+        today={today}
+        onClose={() => setAsking(false)}
+        sameLabel={t('Es el mismo, descartar')}
+        onSame={() => void drop()}
+        other={<SaveButton label={t('Es otro, confirmar')} icon="check" save={save} onError={fail} />}
+      />
     </Screen>
   );
 };

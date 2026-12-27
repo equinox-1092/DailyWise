@@ -28,6 +28,15 @@ export interface Biometrics {
   confirm(message: string, cancel: string): Promise<boolean>;
 }
 
+/** Foto de perfil, en la carpeta privada de la app. Qué cuenta usa cada archivo se guarda en las preferencias. */
+export interface ProfilePhotoStore {
+  /** Toma o elige una foto, la recorta en cuadrado y la guarda. Devuelve su nombre; null si se cancela. */
+  pick(from: 'camara' | 'galeria'): Promise<string | null>;
+  uri(name: string): string;
+  /** Borra las que no están en `used`. */
+  keepOnly(used: ReadonlySet<string>): void;
+}
+
 export interface AuthDeps {
   /** Milisegundos que solo avanzan: cambiar la hora del teléfono no los mueve. */
   uptime: () => number;

@@ -1,22 +1,25 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { CardView } from '@/app/features/cards/application/cards';
 import { CARD_NAME_MAX, withoutDigits } from '@/app/features/cards/domain/credit-card';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
 import { FirstTimeHint } from '@/app/main/session/shell-ui';
+import { monthOf } from '@/app/shared/domain/calendar';
 import type { Payment } from '@/app/shared/domain/due';
 import { t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
-import { EmptyState, ErrorText, LoadError, Notice, Pill, Sheet } from '@/app/shared/presentation/components/feedback';
+import { EmptyState, ErrorText, LoadError, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
+import { BigAmount, Figure } from '@/app/shared/presentation/components/day-ring';
+import { DayField } from '@/app/shared/presentation/components/date-wheel';
 import { PaymentForm, PaymentList } from '@/app/shared/presentation/components/payments';
-import { AppText, Button, Card, IconTile, ListRow, PressCard, Row, Screen } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button, Icon, IconButton, ListGroup, ListRow, Press, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { formatDate, formatMoney, plural } from '@/app/shared/presentation/format/format';
-import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { formatMoney, longDate, monthInText } from '@/app/shared/presentation/format/format';
+import { layout, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
 const EMPTY_ART = require('../../../../../assets/images/empty-cards.webp');
 
@@ -26,35 +29,21 @@ const CardForm = ({ card, onDone }: { card: CardView | undefined; onDone: () => 
   const invalidate = useAppStore((s) => s.invalidate);
   const [form, setForm] = useState({
     name: card?.name ?? '',
-    closingDay: card ? String(card.closingDay) : '',
-    dueDay: card ? String(card.dueDay) : '',
+    closingDay: card?.closingDay ?? null,
+    dueDay: card?.dueDay ?? null,
     opening: (card?.openingCents || null) as number | null,
   });
   const [error, setError] = useState<string | null>(null);
   return (
     <>
-      <TextField label={t('Nombre')} hint={t('Banco o color. No acepta números: nunca escribas el de tu tarjeta.')} value={form.name} onChangeText={(name) => setForm({ ...form, name: withoutDigits(name) })} maxLength={CARD_NAME_MAX} />
-      <TextField
-        label={t('Día de corte')}
-        hint={t('Cuándo cierra tu estado de cuenta. Usa 31 para fin de mes.')}
-        keyboardType="number-pad"
-        maxLength={2}
-        value={form.closingDay}
-        onChangeText={(closingDay) => setForm({ ...form, closingDay })}
-      />
-      <TextField
-        label={t('Día de pago')}
-        hint={t('Hasta cuándo puedes pagar cada mes.')}
-        keyboardType="number-pad"
-        maxLength={2}
-        value={form.dueDay}
-        onChangeText={(dueDay) => setForm({ ...form, dueDay })}
-      />
+      <TextField icon="credit-card-outline" label={t('Nombre')} hint={t('Banco o color, nunca el número')} value={form.name} onChangeText={(name) => setForm({ ...form, name: withoutDigits(name) })} maxLength={CARD_NAME_MAX} />
+      <DayField label={t('Día de corte')} title={t('¿Qué día es tu corte?')} hint={t('Cuando cierra tu estado de cuenta')} value={form.closingDay} onDay={(closingDay) => setForm({ ...form, closingDay })} />
+      <DayField label={t('Día de pago')} title={t('¿Hasta qué día pagas?')} value={form.dueDay} onDay={(dueDay) => setForm({ ...form, dueDay })} />
       <CentsInput
         label={t('Ya debía (opcional)')}
         cents={form.opening}
         onCents={(opening) => setForm({ ...form, opening })}
-        hint={t('Compras de antes que no registraste aquí. Toca en tu primera fecha de pago.')}
+        hint={t('Compras de antes que no anotaste aquí')}
       />
       <ErrorText text={error} />
       <SaveButton
@@ -82,6 +71,44 @@ const CardForm = ({ card, onDone }: { card: CardView | undefined; onDone: () => 
   );
 };
 
+/** Hasta cuándo se paga, o que ya venció. */
+const dueText = (dueDate: string, today: string) => {
+  const date = { date: longDate(dueDate, today, 'short') };
+  return dueDate < today ? t('Venció el {date}', date) : t('Paga hasta el {date}', date);
+};
+
+/** La tarjeta como objeto: su nombre y lo próximo que toca pagar. */
+const CardFace = ({ card, today, onPress }: { card: CardView; today: string; onPress: () => void }) => {
+  const c = useTheme();
+  const { width } = useWindowDimensions();
+  const amount = formatMoney(card.next?.pendingCents ?? 0);
+  const label = card.next ? t('Debes') : t('Al día');
+  const when = card.next ? dueText(card.next.dueDate, today) : t('No debes nada en esta tarjeta');
+  const late = card.next !== null && card.next.dueDate < today;
+  return (
+    <Press accessibilityLabel={[card.name, label, amount, when, t('Ver detalle')].join(', ')} onPress={onPress} style={[s.face, { backgroundColor: c.scene, borderColor: c.sceneEdge }]}>
+      <Row>
+        <AppText variant="title" color={c.onScene} numberOfLines={2} style={{ flex: 1 }}>
+          {card.name}
+        </AppText>
+        <Icon name="credit-card-outline" size={28} color={c.onScene} />
+      </Row>
+      <View style={{ alignItems: 'flex-start' }}>
+        <AppText variant="note" color={c.sceneMuted}>
+          {label}
+        </AppText>
+        <BigAmount text={amount} size={40} width={Math.min(width, layout.formMax) - 2 * space.page - 2 * space.page} color={c.onScene} />
+        <Row gap={space.xs + 2}>
+          {late && <Icon name="alert-circle-outline" size={18} color={c.onScene} />}
+          <AppText variant="note" color={late ? c.onScene : c.sceneMuted}>
+            {when}
+          </AppText>
+        </Row>
+      </View>
+    </Press>
+  );
+};
+
 const CardDetail = ({
   card,
   today,
@@ -96,35 +123,64 @@ const CardDetail = ({
   onEdit: () => void;
   onRemove: () => void;
   onRemovePayment: (p: Payment) => void;
-}) => (
-  <>
-    <AppText muted>{t('Lo que compres hasta el {date} entra en este corte.', { date: formatDate(card.closesOn) })}</AppText>
-    {card.dues.length > 0 ? (
-      <View>
-        <AppText variant="label">{t('Lo que viene')}</AppText>
-        {card.dues.map((d) => (
-          <ListRow
-            key={d.dueDate}
-            icon={d.dueDate < today ? 'alert-circle-outline' : 'calendar-clock'}
-            tone={d.dueDate < today ? 'bad' : 'neutral'}
-            title={formatMoney(d.pendingCents)}
-            detail={d.dueDate < today ? t('Venció el {date}', { date: formatDate(d.dueDate) }) : t('Vence el {date}', { date: formatDate(d.dueDate) })}
+}) => {
+  const [next, ...later] = card.dues;
+  return (
+    <>
+      {next ? (
+        <>
+          <Figure
+            label={next.dueDate < today ? t('Vencido') : t('Próximo pago')}
+            text={formatMoney(next.pendingCents)}
+            detail={later.length > 0 ? t('{due}, de {total} en total', { due: dueText(next.dueDate, today), total: formatMoney(card.debtCents) }) : dueText(next.dueDate, today)}
           />
-        ))}
-      </View>
-    ) : (
-      <Notice tone="good" icon="check-circle-outline" text={t('No debes nada en esta tarjeta.')} />
-    )}
-    <PaymentList payments={card.payments} onRemove={onRemovePayment} />
-    {card.debtCents > 0 && <Button label={t('Registrar pago')} icon="cash-check" onPress={onPay} />}
-    <Button label={t('Editar tarjeta')} icon="pencil-outline" kind="secondary" onPress={onEdit} />
-    <Button label={t('Eliminar tarjeta')} icon="trash-can-outline" kind="dangerSoft" onPress={onRemove} />
-  </>
+          <Button label={t('Registrar pago')} icon="check" onPress={onPay} />
+        </>
+      ) : (
+        <Figure label={t('Al día')} text={formatMoney(0)} detail={t('No debes nada en esta tarjeta')} />
+      )}
+      {later.length > 0 && (
+        <ListGroup title={t('Lo que viene')}>
+          {later.map((d) => (
+            <ListRow
+              key={d.dueDate}
+              icon={d.dueDate < today ? 'alert-circle-outline' : 'calendar-blank-outline'}
+              tone={d.dueDate < today ? 'bad' : undefined}
+              title={longDate(d.dueDate, today, 'short')}
+              detail={d.dueDate < today ? t('Vencido') : undefined}
+              right={
+                <AppText variant="heading" money>
+                  {formatMoney(d.pendingCents)}
+                </AppText>
+              }
+            />
+          ))}
+        </ListGroup>
+      )}
+      <PaymentList payments={card.payments} today={today} onRemove={onRemovePayment} />
+      <CardFacts card={card} today={today} />
+      <AppText variant="note" muted style={{ textAlign: 'center' }}>
+        {t('No calculamos intereses. Si tu banco te cobra, anótalos como gasto.')}
+      </AppText>
+      <Button label={t('Editar tarjeta')} icon="pencil-outline" kind="neutral" onPress={onEdit} />
+      <Button label={t('Eliminar tarjeta')} kind="dangerGhost" onPress={onRemove} />
+    </>
+  );
+};
+
+const CardFacts = ({ card, today }: { card: CardView; today: string }) => (
+  <ListGroup>
+    <ListRow
+      icon="calendar-blank-outline"
+      title={t('Cierra el {date}', { date: longDate(card.closesOn, today, 'short') })}
+      detail={t('Lo que compres después se paga en {month}', { month: monthInText(monthOf(card.laterDue), monthOf(today)) })}
+    />
+    <ListRow icon="shield-check-outline" title={t('Pagarla no es otro gasto')} detail={t('Separamos el dinero antes de la fecha de pago')} />
+  </ListGroup>
 );
 
 /** Tarjetas de crédito: qué se debe, cuándo toca y sus pagos. */
 export const CardsScreen = () => {
-  const c = useTheme();
   const userId = useUserId();
   const today = useToday();
   const { cards } = useContainer();
@@ -146,13 +202,19 @@ export const CardsScreen = () => {
     }
   };
   const debt = data?.reduce((sum, x) => sum + x.debtCents, 0) ?? 0;
+  // La que toca pagar primero va arriba, con el botón a la mano.
+  const list = [...(data ?? [])].sort((a, b) => ((a.next?.dueDate ?? '9999') < (b.next?.dueDate ?? '9999') ? -1 : 1));
+  const [first] = list;
 
   return (
-    <Screen header={<BackHeader title={t('Tarjetas de crédito')} />} edges={['top', 'bottom']}>
+    <Screen
+      header={<BackHeader title={t('Tarjetas')} right={list.length > 0 && <IconButton icon="plus" label={t('Agregar tarjeta')} onPress={() => setSheet({ kind: 'form', id: null })} />} />}
+      edges={['top', 'bottom']}
+    >
       {error ? (
         <LoadError text={t('No pudimos cargar tus tarjetas.')} onRetry={reload} />
       ) : !data ? (
-        <Skeleton parts={['total', 'button', 'item', 'item']} />
+        <Skeleton parts={['bank', 'button', 'group']} />
       ) : data.length === 0 ? (
         <EmptyState
           icon="credit-card-clock-outline"
@@ -164,51 +226,23 @@ export const CardsScreen = () => {
       ) : (
         <>
           <FirstTimeHint hintKey="tarjetas" text={t('Al registrar un gasto, elige Crédito y tu tarjeta. Apartamos el dinero para la fecha de pago.')} />
-          <Card tone="primary">
-            <AppText color={c.onPrimarySoft}>{t('Debes en total')}</AppText>
-            <AppText variant="headline" money color={c.onPrimarySoft}>
-              {formatMoney(debt)}
-            </AppText>
-          </Card>
-          <Button label={t('Agregar tarjeta')} icon="plus" onPress={() => setSheet({ kind: 'form', id: null })} />
-          {data.map((x) => {
-            const late = x.next !== null && x.next.dueDate < today;
-            return (
-              <PressCard key={x.id} onPress={() => setSheet({ kind: 'detail', id: x.id })}>
-                <Row gap={space.md}>
-                  <IconTile icon="credit-card-clock-outline" tone={late ? 'bad' : 'primary'} round />
-                  <View style={{ flex: 1 }}>
-                    <AppText variant="heading" numberOfLines={2}>
-                      {x.name}
-                    </AppText>
-                    <AppText variant="caption" muted>
-                      {x.next === null
-                        ? t('Cierra el {date}', { date: formatDate(x.closesOn) })
-                        : late
-                          ? t('Venció el {date}', { date: formatDate(x.next.dueDate) })
-                          : t('Vence el {date}', { date: formatDate(x.next.dueDate) })}
-                    </AppText>
-                  </View>
-                  <View style={{ alignItems: 'flex-end', gap: space.xs }}>
-                    <AppText variant="heading" money>
-                      {formatMoney(x.next?.pendingCents ?? 0)}
-                    </AppText>
-                    {x.next === null ? (
-                      <Pill tone="good" icon="check-circle-outline" text={t('Al día')} />
-                    ) : late ? (
-                      <Pill tone="bad" icon="alert-circle-outline" text={t('Vencido')} />
-                    ) : (
-                      x.dues.length > 1 && <Pill tone="neutral" icon="calendar-multiple" text={plural(x.dues.length, t('pago'), t('pagos'))} />
-                    )}
-                  </View>
-                </Row>
-              </PressCard>
-            );
-          })}
-          <Notice icon="information-outline" text={t('No calculamos intereses. Si tu banco te cobra, regístralos como un gasto con la tarjeta.')} />
+          {list.length > 1 && debt > 0 && <Figure label={t('Debes en total')} text={formatMoney(debt)} />}
+          {list.map((x) => (
+            <View key={x.id} style={{ gap: space.md }}>
+              <CardFace card={x} today={today} onPress={() => setSheet({ kind: 'detail', id: x.id })} />
+              {x === first && x.debtCents > 0 && <Button label={t('Registrar pago')} icon="check" onPress={() => setSheet({ kind: 'pay', id: x.id })} />}
+            </View>
+          ))}
+          {list.length === 1 && (
+            <>
+              <CardFacts card={first} today={today} />
+              <Button label={t('Ver lo que viene y editar')} kind="ghost" onPress={() => setSheet({ kind: 'detail', id: first.id })} />
+            </>
+          )}
         </>
       )}
       <Sheet
+        full={sheet?.kind !== 'pay'}
         visible={sheet !== null && (sheet.id === null || open !== undefined)}
         onClose={close}
         title={
@@ -230,7 +264,7 @@ export const CardsScreen = () => {
               { label: t('Próximo pago'), cents: open.next.pendingCents },
               ...(open.dues.length > 1 ? [{ label: t('Todo'), cents: open.debtCents }] : []),
             ]}
-            hint={t('Sale de tu saldo hoy. Las compras ya las registraste: no cuenta como gasto.')}
+            hint={t('Sale de tu saldo. No cuenta como gasto otra vez')}
             label={(amount) => t('Pagar {amount}', { amount })}
             onPay={(cents) => cards.pay(userId, open.id, cents)}
             onDone={() => {
@@ -254,3 +288,7 @@ export const CardsScreen = () => {
     </Screen>
   );
 };
+
+const s = StyleSheet.create({
+  face: { minHeight: 196, borderRadius: radius.lg, borderWidth: 1, padding: space.page, justifyContent: 'space-between', gap: space.lg },
+});

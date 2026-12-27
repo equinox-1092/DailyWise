@@ -10,8 +10,7 @@ import { missingFields } from '@/app/features/detections/domain/pending-movement
 import { useToday } from '@/app/main/session/container-context';
 import { addDays, limaToday } from '@/app/shared/domain/calendar';
 import { t } from '@/app/shared/i18n';
-import { Pill } from '@/app/shared/presentation/components/feedback';
-import { AppText, Icon, type IconName, IconTile, PressCard, SwipeAction, Wrap } from '@/app/shared/presentation/components/primitives';
+import { AppText, Icon, type IconName, PressCard, SmallButton, SwipeAction } from '@/app/shared/presentation/components/primitives';
 import { dayLabel, formatMoney, timeLabel } from '@/app/shared/presentation/format/format';
 import { radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { missingText, SOURCE } from './labels';
@@ -62,13 +61,15 @@ export const PendingCard = ({ item, category, selected, onPress, onLongPress, on
   const title = pending.counterparty ?? (pending.type === 'INGRESO' ? t('Ingreso') : pending.type === 'GASTO' ? t('Gasto') : t('Movimiento'));
   const amount = `${pending.type ? SIGN[pending.type] : ''}${formatMoney(pending.amountCents)}`;
   const when = `${dayLabel(limaToday(pending.notifiedAt), today, addDays(today, -1))}, ${timeLabel(pending.notifiedAt)}, ${t(source.label)}`;
-  const state = ready ? (category ? t('Sugerida: {name}', { name: categoryLabel(category.name) }) : t('Listo para confirmar')) : missingText(missing);
+  const state = ready ? (category ? categoryLabel(category.name) : t('Listo para confirmar')) : missingText(missing);
+
+  const quick = ready && !pending.possibleDuplicate;
 
   const card = (
     <PressCard
       accessibilityRole={selected === null ? 'button' : 'checkbox'}
       accessibilityState={selected === null ? undefined : { checked: selected }}
-      accessibilityLabel={[title, amount, when, state, pending.possibleDuplicate && t('Posible duplicado')].filter(Boolean).join(', ')}
+      accessibilityLabel={[title, amount, when, state, pending.possibleDuplicate && t('posible duplicado')].filter(Boolean).join(', ')}
       accessibilityActions={[...(ready ? [{ name: 'confirm', label: t('Confirmar') }] : []), { name: 'discard', label: t('Descartar') }]}
       onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'confirm' ? onConfirm(item) : onDiscard(pending.id))}
       onPress={() => onPress(pending.id)}
@@ -77,28 +78,29 @@ export const PendingCard = ({ item, category, selected, onPress, onLongPress, on
     >
       <View style={s.top}>
         {selected === null ? (
-          <IconTile icon={source.icon} tone="primary" />
+          <Icon name={pending.possibleDuplicate ? 'alert-outline' : source.icon} size={24} color={pending.possibleDuplicate ? c.warn : c.textMuted} />
         ) : (
-          <View style={s.mark}>
-            <Icon name={selected ? 'check-circle' : 'circle-outline'} size={24} color={selected ? c.primary : c.borderStrong} />
-          </View>
+          <Icon name={selected ? 'checkbox-marked' : 'checkbox-blank-outline'} size={24} color={selected ? c.primary : c.borderStrong} />
         )}
         <View style={{ flex: 1 }}>
-          <AppText variant="heading" numberOfLines={1}>
+          <AppText variant="row" numberOfLines={1}>
             {title}
+          </AppText>
+          <AppText variant="note" money color={pending.possibleDuplicate || !ready ? c.warn : c.textMuted}>
+            {`${amount}, ${pending.possibleDuplicate ? t('posible duplicado') : state.slice(0, 1).toLocaleLowerCase() + state.slice(1)}`}
           </AppText>
           <AppText variant="caption" muted>
             {when}
           </AppText>
         </View>
-        <AppText variant="heading" money color={pending.type === 'INGRESO' ? c.good : c.text}>
-          {amount}
-        </AppText>
+        {selected === null && (
+          <SmallButton
+            label={quick ? t('Confirmar') : t('Revisar')}
+            accessibilityLabel={quick ? t('Confirmar {name}', { name: title }) : t('Revisar {name}', { name: title })}
+            onPress={() => (quick ? onConfirm(item) : onPress(pending.id))}
+          />
+        )}
       </View>
-      <Wrap>
-        <Pill tone={ready ? 'good' : 'warn'} icon={ready ? 'check' : 'pencil-outline'} text={state} />
-        {pending.possibleDuplicate && <Pill tone="neutral" icon="content-copy" text={t('Posible duplicado')} />}
-      </Wrap>
     </PressCard>
   );
   if (selected !== null) return card;
@@ -126,9 +128,8 @@ export const PendingCard = ({ item, category, selected, onPress, onLongPress, on
 };
 
 const s = StyleSheet.create({
-  card: { padding: space.md, gap: space.sm },
+  card: { paddingVertical: space.md },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  mark: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   swipe: { overflow: 'visible' },
   hint: { flex: 1, borderRadius: radius.lg, justifyContent: 'center' },
   hintBody: { width: 88, alignItems: 'center', gap: 2 },
