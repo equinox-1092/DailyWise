@@ -84,7 +84,8 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 - **Depth is a soft two-layer shadow in light and a thin border in dark.** Never both.
 - **Content runs under the floating bar** and dissolves into the background, there and under the header once scrolled (`ScrollEdge`). Sections reserve the space with `useTabBarSpace`.
 - **Radii** 8 / 12 / 16 / 20 / 24 (`sm` / `md` / `control` / `lg` / `xl`), 28 for sheets, 32 for the sheet over the green scene (`hero`); pills only for status, the streak and the active tab. Spacing steps 4 / 8 / 12 / 16 / 20 / 24 / 32.
-- **Touch areas of at least 48 dp**, and the app's own number pad for amounts.
+- **Touch areas of at least 48 dp.**
+- **Numbers use the app's own pad**, never the phone's: amounts, percentages, counts and typed dates. `NumberField` looks like a field and opens it in a sheet; on a full screen, `KeypadPanel` can be hidden and `TypedAmount` brings it back. It hides by itself when the phone's keyboard appears, which is only for text.
 - The tab bar floats: 64 dp high, 12 dp from the sides and bottom, with a `primarySoft` pill behind the active tab (`tabActive`). Tabs show only their icon; the active one also shows its name to the right, inside the pill. The active tab takes the width of its name and the other four share the rest (`tab-slots.ts`), at least 48 dp each on a 360 dp phone. The name does not grow with the system font size. TalkBack reads every name. It only shows on the five sections.
 - **The "+" button** floats over Movimientos and, as a circle, over Categorías. Inicio already has "Registrar", and the other sections have their own action.
 - **Inicio opens with a green scene** (`home-scene.tsx`): who you are, the figure of the day in its half ring, and the balance. The three most used actions overlap its edge. Once the figure scrolls away, a compact bar drops from the top with the same figure and "Registrar".

@@ -1,10 +1,11 @@
 /** Qué texto se acepta como monto. Regla: ante la duda se rechaza; nunca se quitan signos o letras para "arreglarlo". */
 import { assertAmount, cleanAmountText, parseAmountInput, parsePercentInput } from '@/app/shared/domain/money';
 import { applyKey } from '@/app/shared/presentation/components/amount-keypad';
-import { centsToInput } from '@/app/shared/presentation/format/format';
+import { applyDateKey, centsToInput } from '@/app/shared/presentation/format/format';
 
 // El teclado se prueba como función: su dibujo necesita módulos nativos que no existen en Node.
 jest.mock('@/app/shared/presentation/components/primitives', () => ({}));
+jest.mock('@/app/shared/presentation/components/day-ring', () => ({}));
 jest.mock('@/app/shared/presentation/theme/tokens', () => ({ radius: {}, space: {} }));
 
 describe('parseAmountInput', () => {
@@ -65,4 +66,17 @@ it('un monto inválido guardado en un borrador no vuelve al campo como "-1.-1"',
 it('porcentaje: de 0 a 100 con hasta 2 decimales', () => {
   expect(['0', '10', '12,5', '12.75', '100'].map(parsePercentInput)).toEqual([0, 1_000, 1_250, 1_275, 10_000]);
   expect(['', '-5', '−5', '100.01', '150', 'abc', '1e1', '5.555'].map(parsePercentInput)).toEqual(Array(8).fill(null));
+});
+
+describe('applyDateKey: la fecha se escribe solo con números', () => {
+  const type = (keys: string, from = '') => [...keys].reduce(applyDateKey, from);
+  it.each([
+    ['0', '0'], ['05', '05/'], ['051', '05/1'], ['0512', '05/12/'], ['05122026', '05/12/2026'], ['051220269', '05/12/2026'],
+  ])('%s → %s', (keys, shown) => expect(type(keys)).toBe(shown));
+  it('borrar pasa por encima de las barras', () => {
+    expect(type('⌫', '05/12/2026')).toBe('05/12/202');
+    expect(type('⌫', '05/12/')).toBe('05/1');
+    expect(type('⌫⌫⌫', '05/12/')).toBe('0');
+    expect(applyDateKey('05/12/2026', 'CLEAR')).toBe('');
+  });
 });

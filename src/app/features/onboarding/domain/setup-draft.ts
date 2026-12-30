@@ -98,8 +98,10 @@ const alreadySavedError = (draft: SetupDraft): DomainErrorCode | undefined => {
   return nonNegativeError(saved) ?? (saved > (cashToday(draft) ?? 0) ? 'SALDO_INSUFICIENTE' : undefined);
 };
 
+/** Tope del ahorro en puntos básicos: con más no quedaría de qué vivir. */
+export const MAX_SAVINGS = 9_000;
 const percentError = (bp: number | undefined): DomainErrorCode | undefined =>
-  bp === undefined || !Number.isInteger(bp) || bp < 0 || bp > 9_000 ? 'PORCENTAJE_INVALIDO' : undefined;
+  bp === undefined || !Number.isInteger(bp) || bp < 0 || bp > MAX_SAVINGS ? 'PORCENTAJE_INVALIDO' : undefined;
 
 const validDay = (d: number): boolean => Number.isInteger(d) && d >= 1 && d <= 31;
 

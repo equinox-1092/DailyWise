@@ -4,11 +4,12 @@ import { type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollVie
 import { isValidLocalDate, type LocalDate } from '@/app/shared/domain/calendar';
 import { clampDate, type DateLimits, type DatePart, turnWheel, wheelColumns } from '@/app/shared/domain/date-wheel';
 import { t } from '@/app/shared/i18n';
-import { formatDate, longDate, monthNames, parseDateInput } from '@/app/shared/presentation/format/format';
-import { font, layout, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { applyDateKey, formatDate, longDate, monthNames, parseDateInput } from '@/app/shared/presentation/format/format';
+import { font, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { ErrorText, Sheet } from './feedback';
-import { TextField } from './inputs';
-import { AppText, Button, Icon, type IconName, Press, Row } from './primitives';
+import { AmountKeypad } from './amount-keypad';
+import { PickerField } from './inputs';
+import { AppText, Button, Press, Row } from './primitives';
 
 const ROW = 48;
 const AROUND = 2; // filas que se ven encima y debajo de la elegida
@@ -101,37 +102,6 @@ const DateWheel = ({ value, limits, onChange }: { value: LocalDate; limits: Date
   );
 };
 
-/** Se ve como un campo, pero al tocarlo abre una hoja. */
-export const PickerField = ({ label, text, placeholder, icon = 'calendar-blank-outline', error, hint, onPress }: { label: string; text?: string; placeholder: string; icon?: IconName; error?: string; hint?: string; onPress: () => void }) => {
-  const c = useTheme();
-  return (
-    <View style={{ gap: space.xs + 2 }}>
-      <AppText variant="label" color={error ? c.bad : c.text}>
-        {label}
-      </AppText>
-      <Press
-        accessibilityLabel={`${label}, ${text ?? placeholder}`}
-        accessibilityHint={error ?? hint}
-        onPress={onPress}
-        style={[s.field, { backgroundColor: c.surface, borderColor: error ? c.bad : c.borderStrong }]}
-      >
-        <Icon name={icon} size={22} color={error ? c.bad : c.textMuted} />
-        <AppText variant="row" color={text ? c.text : c.textMuted} style={{ flex: 1 }}>
-          {text ?? placeholder}
-        </AppText>
-        <Icon name="chevron-down" size={22} color={c.textMuted} />
-      </Press>
-      {error ? (
-        <ErrorText text={error} />
-      ) : hint ? (
-        <AppText variant="caption" muted>
-          {hint}
-        </AppText>
-      ) : null}
-    </View>
-  );
-};
-
 /** Lo elegido, en palabras, encima de la rueda. */
 const Chosen = ({ text, note }: { text: string; note?: string }) => {
   const c = useTheme();
@@ -177,6 +147,7 @@ export const DateSheet = ({
   clearLabel?: string;
   onClose: () => void;
 }) => {
+  const c = useTheme();
   const limits = { min, max };
   const start = clampDate(value && isValidLocalDate(value) ? value : today, limits);
   const [date, setDate] = useState(start);
@@ -215,18 +186,19 @@ export const DateSheet = ({
           <DateWheel value={date} limits={limits} onChange={setDate} />
         </>
       ) : (
-        <TextField
-          label={t('Fecha')}
-          value={typed}
-          autoFocus
-          placeholder={t('dd/mm/aaaa')}
-          keyboardType="numbers-and-punctuation"
-          error={error}
-          onChangeText={(v) => {
-            setTyped(v);
-            setError(undefined);
-          }}
-        />
+        <>
+          <AppText variant="display" money color={typed ? c.text : c.textMuted} numberOfLines={1} adjustsFontSizeToFit accessibilityLiveRegion="polite" style={{ textAlign: 'center' }}>
+            {typed || t('dd/mm/aaaa')}
+          </AppText>
+          <ErrorText text={error} />
+          <AmountKeypad
+            integer
+            onKey={(key) => {
+              setTyped(applyDateKey(typed, key));
+              setError(undefined);
+            }}
+          />
+        </>
       )}
       <Button label={t('Usar esta fecha')} icon="check" onPress={use} />
       <Row gap={space.sm}>
@@ -234,7 +206,7 @@ export const DateSheet = ({
           label={typed === null ? t('Escribir la fecha') : t('Volver a la rueda')}
           kind="ghost"
           onPress={() => {
-            setTyped(typed === null ? formatDate(date) : null);
+            setTyped(typed === null ? '' : null);
             setError(undefined);
           }}
           style={{ flex: 1 }}
@@ -334,6 +306,5 @@ export const DayField = ({ label, title, value, onDay, error, hint, noteFor }: {
 const s = StyleSheet.create({
   row: { height: ROW, alignItems: 'center', justifyContent: 'center' },
   band: { position: 'absolute', left: 0, right: 0, top: ROW * AROUND, height: ROW, borderRadius: radius.md },
-  field: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: layout.field, borderWidth: 1, borderRadius: radius.control, paddingHorizontal: space.lg },
   shortcut: { flex: 1, minHeight: ROW, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xs },
 });

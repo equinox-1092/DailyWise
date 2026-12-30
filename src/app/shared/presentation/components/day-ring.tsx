@@ -122,7 +122,9 @@ export const BigAmount = ({
   const [whole, decimals = ''] = amount.split('.');
   const main = fitFigure(sign + whole, decimals, size, width);
   const fg = color ?? c.text;
-  const part = (scale: number) => ({ fontSize: Math.round(main * scale), letterSpacing: 0 });
+  // Las partes chicas llevan el alto de línea de la grande: en Android el de un trozo vale para toda la línea y recortaría las cifras.
+  const lineHeight = Math.round(main * 1.2);
+  const part = (scale: number) => ({ fontSize: Math.round(main * scale), lineHeight, letterSpacing: 0 });
   return (
     <AppText
       variant="display"
@@ -132,7 +134,7 @@ export const BigAmount = ({
       maxFontSizeMultiplier={1}
       accessibilityLabel={text}
       accessibilityLiveRegion={live ? 'polite' : undefined}
-      style={{ fontSize: main, lineHeight: Math.round(main * 1.12), letterSpacing: -main * 0.035, textAlign: 'center' }}
+      style={{ fontSize: main, lineHeight, letterSpacing: -main * 0.035, textAlign: 'center' }}
     >
       <AppText variant="display" color={fg} style={part(0.4)}>{`${sign}S/ `}</AppText>
       {whole}

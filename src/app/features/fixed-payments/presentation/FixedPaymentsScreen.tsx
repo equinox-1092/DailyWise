@@ -9,7 +9,7 @@ import { anyDate } from '@/app/shared/domain/date-wheel';
 import { msg, t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
 import { EmptyState, ErrorText, LoadError, Sheet } from '@/app/shared/presentation/components/feedback';
-import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
+import { CentsInput, NumberField, TextField } from '@/app/shared/presentation/components/inputs';
 import { DateField, DayField } from '@/app/shared/presentation/components/date-wheel';
 import { Figure } from '@/app/shared/presentation/components/day-ring';
 import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
@@ -213,13 +213,14 @@ export const FixedPaymentsScreen = () => {
               value={form.endDate}
               onDate={(endDate) => setForm({ ...form, endDate })}
             />
-            <TextField
+            <NumberField
+              unit="n"
+              max={15}
               icon="bell-outline"
               label={t('Avisarme, días antes')}
               hint={t('De 0 a 15')}
-              keyboardType="number-pad"
-              value={form.remindDaysBefore}
-              onChangeText={(remindDaysBefore) => setForm({ ...form, remindDaysBefore })}
+              value={Number(form.remindDaysBefore)}
+              onValue={(n) => setForm({ ...form, remindDaysBefore: String(n ?? 0) })}
             />
             <AppText variant="label">{t('Categoría')}</AppText>
             <CategoryChips short categories={data?.categories ?? []} value={form.categoryId} onChange={(categoryId) => setForm({ ...form, categoryId })} />

@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Category } from '@/app/features/categories/domain/category';
@@ -10,15 +10,14 @@ import { t } from '@/app/shared/i18n';
 import { isDomainError } from '@/app/shared/domain/errors';
 import { parseAmountInput } from '@/app/shared/domain/money';
 import { newRequestId } from '@/app/shared/domain/request-id';
-import { AmountKeypad, applyKey } from '@/app/shared/presentation/components/amount-keypad';
+import { applyKey, KeypadPanel, TypedAmount, useKeypad } from '@/app/shared/presentation/components/amount-keypad';
 import { FirstTimeHint } from '@/app/main/session/shell-ui';
 import { CloseHeader } from '@/app/shared/presentation/components/BackHeader';
-import { BigAmount } from '@/app/shared/presentation/components/day-ring';
 import { AppText, Button, IconButton, ListRow, Row } from '@/app/shared/presentation/components/primitives';
 import { ErrorText } from '@/app/shared/presentation/components/feedback';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { centsToInput, typedMoney } from '@/app/shared/presentation/format/format';
+import { centsToInput } from '@/app/shared/presentation/format/format';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useContainer, useToday } from '@/app/main/session/container-context';
 import { motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
@@ -57,6 +56,12 @@ export const RegisterScreen = () => {
   const [necessity, setNecessity] = useState<Necessity>('NECESARIO');
   const [details, setDetails] = useState<Details>({ date: today, paymentMethod: 'EFECTIVO', description: '', notes: '', cardId: null, installments: 1, receipt: recibo ?? null });
   const [showDetails, setShowDetails] = useState(false);
+  const keypad = useKeypad();
+  const toggleDetails = () => {
+    // Con el monto puesto, el teclado les deja el sitio.
+    if (!showDetails && amount) keypad.set(false);
+    setShowDetails(!showDetails);
+  };
   // Si pasó la medianoche con la pantalla abierta, la fecha por defecto avanza; una elegida a mano se respeta.
   const [openedOn, setOpenedOn] = useState(today);
   if (today !== openedOn) {
@@ -109,6 +114,7 @@ export const RegisterScreen = () => {
   const fail = (e: unknown) => {
     setError({ field: isDomainError(e) ? e.field : undefined, message: describeError(e) });
     if (isDomainError(e) && (e.field === 'fecha' || e.field === 'cuotas')) setShowDetails(true);
+    if (isDomainError(e) && e.field === 'monto') keypad.set(true);
   };
 
   const remove = async () => {
@@ -143,67 +149,70 @@ export const RegisterScreen = () => {
   );
 
   return (
-    <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: c.bg }}>
-      <CloseHeader
-        title={title}
-        onClose={close}
-        right={
-          editingId ? (
-            <Row gap={0}>
-              {switchType}
-              <IconButton icon="trash-can-outline" label={t('Eliminar')} color={c.bad} onPress={remove} />
-            </Row>
-          ) : (
-            switchType
-          )
-        }
-      />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: space.page, paddingBottom: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">
-        <View style={{ alignItems: 'center', paddingVertical: space.sm, gap: space.xs }}>
-          <BigAmount text={typedMoney(amount)} width={width - 2 * space.page} color={amount ? c.text : c.textMuted} live />
-          {/* Siempre ocupa su línea: al llegar el dato nada salta. Al editar no se dice: el monto anterior ya está descontado. */}
-          <AppText variant="note" money muted={!over} color={over ? c.bad : undefined} style={{ textAlign: 'center' }}>
-            {(editingId === null && note.text) || ' '}
-          </AppText>
-        </View>
-        {error?.field === 'monto' && <ErrorText text={error.message} />}
-        {ready && isExpense && (
-          <Animated.View entering={FadeIn.duration(motion.base)} style={{ gap: space.sm }}>
-            <FirstTimeHint hintKey="registrar" text={t('Usamos tu última categoría. Escribe el monto y guarda.')} />
-            <CategoryChips categories={categories} value={categoryId} onChange={setCategoryId} short />
-          </Animated.View>
-        )}
-        <View>
-          {editingId === null && <ListRow flush icon="line-scan" title={t('Escanear boleta o captura')} onPress={() => router.replace('/escanear')} />}
-          {ready && isExpense && <NecessityRow value={necessity} onChange={setNecessity} />}
-          <ListRow flush icon={showDetails ? 'chevron-up' : 'chevron-down'} title={showDetails ? t('Menos detalles') : t('Más detalles')} arrow={false} onPress={() => setShowDetails(!showDetails)} />
-        </View>
-        {showDetails && (
-          <MovementDetails
-            value={details}
-            onChange={(p) => setDetails((d) => ({ ...d, ...p }))}
-            today={today}
-            amountCents={cents}
-            isExpense={isExpense}
-            dateError={error?.field === 'fecha' ? error.message : undefined}
-          />
-        )}
-      </ScrollView>
-      <View style={{ paddingHorizontal: space.page, paddingVertical: space.sm, gap: space.md }}>
-        {error?.field !== 'monto' && <ErrorText text={error?.message} />}
-        <AmountKeypad
-          onKey={(k) => {
-            setAmount((a) => applyKey(a, k));
-            setError(null);
-          }}
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior="padding">
+      <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1 }}>
+        <CloseHeader
+          title={title}
+          onClose={close}
+          right={
+            editingId ? (
+              <Row gap={0}>
+                {switchType}
+                <IconButton icon="trash-can-outline" label={t('Eliminar')} color={c.bad} onPress={remove} />
+              </Row>
+            ) : (
+              switchType
+            )
+          }
         />
-        <View style={{ gap: space.xs }}>
-          <SaveButton label={editingId ? t('Guardar cambios') : t('Guardar')} icon="check" disabled={!ready} save={save} onSaved={close} onError={fail} />
-          {canRepeat && editingId !== null && (
-            <Button label={t('Repetir hoy')} icon="repeat" kind="ghost" onPress={() => void repeat(editingId, requestId).then((done) => done && close())} />
+        <ScrollView contentContainerStyle={{ paddingHorizontal: space.page, paddingBottom: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">
+          <View style={{ alignItems: 'center', paddingVertical: space.sm, gap: space.xs }}>
+            <TypedAmount typed={amount} width={width - 2 * space.page} keypad={keypad} />
+            {/* Siempre ocupa su línea: al llegar el dato nada salta. Al editar no se dice: el monto anterior ya está descontado. */}
+            <AppText variant="note" money muted={!over} color={over ? c.bad : undefined} style={{ textAlign: 'center' }}>
+              {(editingId === null && note.text) || ' '}
+            </AppText>
+          </View>
+          {error?.field === 'monto' && <ErrorText text={error.message} />}
+          {ready && isExpense && (
+            <Animated.View entering={FadeIn.duration(motion.base)} style={{ gap: space.sm }}>
+              <FirstTimeHint hintKey="registrar" text={t('Usamos tu última categoría. Escribe el monto y guarda.')} />
+              <CategoryChips categories={categories} value={categoryId} onChange={setCategoryId} short />
+            </Animated.View>
           )}
+          <View>
+            {editingId === null && <ListRow flush icon="line-scan" title={t('Escanear boleta o captura')} onPress={() => router.replace('/escanear')} />}
+            {ready && isExpense && <NecessityRow value={necessity} onChange={setNecessity} />}
+            <ListRow flush icon={showDetails ? 'chevron-up' : 'chevron-down'} title={showDetails ? t('Menos detalles') : t('Más detalles')} arrow={false} onPress={toggleDetails} />
+          </View>
+          {showDetails && (
+            <MovementDetails
+              value={details}
+              onChange={(p) => setDetails((d) => ({ ...d, ...p }))}
+              today={today}
+              amountCents={cents}
+              isExpense={isExpense}
+              dateError={error?.field === 'fecha' ? error.message : undefined}
+            />
+          )}
+        </ScrollView>
+        <View style={{ paddingHorizontal: space.page, paddingVertical: space.sm, gap: space.md }}>
+          {error?.field !== 'monto' && <ErrorText text={error?.message} />}
+          <KeypadPanel
+            keypad={keypad}
+            onKey={(k) => {
+              setAmount((a) => applyKey(a, k));
+              setError(null);
+            }}
+          />
+          <View style={{ gap: space.xs }}>
+            <SaveButton label={editingId ? t('Guardar cambios') : t('Guardar')} icon="check" disabled={!ready} save={save} onSaved={close} onError={fail} />
+            {canRepeat && editingId !== null && (
+              <Button label={t('Repetir hoy')} icon="repeat" kind="ghost" onPress={() => void repeat(editingId, requestId).then((done) => done && close())} />
+            )}
+          </View>
         </View>
-      </View>
-    </SafeAreaView>
+      </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 };

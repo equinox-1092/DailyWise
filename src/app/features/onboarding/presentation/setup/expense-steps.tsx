@@ -4,14 +4,14 @@ import { syncSavings } from '@/app/features/budget/domain/savings';
 import { DEFAULT_CATEGORIES } from '@/app/features/categories/domain/category';
 import { categoryLabel } from '@/app/features/categories/presentation/category-label';
 import { FIXED_NAME_MAX } from '@/app/features/fixed-payments/domain/fixed-payment';
-import { type DraftFixedPayment, validateStep } from '@/app/features/onboarding/domain/setup-draft';
+import { type DraftFixedPayment, MAX_SAVINGS, validateStep } from '@/app/features/onboarding/domain/setup-draft';
 import { referenceMonthlyIncome, setupSuggestions } from '@/app/features/onboarding/domain/setup-preview';
-import { nonNegativeError, parsePercentInput } from '@/app/shared/domain/money';
+import { nonNegativeError } from '@/app/shared/domain/money';
 import { msg, t } from '@/app/shared/i18n';
 import { ToggleRow } from '@/app/shared/presentation/components/controls';
 import { DayField, monthDayText } from '@/app/shared/presentation/components/date-wheel';
 import { Sheet } from '@/app/shared/presentation/components/feedback';
-import { CentsInput, Choice, TextField } from '@/app/shared/presentation/components/inputs';
+import { CentsInput, Choice, NumberField, TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, Chip, ListGroup, ListRow, Wrap } from '@/app/shared/presentation/components/primitives';
 import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
 import { formatMoney, formatPercent } from '@/app/shared/presentation/format/format';
@@ -148,13 +148,13 @@ export const SavingsFields = ({ draft, update, errors, today }: StepProps) => {
         onChange={(mode) => update({ savings: { mode, value: mode === 'PORCENTAJE' ? synced.percent : synced.amountCents } })}
       />
       {goal.mode === 'PORCENTAJE' ? (
-        <TextField
+        <NumberField
           key="pct"
-          icon="percent-outline"
+          unit="%"
+          max={MAX_SAVINGS}
           label={t('Porcentaje')}
-          keyboardType="decimal-pad"
-          defaultValue={String(value / 100)}
-          onChangeText={(text) => update({ savings: { mode: 'PORCENTAJE', value: parsePercentInput(text) ?? -1 } })}
+          value={goal.value}
+          onValue={(v) => update({ savings: { mode: 'PORCENTAJE', value: v ?? -1 } })}
           error={errorFor(errors, 'meta')}
           hint={t('Son {amount} al mes', { amount: formatMoney(synced.amountCents) })}
         />

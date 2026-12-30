@@ -108,7 +108,7 @@ export const SavingsGoalScreen = () => {
       <AmountSheet
         visible={typing}
         title={t('¿Cuánto quieres ahorrar al mes?')}
-        cents={synced.amountCents}
+        value={synced.amountCents || null}
         onClose={() => setTyping(false)}
         onPick={(cents) => {
           setGoal({ mode: 'MONTO', value: cents });
