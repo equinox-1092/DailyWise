@@ -16,7 +16,7 @@ const TEXT: Pair[] = [
   ['textMuted', 'bg'], ['textMuted', 'surface'], ['textMuted', 'surfaceAlt'],
   ['primary', 'bg'], ['primary', 'surface'], ['onPrimary', 'primary'], ['onPrimarySoft', 'primarySoft'], ['tabActive', 'primarySoft'],
   ['text', 'sheet'], ['textMuted', 'sheet'], ['primary', 'sheet'], ['bad', 'sheet'],
-  ['onAccentSoft', 'accentSoft'], ['good', 'surface'], ['onGood', 'good'], ['onGoodSoft', 'goodSoft'],
+  ['onAccent', 'accent'], ['onAccentSoft', 'accentSoft'], ['good', 'surface'], ['onGood', 'good'], ['onGoodSoft', 'goodSoft'],
   ['warn', 'surface'], ['onWarnSoft', 'warnSoft'], ['bad', 'bg'], ['bad', 'surface'], ['onBad', 'bad'],
   ['onBadSoft', 'badSoft'], ['bad', 'badSoft'], ['warn', 'sheet'], ['good', 'sheet'], ['text', 'primarySoft'],
   ['onScene', 'scene'], ['sceneMuted', 'scene'], ['sceneLight', 'scene'], ['scene', 'onScene'],

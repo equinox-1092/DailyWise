@@ -1,12 +1,12 @@
 import { dateInMonth, type LocalDate, monthOf } from '@/app/shared/domain/calendar';
 import { budgetWindow } from '@/app/features/budget/domain/budget-window';
 import { computeDailyBudget, type DailyBudget } from '@/app/features/budget/domain/daily-budget';
-import { monthlySavingsTarget } from '@/app/features/budget/domain/savings';
+import { monthlySavingsTarget, pendingSavings } from '@/app/features/budget/domain/savings';
 import { suggestCategoryBudgets } from '@/app/features/categories/domain/category';
 import { dueDatesBetween } from '@/app/features/fixed-payments/domain/fixed-payment';
-import { type FinancialProfile, monthlyEquivalent, type PaySchedule } from '@/app/features/budget/domain/financial-profile';
+import { type FinancialProfile, monthlyEquivalent, openingIncomeIn, type PaySchedule } from '@/app/features/budget/domain/financial-profile';
 import { type Cents, percentOf } from '@/app/shared/domain/money';
-import type { DraftFixedPayment, SetupDraft } from './setup-draft';
+import { cashToday, type DraftFixedPayment, type SetupDraft } from './setup-draft';
 
 const DEFAULT_SAVINGS_BP = 1_000;
 const DEFAULT_CUSHION_CENTS = 5_000;
@@ -21,6 +21,10 @@ const scheduleFrom = (draft: SetupDraft): PaySchedule => {
     anchorDate: f.nextPayDate ?? '1970-01-01',
   };
 };
+
+/** Lo que queda de su último sueldo: nunca más de lo que tiene fuera de su ahorro. Así no se le pide apartar lo que ya gastó. */
+const lastSalaryLeft = (draft: SetupDraft): Cents =>
+  draft.hasLastSalary ? Math.max(0, Math.min(draft.fixedIncome?.amountCents ?? 0, (cashToday(draft) ?? 0) - (draft.alreadySavedCents ?? 0))) : 0;
 
 /** Convierte las respuestas completas en el perfil financiero. */
 export const draftToProfile = (draft: SetupDraft, today: LocalDate): FinancialProfile => {
@@ -39,10 +43,9 @@ export const draftToProfile = (draft: SetupDraft, today: LocalDate): FinancialPr
       ? (draft.savings ?? { mode: 'PORCENTAJE', value: 0 })
       : { mode: 'PORCENTAJE', value: draft.variableIncome?.savingsPercent ?? 0 },
     cushionCents: draft.cushionCents ?? 0,
-    openingBalanceCents: isFixed
-      ? (draft.openingBalanceCents ?? 0)
-      : (draft.variableIncome?.availableCents ?? 0),
+    openingBalanceCents: cashToday(draft) ?? 0,
     openingDate: today,
+    ...(isFixed && draft.hasLastSalary !== undefined && { openingIncomeCents: lastSalaryLeft(draft) }),
   };
 };
 
@@ -127,9 +130,9 @@ export const previewSetup = (draft: SetupDraft, today: LocalDate): SetupPreview 
   const window = budgetWindow(profile, today);
   const budget = computeDailyBudget({
     date: today,
-    availableCents: profile.openingBalanceCents,
-    // Al configurar aún no hay ingresos registrados en el mes: no hay ahorro pendiente que apartar.
-    pendingSavingsCents: 0,
+    availableCents: profile.openingBalanceCents - (draft.alreadySavedCents ?? 0),
+    // Al configurar aún no hay ingresos registrados en el mes: solo se aparta del sueldo que ya está en el saldo.
+    pendingSavingsCents: pendingSavings(profile, openingIncomeIn(profile, monthOf(today)), 0),
     pendingFixedCents: pendingFixedFromDraft(draft.fixedPayments ?? [], today, window.fixedPaymentsUntil),
     cushionCents: profile.cushionCents,
     daysToCover: window.days,

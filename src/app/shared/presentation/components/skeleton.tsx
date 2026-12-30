@@ -65,9 +65,12 @@ const PARTS = {
   ),
   flame: () => (
     <Card style={s.flame}>
-      <Bone w={84} h={120} round={radius.lg} />
-      <Bone w="45%" h={32} />
-      <Bone w="35%" h={24} round={radius.pill} />
+      <Bone w={84} h={112} round={radius.lg} />
+      <View style={{ flex: 1, gap: space.md }}>
+        <Bone w="45%" h={40} />
+        <Bone w="70%" h={16} />
+        <Bone w="100%" h={24} round={radius.pill} />
+      </View>
     </Card>
   ),
   /** Una tarjeta de crédito. */
@@ -112,7 +115,7 @@ const s = StyleSheet.create({
   lines: { flex: 1, gap: space.sm },
   group: { gap: space.xl },
   bars: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 112 },
-  flame: { alignItems: 'center' },
+  flame: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
   ring: { height: 284, alignItems: 'center', justifyContent: 'center', gap: space.md },
   figure: { alignItems: 'center', gap: space.sm, paddingVertical: space.sm },
 });

@@ -93,7 +93,7 @@ export const HelpScreen = () => {
         {t('DailyWise {version}, de {name}', { version: Constants.expoConfig?.version ?? '', name: AUTHOR })}
       </AppText>
       {dev && <PerformanceTool />}
-      {home && <BreakdownSheet budget={home.budget} visible={formula} onClose={() => setFormula(false)} />}
+      {home && <BreakdownSheet budget={home.budget} savedCents={home.savings.savedBeforeTodayCents} visible={formula} onClose={() => setFormula(false)} />}
     </Screen>
   );
 };

@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { t } from '@/app/shared/i18n';
-import { radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { AppText, Icon } from './primitives';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'] as const;
@@ -18,7 +18,7 @@ export const applyKey = (current: string, key: string): string => {
 };
 
 /** Teclado numérico propio: aparece al instante (sin esperar el teclado del sistema). */
-export const AmountKeypad = memo(({ onKey }: { onKey: (key: string) => void }) => {
+export const AmountKeypad = memo(({ onKey, compact }: { onKey: (key: string) => void; /** Teclas más bajas, para pantallas de poca altura. */ compact?: boolean }) => {
   const c = useTheme();
   return (
     <View style={s.grid}>
@@ -29,7 +29,7 @@ export const AmountKeypad = memo(({ onKey }: { onKey: (key: string) => void }) =
           accessibilityLabel={key === '⌫' ? t('Borrar') : key === '.' ? t('Punto decimal') : key}
           onPress={() => onKey(key)}
           onLongPress={key === '⌫' ? () => onKey('CLEAR') : undefined}
-          style={({ pressed }) => [s.key, { backgroundColor: pressed ? c.border : c.surfaceAlt }]}
+          style={({ pressed }) => [s.key, compact && { height: TOUCH }, { backgroundColor: pressed ? c.border : c.surfaceAlt }]}
         >
           {key === '⌫' ? <Icon name="backspace-outline" /> : <AppText variant="title" style={s.digit}>{key}</AppText>}
         </Pressable>

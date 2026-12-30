@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { nextPayDateAfter, type PayFrequency } from '@/app/features/budget/domain/financial-profile';
+import { type IncomeType, nextPayDateAfter, type PayFrequency } from '@/app/features/budget/domain/financial-profile';
 import { addDays, dayOfMonth, type LocalDate } from '@/app/shared/domain/calendar';
 import { nextDates } from '@/app/shared/domain/date-wheel';
 import { parsePercentInput } from '@/app/shared/domain/money';
@@ -9,6 +9,7 @@ import { DateField, DayField } from '@/app/shared/presentation/components/date-w
 import { ErrorText } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Chip, Press, Row } from '@/app/shared/presentation/components/primitives';
+import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
 import { longDate, weekdayShort } from '@/app/shared/presentation/format/format';
 import { font, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { errorFor, type StepProps, SubTitle } from './step-kit';
@@ -17,25 +18,33 @@ const HOW_OFTEN = [
   { value: 'MENSUAL', label: msg('Cada mes') },
   { value: 'QUINCENAL', label: msg('Quincena') },
   { value: 'SEMANAL', label: msg('Semana') },
-  { value: 'VARIA', label: msg('Varía') },
 ] as const;
 
-/** Cada cuánto entra el dinero. "Varía" es para quien no tiene un sueldo fijo. */
+/** Sueldo fijo o ingreso que cambia. Lo respondido en cada uno se conserva al cambiar. */
+export const IncomeTypeField = ({ draft, update }: Pick<StepProps, 'draft' | 'update'>) => (
+  <SegmentedControl<IncomeType>
+    options={[
+      { value: 'FIJO', label: t('Ingreso fijo') },
+      { value: 'VARIABLE', label: t('Ingreso variable') },
+    ]}
+    value={draft.incomeType ?? 'FIJO'}
+    onChange={(incomeType) => update({ incomeType, ...(incomeType === 'FIJO' && { fixedIncome: { frequency: 'MENSUAL', ...draft.fixedIncome } }) })}
+  />
+);
+
+/** Cada cuánto entra el sueldo fijo. */
 export const HowOften = ({ draft, update }: Pick<StepProps, 'draft' | 'update'>) => {
   const f = draft.fixedIncome ?? {};
-  const value = draft.incomeType === 'VARIABLE' ? 'VARIA' : f.frequency;
-  const choose = (next: PayFrequency | 'VARIA') => {
-    if (next === value) return;
-    if (next === 'VARIA') return update({ incomeType: 'VARIABLE' });
-    // Al volver de "Varía" se conserva lo ya elegido; otra frecuencia tiene otros días.
-    const kept = next === f.frequency ? f : { amountCents: f.amountCents, payDays: next === 'SEMANAL' ? [] : undefined };
-    update({ incomeType: 'FIJO', fixedIncome: { ...kept, frequency: next } });
+  const choose = (next: PayFrequency) => {
+    if (next === f.frequency) return;
+    // Otra frecuencia tiene otros días.
+    update({ fixedIncome: { amountCents: f.amountCents, payDays: next === 'SEMANAL' ? [] : undefined, frequency: next } });
   };
   return (
     <Row gap={space.xs + 2} style={{ flexWrap: 'wrap' }}>
       {HOW_OFTEN.map((x) => (
         <View key={x.value} style={s.often}>
-          <Chip label={t(x.label)} selected={x.value === value} tight onPress={() => choose(x.value)} />
+          <Chip label={t(x.label)} selected={x.value === f.frequency} tight onPress={() => choose(x.value)} />
         </View>
       ))}
     </Row>
@@ -211,7 +220,7 @@ export const VariableFields = ({ draft, update, errors, today }: StepProps) => {
 };
 
 const s = StyleSheet.create({
-  // Los cuatro caben en una fila; con letra grande bajan a la siguiente.
+  // Caben en una fila; con letra grande bajan a la siguiente.
   often: { flexGrow: 1 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   half: { flexBasis: '45%', flexGrow: 1 },

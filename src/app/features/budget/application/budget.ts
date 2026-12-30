@@ -3,7 +3,7 @@ import { canAfford, type Affordability } from '@/app/features/budget/domain/affo
 import { computeDailyBudget, type DailyBudget, type DailyBudgetInputs, remainingToday } from '@/app/features/budget/domain/daily-budget';
 import { monthlySavingsTarget, pendingSavings } from '@/app/features/budget/domain/savings';
 import { addDays, addMonths, type LocalDate, limaToday, monthOf, startOfMonth } from '@/app/shared/domain/calendar';
-import { type FinancialProfile, payDatesBetween } from '@/app/features/budget/domain/financial-profile';
+import { type FinancialProfile, openingIncomeIn, payDatesBetween } from '@/app/features/budget/domain/financial-profile';
 import { assertAmount, type Cents } from '@/app/shared/domain/money';
 import { dayStatus, type DayStatus } from '@/app/features/budget/domain/traffic-light';
 import { ensureOccurrences } from '@/app/features/fixed-payments/application/fixed-occurrences';
@@ -26,9 +26,14 @@ export interface BudgetDeps {
 export interface SavingsStatus {
   monthTargetCents: Cents;
   setAsideThisMonthCents: Cents;
+  incomeThisMonthCents: Cents;
+  /** Lo apartado antes de hoy (ahorro y metas): lo que el monto del día ya descontó de lo que tienes. */
+  savedBeforeTodayCents: Cents;
   /** Lo que corresponde apartar ahora según lo cobrado. */
   pendingNowCents: Cents;
   totalSavedCents: Cents;
+  /** Lo que se puede retirar aquí: el ahorro que no es de una meta. */
+  generalCents: Cents;
 }
 
 export interface HomeData {
@@ -68,7 +73,7 @@ export const makeBudget = (deps: BudgetDeps) => {
     return {
       date,
       availableCents: profile.openingBalanceCents + net - savedTotal,
-      pendingSavingsCents: pendingSavings(profile, incomeMonth, savedMonth),
+      pendingSavingsCents: pendingSavings(profile, incomeMonth + openingIncomeIn(profile, month), savedMonth),
       pendingFixedCents: pendingFixed + pendingOwed,
       cushionCents: profile.cushionCents,
       daysToCover: window.days,
@@ -95,24 +100,31 @@ export const makeBudget = (deps: BudgetDeps) => {
   const savingsStatus = async (userId: number, profile: FinancialProfile, date: LocalDate): Promise<SavingsStatus> => {
     const month = monthOf(date);
     const tomorrow = addDays(date, 1);
-    const [income, savedMonth, savedTotal] = await Promise.all([
+    const [received, savedMonth, savedTotal, savedBeforeToday, general] = await Promise.all([
       ledger.incomeBetween(userId, startOfMonth(month), tomorrow),
       savings.monthlyBefore(userId, month, tomorrow),
       savings.totalBefore(userId, tomorrow),
+      savings.totalBefore(userId, date),
+      savings.generalTotal(userId),
     ]);
+    const income = received + openingIncomeIn(profile, month);
     return {
       monthTargetCents: monthlySavingsTarget(profile, income),
-      setAsideThisMonthCents: savedMonth,
+      setAsideThisMonthCents: Math.max(0, savedMonth),
+      incomeThisMonthCents: income,
       pendingNowCents: pendingSavings(profile, income, savedMonth),
       totalSavedCents: savedTotal,
+      savedBeforeTodayCents: savedBeforeToday,
+      generalCents: general,
     };
   };
 
   const salaryDue = async (userId: number, profile: FinancialProfile, date: LocalDate) => {
     if (!profile.fixedIncome) return null;
     const lastPay = payDatesBetween(profile.fixedIncome.schedule, addDays(date, -40), date).at(-1);
-    // Si el cobro fue antes de configurar, ya está dentro del saldo inicial.
-    if (!lastPay || lastPay <= profile.openingDate) return null;
+    // Si el cobro fue antes de configurar, ya está dentro del saldo inicial. El de ese mismo día, salvo que dijera que no.
+    if (!lastPay || lastPay < profile.openingDate) return null;
+    if (lastPay === profile.openingDate && profile.openingIncomeCents !== 0) return null;
     const { amountCents } = profile.fixedIncome;
     const [received, early] = await Promise.all([
       ledger.incomeBetween(userId, lastPay, addDays(date, 1)),

@@ -34,6 +34,10 @@ export interface SetupDraft {
   cushionCents?: Cents;
   /** Solo ingreso fijo: con ingreso variable el "dinero disponible hoy" ya es el saldo. */
   openingBalanceCents?: Cents;
+  /** Parte de lo que tiene hoy que ya es ahorro: queda separada y no se reparte entre los días. */
+  alreadySavedCents?: Cents;
+  /** Solo ingreso fijo: su último sueldo está dentro de lo que tiene hoy. */
+  hasLastSalary?: boolean;
   savings?: { mode: SavingsMode; value: number };
 }
 
@@ -75,6 +79,10 @@ export const profileEditSteps = (draft: SetupDraft): SetupStep[] => {
   return steps;
 };
 
+/** Lo que tiene hoy, según cómo recibe su dinero. */
+export const cashToday = (draft: SetupDraft): Cents | undefined =>
+  draft.incomeType === 'VARIABLE' ? draft.variableIncome?.availableCents : draft.openingBalanceCents;
+
 export type StepErrors = Partial<Record<string, DomainErrorCode>>;
 
 /** Próximo cobro: más allá de un año el presupuesto diario cae a 0 y se crean miles de vencimientos. */
@@ -82,6 +90,12 @@ const MAX_PAY_DATE_DAYS = 366;
 const payDateError = (date: LocalDate, from: LocalDate, today: LocalDate): DomainErrorCode | undefined => {
   if (!isValidLocalDate(date) || date < from) return 'FECHA_INVALIDA';
   return date > addDays(today, MAX_PAY_DATE_DAYS) ? 'FECHA_LEJANA' : undefined;
+};
+
+/** No puede tener ahorrado más de lo que tiene. */
+const alreadySavedError = (draft: SetupDraft): DomainErrorCode | undefined => {
+  const saved = draft.alreadySavedCents ?? 0;
+  return nonNegativeError(saved) ?? (saved > (cashToday(draft) ?? 0) ? 'SALDO_INSUFICIENTE' : undefined);
 };
 
 const percentError = (bp: number | undefined): DomainErrorCode | undefined =>
@@ -115,6 +129,7 @@ const validateVariableIncome = (draft: SetupDraft, today: LocalDate): StepErrors
     proximoCobro: estimated ? payDateError(estimated, addDays(today, 1), today) : undefined,
     promedio: v.referenceMonthlyCents == null ? undefined : amountError(v.referenceMonthlyCents),
     ahorro: percentError(v.savingsPercent),
+    ahorrado: alreadySavedError(draft),
   });
 };
 
@@ -160,7 +175,7 @@ export const validateStep = (step: SetupStep, draft: SetupDraft, today: LocalDat
     case 'COLCHON':
       return clean({ colchon: nonNegativeError(draft.cushionCents ?? -1) });
     case 'SALDO':
-      return clean({ saldo: nonNegativeError(draft.openingBalanceCents ?? -1) });
+      return clean({ saldo: nonNegativeError(draft.openingBalanceCents ?? -1), ahorrado: alreadySavedError(draft) });
     case 'META':
       return validateSavings(draft);
     case 'RESUMEN':
@@ -192,13 +207,13 @@ export const validatePage = (page: SetupPage, draft: SetupDraft, today: LocalDat
   const variable = draft.incomeType === 'VARIABLE';
   switch (page) {
     case 'INGRESO': {
-      const { disponible: _later, ...rest } = validateStep(variable ? 'INGRESO_VARIABLE' : 'INGRESO_FIJO', draft, today);
+      const { disponible: _later, ahorrado: _too, ...rest } = validateStep(variable ? 'INGRESO_VARIABLE' : 'INGRESO_FIJO', draft, today);
       return { ...validateStep('TIPO_INGRESO', draft, today), ...rest };
     }
     case 'PAGOS':
       return validateStep('PAGOS_FIJOS', draft, today);
     case 'SALDO':
-      return variable ? clean({ saldo: nonNegativeError(draft.variableIncome?.availableCents ?? -1) }) : validateStep('SALDO', draft, today);
+      return clean({ saldo: nonNegativeError(cashToday(draft) ?? -1), ahorrado: alreadySavedError(draft) });
     case 'NUMERO':
       return Object.assign({}, ...setupSteps(draft).map((step) => validateStep(step, draft, today))) as StepErrors;
   }
