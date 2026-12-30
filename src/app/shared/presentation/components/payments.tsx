@@ -25,8 +25,6 @@ export const PaymentForm = ({
   onPay: (cents: Cents) => Promise<unknown>;
   onDone: () => void;
 }) => {
-  // Sube al tocar un monto habitual, para que el campo se vuelva a llenar. Al escribir no cambia: perdería el foco.
-  const [fills, setFills] = useState(0);
   const [amount, setAmount] = useState<number | null>(options[0].cents);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -35,13 +33,10 @@ export const PaymentForm = ({
         <Choice
           options={options.map((o, i) => ({ value: String(i), label: `${o.label}: ${formatMoney(o.cents)}` }))}
           value={String(options.findIndex((o) => o.cents === amount))}
-          onChange={(v) => {
-            setFills(fills + 1);
-            setAmount(options[Number(v)].cents);
-          }}
+          onChange={(v) => setAmount(options[Number(v)].cents)}
         />
       )}
-      <CentsInput key={fills} label={t('Monto')} cents={amount} onCents={setAmount} hint={hint} />
+      <CentsInput label={t('Monto')} cents={amount} onCents={setAmount} hint={hint} />
       <ErrorText text={error} />
       <SaveButton
         label={label(formatMoney(Math.max(0, amount ?? 0)))}

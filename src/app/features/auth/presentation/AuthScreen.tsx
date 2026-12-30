@@ -22,7 +22,7 @@ import { passwordChecks } from './password-checks';
 
 type Mode = 'login' | 'register';
 type Field = 'username' | 'password' | 'form';
-type Errors = Partial<Record<Field, string>>;
+type Errors = Partial<Record<Field | 'repeat', string>>;
 
 /** Errores cortos, junto al campo que los causa. */
 const SHORT: Record<string, { field: Field; text: string }> = {
@@ -93,8 +93,10 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
   const [busy, setBusy] = useState(false);
   const [focus, setFocus] = useState<'username' | 'password' | null>(null);
   const isRegister = mode === 'register';
-  // Al crear la clave se ve lo que se escribe: por eso no se pide repetirla.
-  const [revealed, setRevealed] = useState(isRegister);
+  // Se escribe oculta y no se puede recuperar: por eso, al crearla, se repite.
+  const [repeat, setRepeat] = useState('');
+  const [revealed, setRevealed] = useState(false);
+  const repeatRef = useRef<TextInputInstance>(null);
   const [startled, setStartled] = useState<number | null>(null);
   const passwordRef = useRef<TextInputInstance>(null);
   const [typing, setTyping] = useState(false);
@@ -151,7 +153,8 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
     if (busy) return;
     setRestoring(withBackup);
     setMode(next);
-    setRevealed(next === 'register');
+    setRevealed(false);
+    setRepeat('');
     setErrors({});
   };
   const back = () => (mode !== initialMode ? switchMode(initialMode) : router.canGoBack() ? router.back() : switchMode(isRegister ? 'login' : 'register'));
@@ -159,6 +162,7 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
   const submit = async () => {
     // El botón nunca está deshabilitado: si falta algo, se dice qué.
     if (!username.trim() || !password) return fail({ form: isRegister ? t('Completa tu usuario y las tres reglas') : t('Completa tu usuario y tu contraseña') });
+    if (isRegister && passOk && repeat !== password) return fail({ repeat: t('No coincide con la contraseña') });
     setBusy(true);
     setErrors({});
     try {
@@ -240,20 +244,38 @@ export const AuthScreen = ({ mode: initialMode }: { mode: Mode }) => {
                   error={errors.password}
                   editable={!busy}
                   secureTextEntry
-                  visible={isRegister}
                   onReveal={setRevealed}
                   autoCapitalize="none"
                   autoCorrect={false}
                   autoComplete={isRegister ? 'new-password' : 'current-password'}
                   textContentType={isRegister ? 'newPassword' : 'password'}
-                  returnKeyType="done"
-                  submitBehavior="blurAndSubmit"
-                  onSubmitEditing={() => void submit()}
+                  returnKeyType={isRegister ? 'next' : 'done'}
+                  submitBehavior={isRegister ? 'submit' : 'blurAndSubmit'}
+                  onSubmitEditing={() => (isRegister ? repeatRef.current?.focus() : void submit())}
                 />
               </Animated.View>
               {isRegister ? (
                 <Animated.View key="register" entering={swap} style={{ gap: space.lg }}>
                   <PasswordRules checks={checks} />
+                  <TextField
+                    ref={repeatRef}
+                    label={t('Repite la contraseña')}
+                    icon="lock-check-outline"
+                    value={repeat}
+                    onChangeText={edit(setRepeat)}
+                    onFocus={() => setFocus('password')}
+                    onBlur={() => setFocus(null)}
+                    error={errors.repeat ?? (repeat !== '' && repeat.length >= password.length && repeat !== password ? t('No coincide con la contraseña') : undefined)}
+                    editable={!busy}
+                    secureTextEntry
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete="new-password"
+                    textContentType="newPassword"
+                    returnKeyType="done"
+                    submitBehavior="blurAndSubmit"
+                    onSubmitEditing={() => void submit()}
+                  />
                   {/* Aviso único: no hay servidor, así que no hay recuperación. */}
                   <Row style={{ alignItems: 'flex-start' }}>
                     <Icon name="cellphone-lock" size={22} color={c.textMuted} />

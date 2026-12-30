@@ -44,14 +44,17 @@ export const WhatIsInside = ({ draft, update, errors, today }: StepProps) => {
       </ListGroup>
       <ErrorText text={errorFor(errors, 'ahorrado')} />
       <AmountSheet
-        optional
         visible={asking}
         title={t('¿Cuánto ya es ahorro?')}
-        cents={saved}
+        value={saved || null}
         max={cashToday(draft)}
         onClose={() => setAsking(false)}
         onPick={(cents) => {
           update({ alreadySavedCents: cents || undefined });
+          setAsking(false);
+        }}
+        onEmpty={() => {
+          update({ alreadySavedCents: undefined });
           setAsking(false);
         }}
       />

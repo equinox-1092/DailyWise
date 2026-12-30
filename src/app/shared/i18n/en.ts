@@ -171,7 +171,6 @@ export const en: Record<string, string> = {
     'Adds 10,000 transactions dated before your opening balance: they show in the history but do not change your balance or budget.',
   'Generar 10 000 movimientos': 'Generate 10,000 transactions',
   'El máximo es S/ 1,000,000.00.': 'The maximum is S/ 1,000,000.00.',
-  'Solo números y hasta 2 decimales.': 'Numbers only, up to 2 decimals.',
   'Usa una fecha desde el 01/01/2000.': 'Use a date from 01/01/2000 on.',
   'Usa una fecha dentro del próximo año.': 'Use a date within the next year.',
   'Esa categoría ya no está disponible. Elige otra.': 'That category is no longer available. Choose another.',
@@ -836,6 +835,7 @@ export const en: Record<string, string> = {
   'Hoy cuenta solo la primera cuota': 'Only the first installment counts today',
   'Te quedarían {amount}': 'You would have {amount} left',
   'Usar este monto': 'Use this amount',
+  'Usar este número': 'Use this number',
   '¿Cuánto fue?': 'How much was it?',
 
   // Escanear
