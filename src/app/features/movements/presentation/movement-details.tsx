@@ -5,7 +5,7 @@ import { pastDates } from '@/app/shared/domain/date-wheel';
 import { INSTALLMENTS_MAX, installmentCents } from '@/app/features/cards/domain/credit-card';
 import type { Necessity, PaymentMethod } from '@/app/features/movements/domain/movement';
 import { t } from '@/app/shared/i18n';
-import { Choice, TextField } from '@/app/shared/presentation/components/inputs';
+import { Choice, NumberField, TextField } from '@/app/shared/presentation/components/inputs';
 import { DateSheet } from '@/app/shared/presentation/components/date-wheel';
 import { ErrorText } from '@/app/shared/presentation/components/feedback';
 import { AppText, Chip, ListRow, type Tone, Wrap } from '@/app/shared/presentation/components/primitives';
@@ -89,12 +89,12 @@ export const MovementDetails = ({
     <>
       <MethodPicker method={value.paymentMethod} cardId={value.cardId ?? null} isExpense={isExpense} onChange={(paymentMethod, cardId) => onChange({ paymentMethod, cardId })} />
       {isExpense && value.paymentMethod === 'CREDITO' && value.cardId != null && (
-        <TextField
+        <NumberField
+          unit="n"
+          max={INSTALLMENTS_MAX}
           label={t('Cuotas')}
-          keyboardType="number-pad"
-          maxLength={2}
-          value={installments > 0 ? String(installments) : ''}
-          onChangeText={(text) => onChange({ installments: Number(text.replace(/\D/g, '')) })}
+          value={installments}
+          onValue={(n) => onChange({ installments: n || 1 })}
           hint={
             installments > 1 && installments <= INSTALLMENTS_MAX && amountCents >= installments
               ? t('{n} pagos de unos {amount}', { n: installments, amount: formatMoney(installmentCents(amountCents, installments, 1)) })

@@ -1,56 +1,72 @@
 import { useState } from 'react';
-import { parseAmountInput } from '@/app/shared/domain/money';
+import { MAX_AMOUNT_CENTS, parseAmountInput, parsePercentInput } from '@/app/shared/domain/money';
 import { t } from '@/app/shared/i18n';
-import { centsToInput, formatMoney, together, typedMoney } from '@/app/shared/presentation/format/format';
+import { centsToInput, formatMoney, formatPercent, together, typedMoney } from '@/app/shared/presentation/format/format';
 import { useTheme } from '@/app/shared/presentation/theme/tokens';
 import { AmountKeypad, applyKey } from './amount-keypad';
 import { BigAmount } from './day-ring';
 import { ErrorText, Sheet } from './feedback';
-import { Button } from './primitives';
+import { AppText, Button } from './primitives';
 
-/** Se monta al abrir la hoja: siempre empieza con el monto actual. */
-const Body = ({ cents, max, optional, onPick }: { cents: number; max?: number; optional?: boolean; onPick: (cents: number) => void }) => {
+/** Qué se escribe: soles (en céntimos), un porcentaje (en puntos básicos) o una cantidad entera. */
+export type NumberUnit = 'S/' | '%' | 'n';
+export const UNITS = {
+  'S/': { parse: parseAmountInput, input: centsToInput, show: formatMoney, max: MAX_AMOUNT_CENTS },
+  '%': { parse: parsePercentInput, input: (bp: number | null) => (bp === null ? '' : String(bp / 100)), show: formatPercent, max: 10_000 },
+  n: { parse: (text: string) => (/^\d+$/.test(text) ? Number(text) : null), input: (n: number | null) => (n === null ? '' : String(n)), show: String, max: 999 },
+} as const;
+
+type Props = {
+  value: number | null;
+  unit?: NumberUnit;
+  max?: number;
+  onPick: (value: number) => void;
+  /** Si se puede dejar vacío, qué hacer. Sin esto, hay que escribir más que 0. */
+  onEmpty?: () => void;
+};
+
+/** Se monta al abrir la hoja: siempre empieza con el número actual. */
+const Body = ({ value, unit = 'S/', max, onPick, onEmpty }: Props) => {
   const c = useTheme();
-  const [text, setText] = useState(centsToInput(cents || null));
-  // La primera tecla reemplaza el monto que había; borrar lo corrige desde el final.
+  const { parse, input, show, max: top } = UNITS[unit];
+  const [text, setText] = useState(input(value));
+  // La primera tecla reemplaza el número que había; borrar lo corrige desde el final.
   const [fresh, setFresh] = useState(true);
-  const next = parseAmountInput(text) ?? 0;
-  const over = max !== undefined && next > max;
+  const next = parse(text);
+  const limit = max ?? top;
+  // Un porcentaje mayor que 100 no se puede leer: también es pasarse.
+  const over = text !== '' && (next === null || next > limit);
+  const color = text ? c.text : c.textMuted;
   return (
     <>
-      <BigAmount text={typedMoney(text)} color={text ? c.text : c.textMuted} live />
-      <ErrorText text={over ? together(t('El máximo es {amount}', { amount: formatMoney(max) })) : null} />
+      {unit === 'S/' ? (
+        <BigAmount text={typedMoney(text)} color={color} live />
+      ) : (
+        <AppText variant="display" money color={color} accessibilityLiveRegion="polite" style={{ textAlign: 'center' }}>
+          {`${text || '0'}${unit === '%' ? ' %' : ''}`}
+        </AppText>
+      )}
+      <ErrorText text={over ? together(t('El máximo es {amount}', { amount: show(limit) })) : null} />
       <AmountKeypad
+        integer={unit === 'n'}
         onKey={(key) => {
           setText((x) => applyKey(fresh && /[\d.]/.test(key) ? '' : x, key));
           setFresh(false);
         }}
       />
-      <Button label={t('Usar este monto')} icon="check" disabled={over || (next <= 0 && !optional)} onPress={() => onPick(next)} />
+      <Button
+        label={unit === 'S/' ? t('Usar este monto') : t('Usar este número')}
+        icon="check"
+        disabled={over || (!onEmpty && !next)}
+        onPress={() => (next === null ? onEmpty?.() : onPick(next))}
+      />
     </>
   );
 };
 
-/** Corregir un monto ya escrito, con el mismo teclado que al registrar. */
-export const AmountSheet = ({
-  visible,
-  title,
-  cents,
-  max,
-  optional,
-  onPick,
-  onClose,
-}: {
-  visible: boolean;
-  title?: string;
-  cents: number;
-  max?: number;
-  /** Se puede dejar vacío: entrega 0. */
-  optional?: boolean;
-  onPick: (cents: number) => void;
-  onClose: () => void;
-}) => (
+/** Escribir o corregir un número con el teclado de la app. */
+export const AmountSheet = ({ visible, title, onClose, ...body }: Props & { visible: boolean; title?: string; onClose: () => void }) => (
   <Sheet visible={visible} onClose={onClose} title={title ?? t('¿Cuánto fue?')}>
-    <Body cents={cents} max={max} optional={optional} onPick={onPick} />
+    <Body {...body} />
   </Sheet>
 );

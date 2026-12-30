@@ -213,7 +213,7 @@ export const CompleteScreen = () => {
 
       <AmountSheet
         visible={typing}
-        cents={draft.amountCents}
+        value={draft.amountCents || null}
         onClose={() => setTyping(false)}
         onPick={(amountCents) => {
           setTyping(false);

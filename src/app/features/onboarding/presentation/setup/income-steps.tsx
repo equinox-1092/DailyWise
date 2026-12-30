@@ -3,11 +3,11 @@ import { StyleSheet, View } from 'react-native';
 import { type IncomeType, nextPayDateAfter, type PayFrequency } from '@/app/features/budget/domain/financial-profile';
 import { addDays, dayOfMonth, type LocalDate } from '@/app/shared/domain/calendar';
 import { nextDates } from '@/app/shared/domain/date-wheel';
-import { parsePercentInput } from '@/app/shared/domain/money';
+import { MAX_SAVINGS } from '@/app/features/onboarding/domain/setup-draft';
 import { msg, t } from '@/app/shared/i18n';
 import { DateField, DayField } from '@/app/shared/presentation/components/date-wheel';
 import { ErrorText } from '@/app/shared/presentation/components/feedback';
-import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
+import { CentsInput, NumberField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Chip, Press, Row } from '@/app/shared/presentation/components/primitives';
 import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
 import { longDate, weekdayShort } from '@/app/shared/presentation/format/format';
@@ -193,15 +193,7 @@ export const VariableFields = ({ draft, update, errors, today }: StepProps) => {
         </View>
       </Row>
       {other && (
-        <TextField
-          label={t('Porcentaje')}
-          icon="percent-outline"
-          keyboardType="decimal-pad"
-          placeholder="12"
-          defaultValue={share >= 0 ? String(share / 100) : ''}
-          onChangeText={(text) => setVar({ savingsPercent: parsePercentInput(text) ?? -1 })}
-          error={errorFor(errors, 'ahorro')}
-        />
+        <NumberField unit="%" max={MAX_SAVINGS} label={t('Porcentaje')} value={share} onValue={(v) => setVar({ savingsPercent: v ?? -1 })} error={errorFor(errors, 'ahorro')} />
       )}
       <DateField
         label={t('Próximo cobro (opcional)')}

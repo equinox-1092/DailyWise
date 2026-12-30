@@ -1,13 +1,12 @@
 import { type ReactNode, type Ref, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, type TextInputInstance, type TextInputProps, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, TextInput, type TextInputInstance, type TextInputProps, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { cleanAmountText, MAX_AMOUNT_CENTS, parseAmountInput } from '@/app/shared/domain/money';
 import { t } from '@/app/shared/i18n';
-import { errorMessage } from '@/app/shared/presentation/format/error-messages';
-import { centsToInput } from '@/app/shared/presentation/format/format';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
 import { easeOut, font, layout, motion, radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
-import { AppText, Chip, Icon, type IconName, type Tone, useTextStyle, Wrap } from './primitives';
+import { AmountSheet, type NumberUnit, UNITS } from './amount-sheet';
+import { ErrorText } from './feedback';
+import { AppText, Chip, Icon, type IconName, Press, type Tone, useTextStyle, Wrap } from './primitives';
 
 /**
  * Campo de texto con etiqueta visible y error debajo (no solo color: icono + texto).
@@ -23,7 +22,6 @@ export const TextField = ({
   right,
   ref,
   secureTextEntry,
-  visible = false,
   onReveal,
   editable = true,
   onFocus,
@@ -36,8 +34,7 @@ export const TextField = ({
   icon?: IconName;
   /** Unidad fija delante de lo escrito. El lector de pantalla la omite. */
   prefix?: string;
-  /** Contraseña que empieza a la vista (al crearla) y aviso de cada cambio del ojo. */
-  visible?: boolean;
+  /** Aviso de cada cambio del ojo. */
   onReveal?: (visible: boolean) => void;
   /** Botón al final del campo. */
   right?: ReactNode;
@@ -46,7 +43,7 @@ export const TextField = ({
   const c = useTheme();
   const text = useTextStyle('body');
   const [focused, setFocused] = useState(false);
-  const [hidden, setHidden] = useState(!visible);
+  const [hidden, setHidden] = useState(true);
   // El anillo de foco es una capa encima del borde: solo se anima su opacidad.
   const ring = useSharedValue(0);
   const ringStyle = useAnimatedStyle(() => ({ opacity: ring.get() }));
@@ -150,71 +147,85 @@ export const Checkbox = ({ label, checked, onChange }: { label: string; checked:
   );
 };
 
-/**
- * Monto en soles con teclado decimal. Devuelve céntimos (o null si está vacío o inválido).
- * Un carácter que no va en un monto (signo, letra, tercer decimal) no entra, y se explica debajo.
- */
-export const MoneyField = ({
-  label,
-  value,
-  onChange,
-  error,
-  hint,
-}: {
-  label: string;
-  value: string;
-  onChange: (text: string, cents: number | null) => void;
-  error?: string;
-  hint?: string;
-}) => {
-  const [rejected, setRejected] = useState(false);
-  const tooHigh = (parseAmountInput(value) ?? 0) > MAX_AMOUNT_CENTS;
+/** Se ve como un campo, pero al tocarlo abre una hoja. */
+export const PickerField = ({ label, text, placeholder, icon = 'calendar-blank-outline', error, hint, onPress }: { label: string; text?: string; placeholder: string; icon?: IconName; error?: string; hint?: string; onPress: () => void }) => {
+  const c = useTheme();
   return (
-    <TextField
-      label={label}
-      value={value}
-      onChangeText={(v) => {
-        const clean = cleanAmountText(v);
-        setRejected(clean === null);
-        if (clean !== null) onChange(clean, parseAmountInput(clean));
-      }}
-      keyboardType="decimal-pad"
-      prefix="S/"
-      placeholder="0.00"
-      error={rejected ? t('Solo números y hasta 2 decimales.') : tooHigh ? errorMessage('MONTO_MUY_ALTO') : error}
-      hint={hint}
-    />
+    <View style={{ gap: space.xs + 2 }}>
+      <AppText variant="label" color={error ? c.bad : c.text}>
+        {label}
+      </AppText>
+      <Press
+        accessibilityLabel={`${label}, ${text ?? placeholder}`}
+        accessibilityHint={error ?? hint}
+        onPress={() => {
+          Keyboard.dismiss();
+          onPress();
+        }}
+        style={[s.field, { backgroundColor: c.surface, borderColor: error ? c.bad : c.borderStrong }]}
+      >
+        <Icon name={icon} size={22} color={error ? c.bad : c.textMuted} />
+        <AppText variant="row" color={text ? c.text : c.textMuted} style={{ flex: 1 }}>
+          {text ?? placeholder}
+        </AppText>
+        <Icon name="chevron-down" size={22} color={c.textMuted} />
+      </Press>
+      {error ? (
+        <ErrorText text={error} />
+      ) : hint ? (
+        <AppText variant="caption" muted>
+          {hint}
+        </AppText>
+      ) : null}
+    </View>
   );
 };
 
-/** Monto con su texto local (permite escribir "12." sin perderlo). */
-export const CentsInput = ({
+const FIELD = {
+  'S/': { icon: 'cash', empty: 'S/ 0.00' },
+  '%': { icon: 'percent-outline', empty: '0 %' },
+  n: { icon: 'numeric', empty: '0' },
+} as const;
+
+/** Un número con el teclado de la app, igual en todas partes: el del teléfono queda para escribir texto. Vacío entrega null. */
+export const NumberField = ({
   label,
-  cents,
-  onCents,
+  unit,
+  value,
+  onValue,
+  icon = FIELD[unit].icon,
+  max,
   error,
   hint,
 }: {
   label: string;
-  cents: number | null | undefined;
-  onCents: (c: number | null) => void;
+  unit: NumberUnit;
+  value: number | null | undefined;
+  onValue: (value: number | null) => void;
+  icon?: IconName;
+  max?: number;
   error?: string;
   hint?: string;
 }) => {
-  const [text, setText] = useState(centsToInput(cents));
+  const [open, setOpen] = useState(false);
+  // Negativo marca un campo por llenar.
+  const current = value != null && value >= 0 ? value : null;
+  const done = (next: number | null) => {
+    setOpen(false);
+    onValue(next);
+  };
   return (
-    <MoneyField
-      label={label}
-      value={text}
-      error={error}
-      hint={hint}
-      onChange={(v, parsed) => {
-        setText(v);
-        onCents(v.trim() === '' ? null : (parsed ?? -1));
-      }}
-    />
+    <>
+      <PickerField label={label} icon={icon} text={current === null ? undefined : UNITS[unit].show(current)} placeholder={FIELD[unit].empty} error={error} hint={hint} onPress={() => setOpen(true)} />
+      <AmountSheet visible={open} title={label} unit={unit} value={current} max={max} onPick={done} onEmpty={() => done(null)} onClose={() => setOpen(false)} />
+    </>
   );
 };
+
+/** Monto en céntimos. */
+export const CentsInput = ({ cents, onCents, ...rest }: { label: string; cents: number | null | undefined; onCents: (c: number | null) => void; error?: string; hint?: string }) => (
+  <NumberField unit="S/" value={cents} onValue={onCents} {...rest} />
+);
 
 export function Choice<T extends string>({
   options,

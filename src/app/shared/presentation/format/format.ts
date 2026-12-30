@@ -49,6 +49,16 @@ export const parseDateInput = (text: string): LocalDate | null => {
   return `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}`;
 };
 
+/** Una tecla más en una fecha que se escribe solo con números: las barras se ponen solas. "0512" → "05/12/" */
+export const applyDateKey = (current: string, key: string): string => {
+  const digits = current.replace(/\D/g, '');
+  const next = key === 'CLEAR' ? '' : key === '⌫' ? digits.slice(0, -1) : (digits + key).slice(0, 8);
+  // Al borrar no se repone la barra del final: si no, nunca se podría pasar de ella.
+  const adding = next.length > digits.length;
+  const cut = (at: number) => next.length > at || (adding && next.length === at);
+  return `${next.slice(0, 2)}${cut(2) ? '/' : ''}${next.slice(2, 4)}${cut(4) ? '/' : ''}${next.slice(4)}`;
+};
+
 /** "Diciembre 2026" */
 export const monthLabel = (month: MonthKey): string => {
   const [y, m] = month.split('-').map(Number);

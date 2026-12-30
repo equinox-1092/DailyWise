@@ -268,7 +268,7 @@ export const ScanScreen = () => {
         </Animated.View>
       </Animated.View>
 
-      <AmountSheet visible={editing === 'monto'} cents={draft?.amountCents ?? 0} onClose={() => setEditing(null)} onPick={setAmount} />
+      <AmountSheet visible={editing === 'monto'} value={draft?.amountCents || null} onClose={() => setEditing(null)} onPick={setAmount} />
       <Sheet visible={editing === 'lugar'} onClose={() => setEditing(null)} title={isExpense ? t('¿Dónde fue?') : t('¿Quién te pagó?')}>
         <TextField label={isExpense ? t('Lugar') : t('Nombre')} value={draft?.description ?? ''} onChangeText={(description) => patch({ description }, 'lugar')} maxLength={DESCRIPTION_MAX} autoFocus />
         <Button label={t('Listo')} onPress={() => setEditing(null)} />

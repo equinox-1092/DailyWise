@@ -9,14 +9,14 @@ import { useAsync, useContainer } from '@/app/main/session/container-context';
 import { parseAmountInput } from '@/app/shared/domain/money';
 import type { TrafficLight } from '@/app/shared/domain/traffic-light';
 import { msg, t } from '@/app/shared/i18n';
-import { AmountKeypad, applyKey } from '@/app/shared/presentation/components/amount-keypad';
+import { applyKey, KeypadPanel, TypedAmount, useKeypad } from '@/app/shared/presentation/components/amount-keypad';
 import { CloseHeader } from '@/app/shared/presentation/components/BackHeader';
-import { BigAmount, DayRing } from '@/app/shared/presentation/components/day-ring';
+import { DayRing } from '@/app/shared/presentation/components/day-ring';
 import { ErrorText } from '@/app/shared/presentation/components/feedback';
 import { AppText, Button } from '@/app/shared/presentation/components/primitives';
 import { Robot, type RobotMood } from '@/app/shared/presentation/components/robot';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { formatMoney, typedMoney } from '@/app/shared/presentation/format/format';
+import { formatMoney } from '@/app/shared/presentation/format/format';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
 import { easeOut, motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { useGoBack } from '@/app/shared/presentation/use-go-back';
@@ -70,6 +70,7 @@ export const AffordScreen = () => {
   const [result, setResult] = useState<Affordability | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const keypad = useKeypad();
   const { width, height } = useWindowDimensions();
   const home = useAsync(() => budget.home(userId, profile), [budget, userId, profile]).data;
   const cents = parseAmountInput(amount) ?? 0;
@@ -115,7 +116,7 @@ export const AffordScreen = () => {
           ) : (
             <>
               <AppText muted>{t('Si gasto')}</AppText>
-              <BigAmount text={typedMoney(amount)} width={ring * 0.68} color={amount ? c.text : c.textMuted} live />
+              <TypedAmount typed={amount} width={ring * 0.68} keypad={keypad} />
               <AppText variant="note" muted money>
                 {home ? t('de {amount}', { amount: formatMoney(Math.max(0, home.remainingCents)) }) : ' '}
               </AppText>
@@ -142,7 +143,7 @@ export const AffordScreen = () => {
           </>
         ) : (
           <>
-            <AmountKeypad onKey={onKey} />
+            <KeypadPanel keypad={keypad} onKey={onKey} />
             <Button label={t('Preguntar')} onPress={check} loading={busy} />
           </>
         )}

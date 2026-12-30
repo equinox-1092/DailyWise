@@ -140,7 +140,7 @@ export const SavingsCard = ({ data, onSetAside, onWithdraw }: { data: HomeData; 
       <AmountSheet
         visible={taking}
         title={t('¿Cuánto quieres retirar?')}
-        cents={0}
+        value={null}
         max={v.generalCents}
         onClose={() => setTaking(false)}
         onPick={(cents) => {
@@ -204,7 +204,7 @@ const PayForm = ({
     <>
       <CentsInput
         label={t('Monto pagado')}
-        cents={occurrence.amountCents}
+        cents={amount}
         onCents={setAmount}
         hint={t('Si pagas más, el resto cuenta como gasto de hoy')}
       />
