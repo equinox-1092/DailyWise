@@ -15,29 +15,42 @@ export type RobotMood = 'feliz' | 'tranquilo' | 'duda' | 'celebra' | 'desesperad
 /** La hoja que se ve: la de una pose o la de la mirada. */
 type Layer = RobotMood | 'look';
 
-/** Cuadro completo del robot, en píxeles de las hojas. Ninguna hoja pasa de 2048 px de lado: Android la reduciría a la mitad. Cada una guarda solo su recorte (`box`): x, y, ancho y alto. */
+/**
+ * Cuadro completo del robot, en unidades del dibujo; cada hoja lo guarda entre 1.4 y 2.75 veces más grande, según dónde se ve.
+ * Ninguna hoja pasa de 2048 px de lado: Android la reduciría a la mitad. Cada una guarda solo su recorte (`box`): x, y, ancho y alto.
+ */
 const FULL = { w: 240, h: 294 };
 const RATIO = FULL.w / FULL.h;
 type RobotSheet = FrameSheet & { box: [number, number, number, number] };
-const sheet = (source: ImageSourcePropType, frames: number, columns: number, box: RobotSheet['box']): RobotSheet => ({
-  source, frames, columns, box, ratio: box[2] / box[3],
+const sheet = (source: ImageSourcePropType, frames: number, columns: number, box: RobotSheet['box'], more?: ImageSourcePropType): RobotSheet => ({
+  source, more, frames, columns, box, ratio: box[2] / box[3],
 });
 
-const YAW = { max: 42, step: 3.5, count: 25 };
-const PITCH = { max: 8, step: 8, count: 3 };
+type Range = { max: number; step: number; count: number };
+type Look = { yaw: Range; pitch: Range; sheet: RobotSheet };
 /** Mira hacia 25 lados × 3 alturas, con la pantalla apagada: los ojos se dibujan encima. */
-const LOOK = sheet(require('../../../../../assets/images/robot-look.webp'), YAW.count * PITCH.count, 11, [28, 11, 184, 266]);
+const LOOK: Look = {
+  yaw: { max: 42, step: 3.5, count: 25 },
+  pitch: { max: 8, step: 8, count: 3 },
+  sheet: sheet(require('../../../../../assets/images/robot-look.webp'), 75, 8, [28.89, 12.28, 182.03, 263.66], require('../../../../../assets/images/robot-look-2.webp')),
+};
+/** La mirada en grande, para el acceso: solo de lado y sin las piernas, que ahí tapa la hoja. Así cabe al doble de detalle. */
+const LOOK_LARGE: Look = {
+  yaw: { max: 38.5, step: 3.5, count: 23 },
+  pitch: { max: 0, step: 1, count: 1 },
+  sheet: sheet(require('../../../../../assets/images/robot-look-large.webp'), 23, 4, [30.16, 14.17, 179.53, 244.94], require('../../../../../assets/images/robot-look-large-2.webp')),
+};
 
 /**
  * Poses de cuerpo entero (`ms` por vuelta); los demás ánimos solo mueven la mirada. Cada una tiene su hoja, para
  * cargar solo la que se ve. Las rápidas van a 60 cuadros por segundo; las lentas, a 30: avanzan menos de un píxel por cuadro.
  */
 const POSE: Partial<Record<RobotMood, { sheet: RobotSheet; ms: number; mirrored: boolean }>> = {
-  celebra: { sheet: sheet(require('../../../../../assets/images/robot-celebrate.webp'), 25, 5, [10, 1, 220, 275]), ms: 800, mirrored: true },
-  desesperado: { sheet: sheet(require('../../../../../assets/images/robot-despair.webp'), 23, 6, [22, 14, 196, 262]), ms: 700, mirrored: true },
-  triste: { sheet: sheet(require('../../../../../assets/images/robot-sad.webp'), 48, 8, [28, 26, 184, 250]), ms: 1600, mirrored: false },
-  dormido: { sheet: sheet(require('../../../../../assets/images/robot-asleep.webp'), 41, 7, [28, 24, 184, 252]), ms: 2600, mirrored: true },
-  saluda: { sheet: sheet(require('../../../../../assets/images/robot-wave.webp'), 29, 6, [28, 12, 207, 264]), ms: 900, mirrored: true },
+  celebra: { sheet: sheet(require('../../../../../assets/images/robot-celebrate.webp'), 25, 5, [10.81, 2.7, 218.3, 271.7]), ms: 800, mirrored: true },
+  desesperado: { sheet: sheet(require('../../../../../assets/images/robot-despair.webp'), 23, 6, [23.64, 14.99, 192.54, 259.41]), ms: 700, mirrored: true },
+  triste: { sheet: sheet(require('../../../../../assets/images/robot-sad.webp'), 48, 6, [29.83, 27.66, 180.63, 246.27], require('../../../../../assets/images/robot-sad-2.webp')), ms: 1600, mirrored: false },
+  dormido: { sheet: sheet(require('../../../../../assets/images/robot-asleep.webp'), 41, 6, [29.83, 25.49, 180.63, 248.44], require('../../../../../assets/images/robot-asleep-2.webp')), ms: 2600, mirrored: true },
+  saluda: { sheet: sheet(require('../../../../../assets/images/robot-wave.webp'), 29, 5, [29.96, 13.2, 203.62, 260.99], require('../../../../../assets/images/robot-wave-2.webp')), ms: 900, mirrored: true },
 };
 /** La pose se repite unas vueltas y se queda quieta: no distrae ni gasta batería. */
 const LOOPS = 4;
@@ -48,7 +61,7 @@ const BLINK_MS = 130;
 const SHUT = 0.12;
 const EYE = '#A8F0E4';
 
-const toStep = (deg: number, { max, step, count }: typeof PITCH): number => {
+const toStep = (deg: number, { max, step, count }: Range): number => {
   'worklet';
   return Math.min(count - 1, Math.max(0, Math.round((deg + max) / step)));
 };
@@ -59,17 +72,17 @@ const soft = (v: number, max: number): number => {
   return Math.abs(v) <= max ? v : Math.sign(v) * (max + rubberband(Math.abs(v) - max, max / 2));
 };
 
-type EyeProps = { side: -1 | 1; height: number; yaw: SharedValue<number>; pitch: SharedValue<number>; blink: SharedValue<number>; mood: RobotMood; shy: boolean };
+type EyeProps = { side: -1 | 1; height: number; yaw: SharedValue<number>; pitch: SharedValue<number>; blink: SharedValue<number>; mood: RobotMood; shy: boolean; look: Look };
 
 /** Ojo sobre la pantalla del robot: la misma proyección con la que se dibujó la hoja, en el ángulo del cuadro visible. */
-const Eye = ({ side, height, yaw, pitch, blink, mood, shy }: EyeProps) => {
+const Eye = ({ side, height, yaw, pitch, blink, mood, shy, look }: EyeProps) => {
   const k = height / 330;
   const happy = !shy && (mood === 'feliz' || mood === 'celebra');
   const w = (happy ? 21 : 15) * k;
   const h = (happy ? 14 : mood === 'duda' && side === 1 ? 14 : 26) * k;
   const style = useAnimatedStyle(() => {
-    const ya = (Math.min(YAW.max, Math.max(-YAW.max, yaw.get())) * Math.PI) / 180;
-    const pi = ((toStep(pitch.get(), PITCH) * PITCH.step - PITCH.max) * Math.PI) / 180;
+    const ya = (Math.min(look.yaw.max, Math.max(-look.yaw.max, yaw.get())) * Math.PI) / 180;
+    const pi = ((toStep(pitch.get(), look.pitch) * look.pitch.step - look.pitch.max) * Math.PI) / 180;
     const tilt = (8 * Math.PI) / 180;
     const x = side * 0.33;
     const y1 = 0.02 * Math.cos(pi) - 0.765 * Math.sin(pi);
@@ -124,14 +137,17 @@ interface RobotProps {
   yaw?: number;
   /** Cierra los ojos: no mira lo que se escribe. */
   shy?: boolean;
+  /** En grande, con las piernas tapadas por la pantalla. Solo para los ánimos sin pose. */
+  large?: boolean;
 }
 
 /** El mismo robot donde no hay navegación (el bloqueo). `focused`: se ve la pantalla que lo lleva. */
-export const RobotBody = ({ mood, height, yaw: gaze, shy = false, focused }: RobotProps & { focused: boolean }) => {
+export const RobotBody = ({ mood, height, yaw: gaze, shy = false, large = false, focused }: RobotProps & { focused: boolean }) => {
   const reduce = useReduceMotion();
   const pose = POSE[mood];
+  const look = large ? LOOK_LARGE : LOOK;
   const [plays, setPlays] = useState(0);
-  // La hoja de la mirada pesa unos 15 MB en memoria: con una pose encima, solo se carga al tocar el robot.
+  // La hoja de la mirada pesa unos 30 MB en memoria: con una pose encima, solo se carga al tocar el robot.
   const [touched, setTouched] = useState(false);
   const [lookReady, setLookReady] = useState(false);
   // Lo último que terminó de cargar. Sigue a la vista hasta que carga lo nuevo: sin él, el robot parpadearía.
@@ -185,8 +201,8 @@ export const RobotBody = ({ mood, height, yaw: gaze, shy = false, focused }: Rob
   const lookAt = (x: number, y: number) => {
     'worklet';
     // Con resorte: gira hacia el dedo en vez de saltar a él.
-    yaw.set(withSpring(soft(((x - (height * RATIO) / 2) / height) * 60, YAW.max), spring.follow));
-    pitch.set(withSpring(soft(((y - height * 0.35) / height) * 40, PITCH.max), spring.follow));
+    yaw.set(withSpring(soft(((x - (height * RATIO) / 2) / height) * 60, look.yaw.max), spring.follow));
+    pitch.set(withSpring(soft(((y - height * 0.35) / height) * 40, look.pitch.max), spring.follow));
   };
   const gesture = Gesture.Race(
     // Solo de lado: hacia arriba o abajo se desplaza la pantalla.
@@ -209,10 +225,10 @@ export const RobotBody = ({ mood, height, yaw: gaze, shy = false, focused }: Rob
   );
 
   // Dos cuadros vecinos, uno encima del otro: la cabeza gira de corrido y no de ángulo en ángulo.
-  const lookRow = useDerivedValue(() => toStep(pitch.get(), PITCH) * YAW.count + 0.5);
-  const lookFrom = useDerivedValue(() => (lookRow.get() + blendAt(yaw.get(), YAW).from) / LOOK.frames);
-  const lookTo = useDerivedValue(() => (lookRow.get() + blendAt(yaw.get(), YAW).to) / LOOK.frames);
-  const lookMix = useAnimatedStyle(() => ({ opacity: blendAt(yaw.get(), YAW).mix }));
+  const lookRow = useDerivedValue(() => toStep(pitch.get(), look.pitch) * look.yaw.count + 0.5);
+  const lookFrom = useDerivedValue(() => (lookRow.get() + blendAt(yaw.get(), look.yaw).from) / look.sheet.frames);
+  const lookTo = useDerivedValue(() => (lookRow.get() + blendAt(yaw.get(), look.yaw).to) / look.sheet.frames);
+  const lookMix = useAnimatedStyle(() => ({ opacity: blendAt(yaw.get(), look.yaw).mix }));
   const body = useAnimatedStyle(() => ({ transform: [{ translateY: hop.get() * height * 0.07 }] }));
   // La mirada tapa la pose solo mientras el dedo la mueve.
   const lookLayer = useAnimatedStyle(() => ({ opacity: shown !== 'look' && !(looking.get() && lookReady) ? 0 : 1 }));
@@ -223,7 +239,7 @@ export const RobotBody = ({ mood, height, yaw: gaze, shy = false, focused }: Rob
         {(layers.includes('look') || touched) && (
           <Animated.View style={[StyleSheet.absoluteFill, lookLayer]}>
             <RobotFrames
-              of={LOOK}
+              of={look.sheet}
               height={height}
               progress={lookFrom}
               onReady={() => {
@@ -232,10 +248,10 @@ export const RobotBody = ({ mood, height, yaw: gaze, shy = false, focused }: Rob
               }}
             />
             <Animated.View style={[StyleSheet.absoluteFill, lookMix]}>
-              <RobotFrames of={LOOK} height={height} progress={lookTo} />
+              <RobotFrames of={look.sheet} height={height} progress={lookTo} />
             </Animated.View>
-            <Eye side={-1} {...{ height, yaw, pitch, blink, mood, shy }} />
-            <Eye side={1} {...{ height, yaw, pitch, blink, mood, shy }} />
+            <Eye side={-1} {...{ height, yaw, pitch, blink, mood, shy, look }} />
+            <Eye side={1} {...{ height, yaw, pitch, blink, mood, shy, look }} />
           </Animated.View>
         )}
         {layers.map(
