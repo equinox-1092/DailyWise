@@ -16,6 +16,14 @@ export const brand = {
   paper: '#FFFFFF',
 } as const;
 
+/** La medalla del mes: oro y la cinta de la marca. No cambia con el tema. */
+export const medal = {
+  gold: ['#FFD98A', brand.flame],
+  edge: '#B86A00',
+  star: '#FFFFFF',
+  ribbon: [brand.tealBright, brand.teal],
+} as const;
+
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, page: 20, xl: 24, xxl: 32 } as const;
 export const radius = { sm: 8, md: 12, control: 16, lg: 20, xl: 24, sheet: 28, hero: 32, pill: 999 } as const;
 
@@ -95,6 +103,16 @@ export const entry = {
   flameMs: 400,
   hold: 1050,
   exitMs: 650, // se entra por el hueco de la D
+} as const;
+
+/** Al abrir Racha (ms), una cosa detrás de otra: los días, el número y, si se acaba de ganar, la medalla. */
+export const streakIntro = {
+  daysAt: 150,
+  dayStep: 60,
+  countAt: 570, // con el último día
+  medalAt: 1100, // el número ya llegó
+  flipMs: 520,
+  shineMs: 700,
 } as const;
 
 /** Animación de carga (ms). */

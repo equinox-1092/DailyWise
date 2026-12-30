@@ -20,7 +20,7 @@ const looks = (c: Palette) =>
 
 const LABEL = { bien: msg('Dentro del límite'), salvo: msg('Día salvado'), paso: msg('Te pasaste'), nada: msg('Sin registro'), hoy: msg('Hoy') };
 
-const kindOf = (d: DayResult): keyof typeof LABEL => (d.protected ? 'salvo' : d.outcome === 'CUMPLIDO' ? 'bien' : d.outcome === 'EXCEDIDO' ? 'paso' : 'nada');
+export const kindOf = (d: DayResult): Exclude<keyof typeof LABEL, 'hoy'> => (d.protected ? 'salvo' : d.outcome === 'CUMPLIDO' ? 'bien' : d.outcome === 'EXCEDIDO' ? 'paso' : 'nada');
 
 /** Casillas vacías antes del día 1 (la semana empieza el lunes). */
 const leadingBlanks = (month: MonthKey) => {

@@ -2,7 +2,7 @@
   "expo": {
     "name": "DailyWise",
     "slug": "DailyWise",
-    "version": "1.11.8",
+    "version": "1.13.13",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "dailywise",
@@ -22,7 +22,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.dailywise.app",
-      "versionCode": 14,
+      "versionCode": 21,
       "allowBackup": false
     },
     "plugins": [

@@ -209,12 +209,19 @@ export const HomeScreen = () => {
                 () => savings.withdraw(userId, cents),
               )
             }
+            onWithdraw={(cents) =>
+              run(
+                () => savings.withdraw(userId, cents),
+                t('Retiraste {amount}.', { amount: money(cents) }),
+                () => savings.setAside(userId, profile, cents),
+              )
+            }
           />
         </View>
       </Animated.ScrollView>
       <CompactBar y={y} data={home} />
 
-      <BreakdownSheet budget={home.budget} visible={explaining} onClose={() => setExplaining(false)} />
+      <BreakdownSheet budget={home.budget} savedCents={home.savings.savedBeforeTodayCents} visible={explaining} onClose={() => setExplaining(false)} />
       <PaySheet
         occurrence={paying}
         payment={data.payments.find((p) => p.id === paying?.fixedPaymentId)}

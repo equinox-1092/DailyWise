@@ -24,6 +24,8 @@ export interface Prefs {
   readNotices: Record<number, string[]>;
   /** Última racha mostrada por usuario: se celebra solo cuando sube. */
   streakSeen: Record<number, number>;
+  /** Mes de la última medalla que se vio abrirse, por usuario. */
+  medalSeen: Record<number, string>;
   /** Pide la huella para entrar, por usuario. */
   bioLock: Record<number, boolean>;
   /** Foto de perfil por usuario: nombre del archivo. */
@@ -44,6 +46,7 @@ const DEFAULTS: Prefs = {
   askedNotices: false,
   readNotices: {},
   streakSeen: {},
+  medalSeen: {},
   bioLock: {},
   photo: {},
   hideAmounts: false,
@@ -79,8 +82,8 @@ export const setPrefs = (patch: Partial<Prefs>) => {
 /** Olvida lo de una cuenta borrada. SQLite puede dar su número a la siguiente, que heredaría sus avisos leídos y su racha. */
 export const forgetUser = (userId: number) => {
   const without = <T,>({ [userId]: _removed, ...rest }: Record<number, T>): Record<number, T> => rest;
-  const { lastBackup, readNotices, streakSeen, bioLock, photo } = usePrefs.getState();
-  setPrefs({ lastBackup: without(lastBackup), readNotices: without(readNotices), streakSeen: without(streakSeen), bioLock: without(bioLock), photo: without(photo), hasAccount: false });
+  const { lastBackup, readNotices, streakSeen, medalSeen, bioLock, photo } = usePrefs.getState();
+  setPrefs({ lastBackup: without(lastBackup), readNotices: without(readNotices), streakSeen: without(streakSeen), medalSeen: without(medalSeen), bioLock: without(bioLock), photo: without(photo), hasAccount: false });
 };
 
 /** El ajuste de la app o el del sistema. El hook de Reanimated solo conoce el del sistema. */

@@ -50,6 +50,8 @@ export const profileSchema = z
     cushionCents: nonNegative,
     openingBalanceCents: signed,
     openingDate: date,
+    // No existe en perfiles anteriores a la 1.13.
+    openingIncomeCents: nonNegative.optional(),
   })
   .refine((p) => (p.incomeType === 'FIJO' ? p.fixedIncome !== null && p.variableIncome === null : p.variableIncome !== null && p.fixedIncome === null), 'tipo de ingreso')
   .refine((p) => {

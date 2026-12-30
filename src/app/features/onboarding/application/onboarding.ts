@@ -1,4 +1,4 @@
-import { addDays, dateInMonth, diffDays, type LocalDate, limaToday, monthOf, startOfWeek } from '@/app/shared/domain/calendar';
+import { addDays, dateInMonth, diffDays, type LocalDate, limaToday, monthOf, startOfMonth, startOfWeek } from '@/app/shared/domain/calendar';
 import { DEFAULT_CATEGORIES } from '@/app/features/categories/domain/category';
 import { type FinancialProfile, payDatesBetween } from '@/app/features/budget/domain/financial-profile';
 import type { Due } from '@/app/shared/domain/due';
@@ -16,7 +16,7 @@ import { ensureOccurrences } from '@/app/features/fixed-payments/application/fix
 import { msg, t } from '@/app/shared/i18n';
 import type { Notifier, Reminder, ReminderChoices } from './ports';
 import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
-import type { LedgerRepository, ProfileRepository } from '@/app/features/budget/domain/repositories';
+import type { LedgerRepository, ProfileRepository, SavingsRepository } from '@/app/features/budget/domain/repositories';
 import type { CategoryRepository } from '@/app/features/categories/domain/category-repository';
 import type { FixedPaymentRepository } from '@/app/features/fixed-payments/domain/fixed-payment-repository';
 import type { SetupRepository } from '@/app/features/onboarding/domain/setup-repository';
@@ -33,6 +33,7 @@ export interface OnboardingDeps {
   categories: CategoryRepository;
   fixedPayments: FixedPaymentRepository;
   ledger: LedgerRepository;
+  savings: SavingsRepository;
   /** Días marcados con "Hoy no gasté". Lo provee el contexto streaks. */
   noSpendDays: (userId: number, from: LocalDate, to: LocalDate) => Promise<LocalDate[]>;
   /** Tarjetas y deudas por pagar o cobrar hasta `until`. */
@@ -91,7 +92,7 @@ export const profileToDraft = (p: FinancialProfile, today: LocalDate): SetupDraf
 
 /** Registro inicial: tutorial, configuración guiada, cambio de perfil, ayudas y recordatorios. */
 export const makeOnboarding = (deps: OnboardingDeps) => {
-  const { clock, profiles, setup, categories, fixedPayments, ledger, noSpendDays, dues, notifier, reminderChoices, lastBackup, uow } = deps;
+  const { clock, profiles, setup, categories, fixedPayments, ledger, savings, noSpendDays, dues, notifier, reminderChoices, lastBackup, uow } = deps;
   const today = () => limaToday(clock.now());
 
   const createCategoriesAndPayments = async (userId: number, draft: SetupDraft, date: LocalDate) => {
@@ -231,6 +232,8 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
         const created = draftToProfile(draft, date);
         await profiles.save(userId, created);
         await createCategoriesAndPayments(userId, draft, date);
+        // Lo que ya tenía ahorrado se anota antes de este mes: está guardado, pero no cumple la meta de este mes.
+        if (draft.alreadySavedCents) await savings.add(userId, addDays(startOfMonth(monthOf(date)), -1), draft.alreadySavedCents, null);
         await setup.clearDraft(userId);
         await ledger.deleteSnapshot(userId, date);
         return created;
@@ -247,6 +250,7 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
         ...draftToProfile(draft, date),
         openingBalanceCents: current.openingBalanceCents,
         openingDate: current.openingDate,
+        openingIncomeCents: current.openingIncomeCents,
       };
       await uow.run(async () => {
         await profiles.save(userId, profile);

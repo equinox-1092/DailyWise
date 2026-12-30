@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, View } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, useWindowDimensions, View } from 'react-native';
 import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
 import { resumePage, SETUP_PAGES, type SetupDraft, type SetupPage, STEP_OF, type StepErrors, validatePage } from '@/app/features/onboarding/domain/setup-draft';
 import { withSuggestions } from '@/app/features/onboarding/domain/setup-preview';
@@ -11,15 +11,16 @@ import { t } from '@/app/shared/i18n';
 import { AmountKeypad, applyKey } from '@/app/shared/presentation/components/amount-keypad';
 import { BigAmount } from '@/app/shared/presentation/components/day-ring';
 import { ErrorText } from '@/app/shared/presentation/components/feedback';
-import { AppText, Button, IconButton, Press, Row, Screen } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button, Icon, IconButton, Press, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { centsToInput, typedMoney } from '@/app/shared/presentation/format/format';
 import { radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
-import { PaymentsPage } from './expense-steps';
-import { HowOften, PayDays, VariableFields } from './income-steps';
+import { WhatIsInside } from './balance-step';
+import { PaymentsPage, StyleField } from './expense-steps';
+import { HowOften, IncomeTypeField, PayDays, VariableFields } from './income-steps';
 import { NumberPage } from './NumberPage';
-import { errorFor, Question } from './step-kit';
+import { errorFor, Question, SubTitle } from './step-kit';
 
 /** Las tres preguntas; la cuarta pantalla es la respuesta. */
 const QUESTIONS = SETUP_PAGES.length - 1;
@@ -35,6 +36,19 @@ const Progress = ({ at }: { at: number }) => {
   );
 };
 
+/** Guarda el teclado para ver lo que tapa, y lo devuelve. */
+const KeypadToggle = ({ open, onPress }: { open: boolean; onPress: () => void }) => {
+  const c = useTheme();
+  return (
+    <Press accessibilityState={{ expanded: open }} onPress={onPress} hitSlop={{ top: space.sm, bottom: space.xs }} style={{ minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs }}>
+      <Icon name={open ? 'chevron-down' : 'chevron-up'} size={22} color={c.textMuted} />
+      <AppText variant="label" muted>
+        {open ? t('Ocultar teclado') : t('Mostrar teclado')}
+      </AppText>
+    </Press>
+  );
+};
+
 const START: SetupDraft = { incomeType: 'FIJO', fixedIncome: { frequency: 'MENSUAL' } };
 
 const amountOf = (page: SetupPage, d: SetupDraft) => (page === 'INGRESO' ? d.fixedIncome?.amountCents : d.incomeType === 'VARIABLE' ? d.variableIncome?.availableCents : d.openingBalanceCents);
@@ -47,6 +61,7 @@ export const SetupScreen = () => {
   const setProfile = useAppStore((s) => s.setProfile);
   const setRestoring = useAppStore((s) => s.setRestoring);
   const today = useToday();
+  const { height } = useWindowDimensions();
 
   const [answers, setAnswers] = useState<SetupDraft | null>(null);
   const [page, setPage] = useState<SetupPage>('INGRESO');
@@ -62,7 +77,7 @@ export const SetupScreen = () => {
   const show = (next: SetupPage, d: SetupDraft) => {
     setPage(next);
     setTyped(centsToInput(amountOf(next, d)));
-    setTyping(next === 'SALDO' || amountOf(next, d) === undefined);
+    setTyping(amountOf(next, d) === undefined);
     setErrors({});
     setSaveError(null);
   };
@@ -87,9 +102,16 @@ export const SetupScreen = () => {
     void onboarding.saveDraft(userId, STEP_OF[next], d);
   };
 
-  // El botón Atrás del teléfono retrocede una pregunta, no sale de los primeros pasos.
+  const variable = answers?.incomeType === 'VARIABLE';
+  const asksAmount = page === 'SALDO' || (page === 'INGRESO' && !variable);
+
+  // El botón Atrás del teléfono guarda el teclado y luego retrocede una pregunta; no sale de los primeros pasos.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (asksAmount && typing) {
+        setTyping(false);
+        return true;
+      }
       if (index === 0) return false;
       goTo(SETUP_PAGES[index - 1]);
       return true;
@@ -100,7 +122,6 @@ export const SetupScreen = () => {
   if (!answers) return null;
 
   const draft = withSuggestions(answers, today);
-  const variable = answers.incomeType === 'VARIABLE';
   const update = (patch: Partial<SetupDraft>) => {
     setAnswers((d) => ({ ...d, ...patch }));
     setErrors({});
@@ -114,7 +135,8 @@ export const SetupScreen = () => {
   };
   const next = () => {
     const found = validatePage(page, draft, today);
-    if (Object.keys(found).length === 0) return goTo(SETUP_PAGES[index + 1]);
+    // Con el monto listo, el teclado deja ver las preguntas que tapa.
+    if (Object.keys(found).length === 0) return page === 'SALDO' && typing ? setTyping(false) : goTo(SETUP_PAGES[index + 1]);
     setErrors(found);
     // Falta algo que el teclado tapa.
     if (!found.monto && !found.saldo) setTyping(false);
@@ -132,7 +154,6 @@ export const SetupScreen = () => {
   };
 
   const props = { draft: answers, update, errors, today };
-  const asksAmount = page === 'SALDO' || (page === 'INGRESO' && !variable);
   const figure = (
     <Press accessibilityLabel={t('Cambiar el monto, {amount}', { amount: typedMoney(typed) })} onPress={() => setTyping(true)} style={{ minHeight: 72, justifyContent: 'center' }}>
       <BigAmount text={typedMoney(typed)} size={64} color={typed ? c.text : c.textMuted} />
@@ -177,8 +198,9 @@ export const SetupScreen = () => {
             </>
           ) : (
             <>
-              {asksAmount && typing && <AmountKeypad onKey={(k) => setAmount(applyKey(typed, k))} />}
-              <Button label={page === 'SALDO' ? t('Ver mi número') : t('Seguir')} onPress={next} />
+              {asksAmount && <KeypadToggle open={typing} onPress={() => setTyping(!typing)} />}
+              {asksAmount && typing && <AmountKeypad compact={height < 700} onKey={(k) => setAmount(applyKey(typed, k))} />}
+              <Button label={page === 'SALDO' && !typing ? t('Ver mi número') : t('Seguir')} onPress={next} />
               {page === 'PAGOS' && (answers.fixedPayments ?? []).length === 0 && <Button label={t('No pago nada fijo')} kind="ghost" onPress={next} />}
             </>
           )
@@ -189,18 +211,32 @@ export const SetupScreen = () => {
             <Question title={t('¿Cuánto recibes?')} help={variable ? t('Tu número saldrá de lo que tengas hoy') : undefined} />
             {!variable && figure}
             <ErrorText text={!variable ? errorFor(errors, 'monto') : null} />
-            <HowOften
-              draft={answers}
-              update={(patch) => {
-                update(patch);
-                // Con el monto puesto, lo que sigue son los días: el teclado les deja el sitio.
-                if (typed) setTyping(false);
-              }}
-            />
-            {variable ? <VariableFields {...props} /> : <PayDays {...props} />}
+            <IncomeTypeField draft={answers} update={update} />
+            {variable ? (
+              <VariableFields {...props} />
+            ) : (
+              <>
+                <HowOften
+                  draft={answers}
+                  update={(patch) => {
+                    update(patch);
+                    // Con el monto puesto, lo que sigue son los días: el teclado les deja el sitio.
+                    if (typed) setTyping(false);
+                  }}
+                />
+                <PayDays {...props} />
+              </>
+            )}
           </>
         )}
-        {page === 'PAGOS' && <PaymentsPage {...props} />}
+        {page === 'PAGOS' && (
+          <>
+            <PaymentsPage {...props} />
+            {/* Marca lo que se deduce de los pagos hasta que la persona elige. */}
+            <SubTitle text={t('¿Cómo son tus gastos?')} />
+            <StyleField draft={draft} update={update} />
+          </>
+        )}
         {page === 'SALDO' && (
           <>
             <Question title={t('¿Cuánto tienes hoy?')} />
@@ -209,6 +245,7 @@ export const SetupScreen = () => {
             <AppText muted style={{ textAlign: 'center' }}>
               {t('Efectivo, bancos, Yape y Plin')}
             </AppText>
+            <WhatIsInside {...props} />
           </>
         )}
         {page === 'NUMERO' && <NumberPage {...props} draft={draft} answers={answers} goTo={goTo} />}

@@ -25,7 +25,8 @@ export const pendingSavings = (
   profile: FinancialProfile,
   incomeThisMonth: Cents,
   setAsideThisMonth: Cents,
-): Cents => Math.max(0, savingsDueSoFar(profile, incomeThisMonth) - setAsideThisMonth);
+  // Retirar ahorros de antes deja el mes en negativo: eso no aumenta lo que toca apartar.
+): Cents => Math.max(0, savingsDueSoFar(profile, incomeThisMonth) - Math.max(0, setAsideThisMonth));
 
 /** Meta mostrada en % y en S/ a la vez (sincronizadas). */
 export interface SyncedSavings {

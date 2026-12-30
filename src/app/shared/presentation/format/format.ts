@@ -119,5 +119,8 @@ export const agoLabel = (days: number): string => (days <= 0 ? t('Hoy') : days =
 
 export const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
+/** El "S/" no se separa de su monto al cambiar de línea. */
+export const together = (text: string): string => text.replaceAll('S/ ', 'S/\u00a0');
+
 /** Lo más común: "1 día", "12 días". */
 export const daysText = (n: number): string => plural(n, t('día'), t('días'));

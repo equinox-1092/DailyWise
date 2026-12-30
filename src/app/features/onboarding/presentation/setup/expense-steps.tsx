@@ -176,8 +176,8 @@ export const SavingsFields = ({ draft, update, errors, today }: StepProps) => {
 export const StyleField = ({ draft, update }: Pick<StepProps, 'draft' | 'update'>) => (
   <ListGroup>
     {([
-      ['FIJOS', t('Casi todo se repite'), t('Alquiler, servicios, cuotas')],
-      ['FLUCTUANTES', t('Cambian cada mes'), t('Comida, salidas, compras')],
+      ['FIJOS', t('Gastos fijos'), t('Casi todo se repite: alquiler, servicios, cuotas')],
+      ['FLUCTUANTES', t('Gastos fluctuantes'), t('Cambian cada mes: comida, salidas, compras')],
     ] as const).map(([value, title, detail]) => (
       <ListRow key={value} title={title} detail={detail} checked={draft.expenseStyle === value} onPress={() => update({ expenseStyle: value })} />
     ))}

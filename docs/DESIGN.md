@@ -35,6 +35,7 @@ The direction comes from the mockups in `docs/nuevo_estilo/` (one folder per scr
 | `primary` | `#0F766E` | `#5DBDB2` | Actions and focus |
 | `primarySoft` | `#D9F2EE` | `#00504A` | Highlighted cards, icon tiles |
 | `accent` | `#F59E0B` | `#FFB95F` | Streak flame and the ring mark |
+| `onAccent` | `#472A00` | `#472A00` | Checks on an amber day of the week |
 | `accentSoft` | `#FFEEDE` | `#472A00` | Streak tiles and pills |
 | `good` | `#137333` | `#81C995` | Within the limit, income, "Guardado" |
 | `warn` | `#8F4E00` | `#E6CC5C` | Near the limit, due soon |
@@ -52,6 +53,7 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 - Four small 3D illustrations (`empty-*.webp`) replace the icon when Metas, Deudas, Tarjetas or Movimientos have nothing yet; a search or filter without results keeps its icon.
 - **Celebrations** (`celebration.tsx`) are frame sheets too, played once and left on the last frame: `goal-reached.webp` (56 frames, coins stack up and a flag rises) and `streak-flame.webp` (48 frames, the flame flares and settles). Reduced motion shows only the last frame. Like every frame sheet, neither side passes 2048 px.
 - **Spinning coins** (`GoalReachedCoins`): after the coins land, the stack makes one turn and then follows a sideways drag, with inertia. `goal-spin.webp` holds the same stack at 60 angles; its frame 0 matches the last frame of `goal-reached.webp`.
+- **Medal of the month** (`medal.tsx`): fixed gold with a ribbon in the brand teal (`medal` in `tokens.ts`), drawn in vectors. It follows the rule that closes the month (`monthOutcome`), so it locks again if savings drop below the goal. On Mondays the week card shows the week that just ended, because a day only counts once it is over.
 - **Robot** (`robot.tsx`): shows with its body how the money is going, on Home and in "¿Me alcanza?". The text next to it always says the same thing. Each pose has its own cropped sheet (`robot-celebrate`, `-despair`, `-sad`, `-asleep`, `-wave`), and only the visible one is loaded: 60 frames per second for fast poses, 30 for slow ones. Poses that swing back and forth store half the loop. `robot-look.webp` has 75 head angles with a blank screen; two neighbouring angles are blended, and the eyes are views drawn on top. No sheet side may pass 2048 px: Android halves larger images and they look blurry. Each pose plays four loops and stops. The rules for Home live in `robot-mood.ts`: urgent things first, good news last.
 - **Launcher icon** (`modules/app-icon`, Android only): it ages when the app is not opened. Dust and a cobweb after 3 days, cracks after 7, broken in half after 14. Opening the app restores it. Android can only switch between `activity-alias` entries, and it closes any task started from an entry that gets disabled, so aged entries go through `WakeActivity`.
 - The icon PNGs are generated from the vector mark with `python assets/brand/generate-icons.py`. `splash-icon.png` is the unlit raised logo, so the splash and the first intro frame match.
@@ -128,6 +130,8 @@ Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with 
 | Date wheel | Follows the finger with inertia and ticks on each value | You feel each step |
 | Scan | A light crosses the photo while it is read; then each value lands in its row (110 ms apart) and its place is marked on the photo | Shows what was found and where |
 | Streak flame | Flares once in the streak notice and on opening Rachas | The streak went up |
+| Rachas | One thing after another (`streakIntro`): the days of the week are marked, the number rolls up from the day before, and then the medal. With reduced motion, all still | Shows what added up |
+| Medal of the month (`medal.tsx`) | The first time it is seen open: the grey face turns to gold, sparks fly, a light crosses it and the phone vibrates. After that it is simply gold | The savings goal of the month was met |
 | Goal reached | Coins stack up and a flag rises, in a sheet with undo | A goal got to its amount |
 
 - The number pad has no motion: it is used many times a day.

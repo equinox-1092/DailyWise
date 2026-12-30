@@ -73,10 +73,10 @@ export const NumberPage = ({ answers, draft, update, errors, today, goTo }: Step
         />
         <ListRow icon="shield-check-outline" title={t('Para imprevistos')} detail={suggested(answers.cushionCents)} value={formatMoney(draft.cushionCents ?? 0)} onPress={() => setEdit('imprevistos')} />
         <ListRow icon="tune-variant" title={t('Límites por categoría')} detail={suggested(answers.categoryEstimates)} onPress={() => setEdit('limites')} />
-        <ListRow icon="repeat" title={t('Tus gastos')} detail={suggested(answers.expenseStyle)} value={draft.expenseStyle === 'FIJOS' ? t('Casi todo se repite') : t('Cambian cada mes')} onPress={() => setEdit('gastos')} />
+        <ListRow icon="repeat" title={t('Tus gastos')} detail={suggested(answers.expenseStyle)} value={draft.expenseStyle === 'FIJOS' ? t('Fijos') : t('Fluctuantes')} onPress={() => setEdit('gastos')} />
       </ListGroup>
 
-      <BreakdownSheet budget={budget} visible={how} onClose={() => setHow(false)} />
+      <BreakdownSheet budget={budget} savedCents={draft.alreadySavedCents ?? 0} visible={how} onClose={() => setHow(false)} />
       <Sheet
         visible={edit !== null}
         full={edit === 'limites'}

@@ -16,6 +16,7 @@ export const light = {
   onPrimarySoft: '#003733',
   tabActive: '#0F766E', // pestaña activa, sobre primarySoft
   accent: '#F59E0B',
+  onAccent: '#472A00',
   accentSoft: '#FFEEDE',
   onAccentSoft: '#472A00',
   good: '#137333',
@@ -71,6 +72,7 @@ export const dark: Palette = {
   onPrimarySoft: '#9CF2E8',
   tabActive: '#9CF2E8',
   accent: '#FFB95F',
+  onAccent: '#472A00',
   accentSoft: '#472A00',
   onAccentSoft: '#FFDDB8',
   good: '#81C995',
