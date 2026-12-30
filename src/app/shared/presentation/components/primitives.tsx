@@ -468,21 +468,24 @@ export const ListRow = ({
   const body = (
     <>
       {icon && <Icon name={icon} size={24} color={iconColor ?? (tone && tone !== 'surface' && tone !== 'primary' && tone !== 'neutral' ? c[tone] : c.textMuted)} />}
-      <View style={{ flex: 1 }}>
-        <AppText variant="row" color={iconColor}>
-          {title}
-        </AppText>
-        {detail && (
-          <AppText variant="note" muted>
-            {detail}
+      {/* Un valor largo baja a la línea siguiente; con detalle ya hay dos líneas y se queda al lado. Nunca aplasta el título. */}
+      <View style={[styles.listText, !detail && { flexWrap: 'wrap' }]}>
+        <View style={detail ? { flex: 1, minWidth: '35%' } : { flexGrow: 1, flexShrink: 1 }}>
+          <AppText variant="row" color={iconColor}>
+            {title}
+          </AppText>
+          {detail && (
+            <AppText variant="note" muted>
+              {detail}
+            </AppText>
+          )}
+        </View>
+        {value && (
+          <AppText variant="note" muted money style={{ flexShrink: 1, textAlign: detail ? 'right' : 'left' }}>
+            {value}
           </AppText>
         )}
       </View>
-      {value && (
-        <AppText variant="note" muted money style={{ flexShrink: 1, textAlign: 'right' }}>
-          {value}
-        </AppText>
-      )}
       {right}
       {checked !== undefined ? (
         <Icon name={checked ? 'check-circle' : 'circle-outline'} size={24} color={checked ? c.primary : c.borderStrong} />
@@ -606,5 +609,6 @@ export const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     paddingVertical: space.sm,
   },
+  listText: { flex: 1, flexDirection: 'row', alignItems: 'center', columnGap: space.md },
   flushRow: { minHeight: TOUCH, paddingHorizontal: 0, paddingVertical: space.xs },
 });

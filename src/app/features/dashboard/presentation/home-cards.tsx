@@ -9,13 +9,14 @@ import { MethodPicker } from '@/app/features/movements/presentation/method-picke
 import { MovementRow } from '@/app/features/movements/presentation/MovementRow';
 import type { Due } from '@/app/shared/domain/due';
 import { t } from '@/app/shared/i18n';
+import { AmountSheet } from '@/app/shared/presentation/components/amount-sheet';
 import { ErrorText, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, IconTile, ListGroup, Press, Row, SmallButton, TextLink, type Tone } from '@/app/shared/presentation/components/primitives';
 import { Robot } from '@/app/shared/presentation/components/robot';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { formatMoney, longDate } from '@/app/shared/presentation/format/format';
+import { formatMoney, longDate, together } from '@/app/shared/presentation/format/format';
 import { radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { DOTS, useHomeMoney } from './hidden-amounts';
 import { Money } from './money';
@@ -54,21 +55,23 @@ export const HomeRow = ({ icon, tone = 'neutral', title, detail, children, right
 /** El robot dice cómo vas y qué te espera mañana. Con `action`, lo que toca hacer ahora. */
 export const RobotBanner = ({ mood, text, detail, action }: Reaction & { action?: { label: string; spoken: string; onPress: () => void } }) => {
   const c = useTheme();
+  const robot = action ? 124 : 96;
   return (
-    <View style={[s.banner, { backgroundColor: c.banner }]}>
+    // Cabe entero, también cuando salta.
+    <View style={[s.banner, { minHeight: robot + space.md, backgroundColor: c.banner }]}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.bannerClip]}>
         <View style={s.glow} />
       </View>
       <View style={s.robot}>
-        <Robot mood={mood} height={action ? 124 : 108} />
+        <Robot mood={mood} height={robot} />
       </View>
       <View accessible accessibilityLiveRegion="polite">
         <AppText variant="title" color={c.onBanner}>
-          {text}
+          {together(text)}
         </AppText>
         {detail && (
           <AppText variant="note" color={c.bannerMuted} money>
-            {detail}
+            {together(detail)}
           </AppText>
         )}
       </View>
@@ -100,11 +103,12 @@ export const TodayExpenses = ({ items, categories, onAll, onOpen }: { items: Mov
 const COINS = require('../../../../../assets/images/savings-coins.webp') as number;
 
 /** Lo ahorrado, lo que va del mes y lo que falta apartar. */
-export const SavingsCard = ({ data, onSetAside }: { data: HomeData; onSetAside: (cents: number) => Promise<unknown> }) => {
+export const SavingsCard = ({ data, onSetAside, onWithdraw }: { data: HomeData; onSetAside: (cents: number) => Promise<unknown>; onWithdraw: (cents: number) => Promise<unknown> }) => {
+  const [taking, setTaking] = useState(false);
   const { hidden, money } = useHomeMoney();
   const { savings: v } = data;
   return (
-    <Section title={t('Tu ahorro')}>
+    <Section title={t('Tu ahorro')} right={v.generalCents > 0 && <TextLink label={t('Retirar')} onPress={() => setTaking(true)} />}>
       <Card style={{ gap: space.lg }}>
         <Row>
           <View style={{ flex: 1 }}>
@@ -133,6 +137,17 @@ export const SavingsCard = ({ data, onSetAside }: { data: HomeData; onSetAside: 
           />
         )}
       </Card>
+      <AmountSheet
+        visible={taking}
+        title={t('¿Cuánto quieres retirar?')}
+        cents={0}
+        max={v.generalCents}
+        onClose={() => setTaking(false)}
+        onPick={(cents) => {
+          setTaking(false);
+          void onWithdraw(cents);
+        }}
+      />
     </Section>
   );
 };
@@ -240,10 +255,11 @@ export const PaySheet = ({
 
 const s = StyleSheet.create({
   row: { minHeight: 68, paddingHorizontal: space.lg, paddingVertical: space.sm + 2 },
-  // A la derecha queda el sitio del robot.
-  banner: { minHeight: 96, justifyContent: 'center', borderRadius: radius.xl, paddingVertical: space.lg, paddingLeft: space.page, paddingRight: 124 },
+  // A la derecha queda el sitio del robot y su burbuja: el texto no la toca.
+  banner: { justifyContent: 'center', borderRadius: radius.xl, paddingVertical: space.lg, paddingLeft: space.page, paddingRight: 132 },
   bannerClip: { borderRadius: radius.xl, overflow: 'hidden' },
-  glow: { position: 'absolute', right: -34, top: '50%', width: 176, height: 176, marginTop: -76, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.10)' },
+  // Llega a 120 del borde y se sale por la derecha: así cubre también las esquinas de las tarjetas altas.
+  glow: { position: 'absolute', right: -160, top: '50%', width: 280, height: 280, marginTop: -140, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.10)' },
   robot: { position: 'absolute', right: space.page, bottom: 0 },
   bannerButton: { alignSelf: 'flex-start', minHeight: TOUCH, marginTop: space.md, paddingHorizontal: space.page, borderRadius: radius.pill, justifyContent: 'center' },
   coins: { width: 51, height: 92, marginVertical: -space.xs, marginRight: space.sm },

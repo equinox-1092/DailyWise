@@ -13,7 +13,7 @@ import {
 } from '@/app/shared/domain/calendar';
 import { DomainError } from '@/app/shared/domain/errors';
 import type { DailyBudget } from '@/app/features/budget/domain/daily-budget';
-import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
+import { type FinancialProfile, openingIncomeIn } from '@/app/features/budget/domain/financial-profile';
 import type { LedgerRepository, SavingsRepository } from '@/app/features/budget/domain/repositories';
 import { monthlySavingsTarget } from '@/app/features/budget/domain/savings';
 import { type DayFacts, type DayResult, evaluateDays, PROTECTORS_PER_MONTH } from '@/app/features/streaks/domain/daily-streak';
@@ -99,10 +99,11 @@ export const makeStreaks = ({ clock, uow, streaks, ledger, savings, budgetFor }:
     let monthlyStreak = previous?.monthlyStreakEnd ?? 0;
     if (month >= firstMonthForMonthlyStreak(profile.openingDate)) {
       const end = startOfMonth(addMonths(month, 1));
-      const [incomeCents, savedCents] = await Promise.all([
+      const [received, savedCents] = await Promise.all([
         ledger.incomeBetween(userId, startOfMonth(month), end),
         savings.monthlyBefore(userId, month, end),
       ]);
+      const incomeCents = received + openingIncomeIn(profile, month);
       // Ingreso fijo: se exige la meta completa del mes (no la proporcional a lo cobrado).
       savingsOutcome = monthOutcome({ incomeCents, savedCents, targetCents: monthlySavingsTarget(profile, incomeCents) });
       monthlyStreak = nextMonthlyStreak(monthlyStreak, savingsOutcome);
