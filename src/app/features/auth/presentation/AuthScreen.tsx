@@ -60,7 +60,7 @@ const Scene = ({ edge, small, full, filled, mood, yaw, shy, title }: { edge: Sha
         <View style={s.ring}>
           <DayRing size={RING} ratio={filled} ticks={30} tick={14} thickness={0.16} head={false} color={c.sceneLight} track={c.sceneTrack} />
         </View>
-        <Robot mood={mood} height={ROBOT} yaw={yaw} shy={shy} />
+        <Robot mood={mood} height={ROBOT} yaw={yaw} shy={shy} large />
       </Animated.View>
       <Animated.View pointerEvents="none" style={[s.title, words]}>
         <AppText variant="hero" color={c.onScene} accessibilityRole="header" maxFontSizeMultiplier={1.1}>
