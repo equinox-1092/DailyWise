@@ -15,7 +15,7 @@ const withClosedMonths = async () => {
   app.setDay('2027-01-10');
   await app.movements.add(ana, { ...expense(300_000, 0, '2027-01-10'), type: 'INGRESO', categoryId: null, necessity: null });
   await app.savings.setAside(ana, profile, 100_000);
-  app.setDay('2027-03-02');
+  app.setDay('2027-03-05'); // pasado el margen: febrero ya cerró
   await app.streaks.summary(ana, profile);
   const backup = await app.backup.build(ana);
   return { app, ana, backup };

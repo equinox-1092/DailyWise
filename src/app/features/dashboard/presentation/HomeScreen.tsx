@@ -14,7 +14,7 @@ import { ListGroup, SmallButton, TextLink, useTabBarSpace } from '@/app/shared/p
 import type { RobotMood } from '@/app/shared/presentation/components/robot';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
-import { longDate } from '@/app/shared/presentation/format/format';
+import { longDate, together } from '@/app/shared/presentation/format/format';
 import { reportHomeReady } from '@/app/shared/presentation/perf';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { useHomeMoney } from './hidden-amounts';
@@ -23,6 +23,8 @@ import { CompactBar, HomeActions, HomeScene, OVERLAP, SceneStatusBar } from './h
 import { homeReaction } from './robot-mood';
 import { useNoSpend } from './use-no-spend';
 
+/** Menos de S/ 10 no vale un aviso. */
+const MIN_SURPLUS_CENTS = 1_000;
 /** Cuántos gastos de hoy se ven aquí; el resto, en Movimientos. */
 const TODAY_ROWS = 4;
 /** Con estos ánimos el robot avisa de algo. */
@@ -122,6 +124,7 @@ export const HomeScreen = () => {
         createdId = (
           await movements.add(userId, {
             type: 'INGRESO',
+            isSalary: true,
             amountCents: home.salaryDue!.amountCents,
             date: home.today,
             categoryId: null,
@@ -133,9 +136,15 @@ export const HomeScreen = () => {
           }, data.requestId)
         ).id;
       },
-      t('Sueldo registrado. Cuenta desde mañana.'),
+      t('Sueldo registrado. Ya cuenta para hoy.'),
       async () => movements.remove(userId, createdId),
     );
+  };
+
+  /** Como `run`, para lo que devuelve su propio deshacer. */
+  const runWithUndo = (action: () => Promise<{ undo: () => Promise<void> }>, message: string) => {
+    let undo = async () => {};
+    return run(async () => void ({ undo } = await action()), message, () => undo());
   };
 
   const { salaryDue } = home;
@@ -151,6 +160,28 @@ export const HomeScreen = () => {
   const todo = [
     salary && !asks && (
       <HomeRow key="sueldo" icon="cash-plus" title={salary.text} detail={salary.detail} right={<SmallButton label={salary.label} accessibilityLabel={salary.spoken} kind="soft" onPress={salary.onPress} />} />
+    ),
+    home.surplusCents >= MIN_SURPLUS_CENTS && (
+      <HomeRow
+        key="sobra"
+        icon="piggy-bank-outline"
+        title={t('Te sobrarán {amount}', { amount: together(money(home.surplusCents)) })}
+        detail={t('Antes de tu próximo cobro')}
+        right={
+          <SmallButton
+            label={t('Apartar')}
+            accessibilityLabel={t('Apartar {amount}', { amount: say(home.surplusCents) })}
+            kind="soft"
+            onPress={() =>
+              void run(
+                () => savings.setAside(userId, profile, home.surplusCents, `${data.requestId}-sobra`),
+                t('Apartaste {amount}.', { amount: money(home.surplusCents) }),
+                () => savings.undo(userId, profile, `${data.requestId}-sobra`),
+              )
+            }
+          />
+        }
+      />
     ),
     data.detected.count > 0 && (
       <HomeRow
@@ -206,16 +237,21 @@ export const HomeScreen = () => {
               run(
                 () => savings.setAside(userId, profile, cents, data.requestId),
                 t('Apartaste {amount}.', { amount: money(cents) }),
-                () => savings.withdraw(userId, cents),
+                () => savings.undo(userId, profile, data.requestId),
               )
             }
-            onWithdraw={(cents) =>
-              run(
-                () => savings.withdraw(userId, cents),
-                t('Retiraste {amount}.', { amount: money(cents) }),
-                () => savings.setAside(userId, profile, cents),
+            onWithdraw={(cents, toSpend) =>
+              runWithUndo(
+                async () => {
+                  const key = `${data.requestId}-retiro`;
+                  const done = await savings.withdraw(userId, cents, key, toSpend ? profile : null);
+                  return toSpend ? done : { undo: () => savings.undo(userId, profile, key) };
+                },
+                toSpend ? t('Retiraste {amount}. Cuenta desde mañana.', { amount: money(cents) }) : t('Retiraste {amount}.', { amount: money(cents) }),
               )
             }
+            onSkip={() => runWithUndo(() => budget.skipCarried(userId, profile), t('Ya no lo reservamos. Cuenta desde mañana.'))}
+            onRelease={() => runWithUndo(() => savings.releaseSpent(userId, profile, `${data.requestId}-corregir`), t('Tu ahorro ya coincide con tu saldo.'))}
           />
         </View>
       </Animated.ScrollView>

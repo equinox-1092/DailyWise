@@ -10,7 +10,7 @@ import { MovementRow } from '@/app/features/movements/presentation/MovementRow';
 import type { Due } from '@/app/shared/domain/due';
 import { t } from '@/app/shared/i18n';
 import { AmountSheet } from '@/app/shared/presentation/components/amount-sheet';
-import { ErrorText, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
+import { ErrorText, Notice, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, IconTile, ListGroup, Press, Row, SmallButton, TextLink, type Tone } from '@/app/shared/presentation/components/primitives';
 import { Robot } from '@/app/shared/presentation/components/robot';
@@ -103,10 +103,31 @@ export const TodayExpenses = ({ items, categories, onAll, onOpen }: { items: Mov
 const COINS = require('../../../../../assets/images/savings-coins.webp') as number;
 
 /** Lo ahorrado, lo que va del mes y lo que falta apartar. */
-export const SavingsCard = ({ data, onSetAside, onWithdraw }: { data: HomeData; onSetAside: (cents: number) => Promise<unknown>; onWithdraw: (cents: number) => Promise<unknown> }) => {
+export const SavingsCard = ({
+  data,
+  onSetAside,
+  onWithdraw,
+  onSkip,
+  onRelease,
+}: {
+  data: HomeData;
+  onSetAside: (cents: number) => Promise<unknown>;
+  /** `toSpend`: lo apartado este mes no se vuelve a pedir. */
+  onWithdraw: (cents: number, toSpend: boolean) => Promise<unknown>;
+  /** No apartar lo que faltó en meses anteriores. */
+  onSkip: () => Promise<unknown>;
+  /** Bajar lo ahorrado a lo que hay de verdad. */
+  onRelease: () => Promise<unknown>;
+}) => {
   const [taking, setTaking] = useState(false);
+  /** Monto a retirar que toca lo apartado este mes: hay que saber si se vuelve a reservar. */
+  const [asking, setAsking] = useState<number | null>(null);
   const { hidden, money } = useHomeMoney();
   const { savings: v } = data;
+  const answer = (toSpend: boolean) => {
+    if (asking !== null) void onWithdraw(asking, toSpend);
+    setAsking(null);
+  };
   return (
     <Section title={t('Tu ahorro')} right={v.generalCents > 0 && <TextLink label={t('Retirar')} onPress={() => setTaking(true)} />}>
       <Card style={{ gap: space.lg }}>
@@ -136,6 +157,20 @@ export const SavingsCard = ({ data, onSetAside, onWithdraw }: { data: HomeData; 
             save={() => onSetAside(v.pendingNowCents)}
           />
         )}
+        {v.carriedCents > 0 && (
+          <View style={{ gap: space.xs }}>
+            <AppText variant="note" muted money style={{ textAlign: 'center' }}>
+              {t('{amount} son de meses anteriores y siguen reservados', { amount: money(v.carriedCents) })}
+            </AppText>
+            <Button kind="ghost" label={t('Ya no reservar eso')} onPress={() => void onSkip()} />
+          </View>
+        )}
+        {v.uncoveredCents > 0 && (
+          <View style={{ gap: space.sm }}>
+            <Notice tone="warn" icon="alert-outline" text={t('Ya gastaste {amount} de lo que tenías ahorrado', { amount: money(v.uncoveredCents) })} />
+            <Button kind="secondary" label={t('Corregir mi ahorro')} onPress={() => void onRelease()} />
+          </View>
+        )}
       </Card>
       <AmountSheet
         visible={taking}
@@ -145,9 +180,15 @@ export const SavingsCard = ({ data, onSetAside, onWithdraw }: { data: HomeData; 
         onClose={() => setTaking(false)}
         onPick={(cents) => {
           setTaking(false);
-          void onWithdraw(cents);
+          if (v.monthTargetCents > 0 && cents > v.olderCents) setAsking(cents);
+          else void onWithdraw(cents, false);
         }}
       />
+      <Sheet visible={asking !== null} title={t('¿Lo vas a gastar?')} onClose={() => setAsking(null)}>
+        <AppText muted>{t('Es parte del ahorro de este mes. Si lo gastas, no te lo volvemos a pedir este mes')}</AppText>
+        <Button label={t('Sí, lo voy a gastar')} onPress={() => answer(true)} />
+        <Button kind="secondary" label={t('No, sigue reservándolo')} onPress={() => answer(false)} />
+      </Sheet>
     </Section>
   );
 };

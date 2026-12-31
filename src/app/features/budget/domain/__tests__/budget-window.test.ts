@@ -48,24 +48,28 @@ describe('ventana del presupuesto (días a cubrir, incluye hoy)', () => {
     expect(w.days).toBe(31);
   });
 
-  it('ingreso variable sin estimado: hasta fin de mes', () => {
+  it('sueldo adelantado: el dinero ya debe durar hasta el cobro siguiente', () => {
+    const w = budgetWindow(fixedProfile(), '2026-12-28', { dueOn: null, nextPaid: true, missingCents: 0 });
+    expect(w).toMatchObject({ endDate: '2027-01-29', days: 33 });
+  });
+
+  it('ingreso variable sin estimado: siempre los próximos 30 días', () => {
     const w = budgetWindow(variableProfile(null), '2026-12-10');
-    expect(w).toEqual({ endDate: '2026-12-31', days: 22, reason: 'FIN_DE_MES', fixedPaymentsUntil: '2026-12-31' });
+    expect(w).toEqual({ endDate: '2027-01-08', days: 30, reason: 'TREINTA_DIAS', fixedPaymentsUntil: '2027-01-08' });
   });
 
-  it('ingreso variable con estimado: días hasta el cobro, pero fijos hasta fin de mes', () => {
-    const w = budgetWindow(variableProfile('2026-12-18'), '2026-12-12');
-    expect(w.days).toBe(6);
-    expect(w.fixedPaymentsUntil).toBe('2026-12-31');
+  it('ingreso variable con estimado: días hasta el cobro, nunca menos de 7, y fijos de los próximos 30', () => {
+    expect(budgetWindow(variableProfile('2026-12-25'), '2026-12-12')).toMatchObject({ days: 13, fixedPaymentsUntil: '2027-01-10' });
+    expect(budgetWindow(variableProfile('2026-12-13'), '2026-12-12').days).toBe(7);
   });
 
-  it('estimado vencido (no llegó el cobro): vuelve a fin de mes', () => {
+  it('estimado vencido (no llegó el cobro): vuelve a los 30 días', () => {
     const w = budgetWindow(variableProfile('2026-12-05'), '2026-12-12');
-    expect(w.reason).toBe('FIN_DE_MES');
-    expect(w.days).toBe(20);
+    expect(w.reason).toBe('TREINTA_DIAS');
+    expect(w.days).toBe(30);
   });
 
-  it('último día del mes: al menos 1 día', () => {
-    expect(budgetWindow(variableProfile(null), '2027-02-28').days).toBe(1);
+  it('ingreso variable: el último día del mes no ofrece todo el dinero', () => {
+    expect(budgetWindow(variableProfile(null), '2027-02-28').days).toBe(30);
   });
 });

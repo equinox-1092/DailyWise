@@ -19,11 +19,12 @@ interface MovementRow {
   card_id: number | null;
   installments: number;
   receipt: string | null;
+  is_salary: number | null;
   created_at: number;
 }
 
 const COLUMNS =
-  'id, user_id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, card_id, installments, receipt, created_at';
+  'id, user_id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, card_id, installments, receipt, is_salary, created_at';
 
 /** Igual que `foldText`: sin tildes y en minúsculas. */
 const folded = (column: string) =>
@@ -44,18 +45,19 @@ const toMovement = (r: MovementRow): Movement => ({
   cardId: r.card_id,
   installments: r.installments,
   receipt: r.receipt,
+  isSalary: r.is_salary === null ? null : r.is_salary === 1,
   createdAt: r.created_at,
 });
 
 const draftParams = (d: MovementDraft) =>
-  [d.type, d.amountCents, d.date, d.categoryId, d.description, d.paymentMethod, d.necessity, d.notes, d.cardId ?? null, d.installments ?? 1, d.receipt ?? null] as const;
+  [d.type, d.amountCents, d.date, d.categoryId, d.description, d.paymentMethod, d.necessity, d.notes, d.cardId ?? null, d.installments ?? 1, d.receipt ?? null, d.isSalary == null ? null : Number(d.isSalary)] as const;
 
 export const sqliteMovementRepository = (db: Db): MovementRepository => ({
   async add(userId, draft, createdAt, requestId) {
     const result = await db.runAsync(
       `INSERT INTO movements (user_id, type, amount_cents, local_date, category_id, description, payment_method,
-         necessity, notes, card_id, installments, receipt, fixed_occurrence_id, created_at, request_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+         necessity, notes, card_id, installments, receipt, is_salary, fixed_occurrence_id, created_at, request_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
       userId,
       ...draftParams(draft),
       draft.fixedOccurrenceId,
@@ -67,13 +69,13 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
       if (!saved) throw new Error('movimiento no guardado');
       return toMovement(saved);
     }
-    return { ...draft, cardId: draft.cardId ?? null, installments: draft.installments ?? 1, receipt: draft.receipt ?? null, id: result.lastInsertRowId, userId, createdAt };
+    return { ...draft, cardId: draft.cardId ?? null, installments: draft.installments ?? 1, receipt: draft.receipt ?? null, isSalary: draft.isSalary ?? null, id: result.lastInsertRowId, userId, createdAt };
   },
 
   async update(userId, id, draft) {
     await db.runAsync(
       `UPDATE movements SET type = ?, amount_cents = ?, local_date = ?, category_id = ?, description = ?,
-         payment_method = ?, necessity = ?, notes = ?, card_id = ?, installments = ?, receipt = ?
+         payment_method = ?, necessity = ?, notes = ?, card_id = ?, installments = ?, receipt = ?, is_salary = ?
        WHERE id = ? AND user_id = ?`,
       ...draftParams(draft),
       id,

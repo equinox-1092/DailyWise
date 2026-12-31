@@ -24,5 +24,5 @@ export const streakWeek = (today: LocalDate, openingDate: LocalDate, results: re
     const date = addDays(from, i);
     return { date, result: byDate.get(date) ?? null };
   });
-  return { days, past, done: days.filter(({ result }) => result && (result.protected || result.outcome === 'CUMPLIDO')).length };
+  return { days, past, done: days.filter(({ result }) => result?.outcome === 'CUMPLIDO').length };
 };

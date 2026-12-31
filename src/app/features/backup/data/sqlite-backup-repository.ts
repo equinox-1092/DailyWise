@@ -11,6 +11,7 @@ const USER_TABLES = [
   'month_closures',
   'daily_budget_snapshots',
   'savings_entries',
+  'savings_carry',
   'goals',
   'movements',
   'card_payments',
@@ -41,7 +42,7 @@ export const sqliteBackupRepository = (db: Db): BackupRepository => ({
 
   async read(userId) {
     const all = <T>(sql: string) => db.getAllAsync<T>(sql, userId);
-    const [settings, help, categories, payments, occurrences, movements, goals, savings, snapshots, confirmations, closures, cards, cardPayments, debts, debtPayments] = await Promise.all([
+    const [settings, help, categories, payments, occurrences, movements, goals, savings, snapshots, confirmations, closures, cards, cardPayments, debts, debtPayments, carry] = await Promise.all([
       db.getFirstAsync<{ profile_json: string | null; tutorial_seen: number }>('SELECT profile_json, tutorial_seen FROM user_settings WHERE user_id = ?', userId),
       all<{ key: string }>('SELECT key FROM help_seen WHERE user_id = ? ORDER BY key'),
       all<{ id: number; name: string; icon: string; monthly_budget_cents: number; sort_order: number; archived: number }>(
@@ -54,8 +55,8 @@ export const sqliteBackupRepository = (db: Db): BackupRepository => ({
         'SELECT id, fixed_payment_id, due_date, amount_cents, paid_movement_id, paid_date FROM fixed_occurrences WHERE user_id = ? ORDER BY id',
       ),
       // Los eliminados (pendientes de deshacer) no se respaldan.
-      all<{ id: number; type: 'INGRESO' | 'GASTO'; amount_cents: number; local_date: string; category_id: number | null; description: string; payment_method: BackupData['movements'][number]['paymentMethod']; necessity: BackupData['movements'][number]['necessity']; notes: string; fixed_occurrence_id: number | null; created_at: number; card_id: number | null; installments: number; receipt: string | null }>(
-        `SELECT id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, created_at, card_id, installments, receipt
+      all<{ id: number; type: 'INGRESO' | 'GASTO'; amount_cents: number; local_date: string; category_id: number | null; description: string; payment_method: BackupData['movements'][number]['paymentMethod']; necessity: BackupData['movements'][number]['necessity']; notes: string; fixed_occurrence_id: number | null; created_at: number; card_id: number | null; installments: number; receipt: string | null; is_salary: number | null }>(
+        `SELECT id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, created_at, card_id, installments, receipt, is_salary
          FROM movements WHERE user_id = ? AND deleted_at IS NULL ORDER BY local_date, id`,
       ),
       all<{ id: number; name: string; target_cents: number; created_on: string; archived_at: number | null; deadline: string | null }>(
@@ -64,7 +65,7 @@ export const sqliteBackupRepository = (db: Db): BackupRepository => ({
       all<{ local_date: string; amount_cents: number; goal_id: number | null; created_at: number }>(
         'SELECT local_date, amount_cents, goal_id, created_at FROM savings_entries WHERE user_id = ? ORDER BY local_date, id',
       ),
-      all<{ local_date: string; budget_cents: number; free_cents: number; shortfall_cents: number; available_cents: number; pending_savings_cents: number; pending_fixed_cents: number; cushion_cents: number; days_to_cover: number; window_end: string; window_reason: BackupData['budgetSnapshots'][number]['windowReason']; computed_at: number }>(
+      all<{ local_date: string; budget_cents: number; free_cents: number; shortfall_cents: number; available_cents: number; pending_savings_cents: number; pending_fixed_cents: number; cushion_cents: number; days_to_cover: number; window_end: string; window_reason: BackupData['budgetSnapshots'][number]['windowReason']; computed_at: number; salary_cents: number; cap_cents: number | null; stale: number }>(
         'SELECT * FROM daily_budget_snapshots WHERE user_id = ? ORDER BY local_date',
       ),
       all<{ local_date: string; created_at: number }>('SELECT local_date, created_at FROM day_confirmations WHERE user_id = ? ORDER BY local_date'),
@@ -85,6 +86,7 @@ export const sqliteBackupRepository = (db: Db): BackupRepository => ({
         `SELECT p.debt_id AS debtId, p.local_date AS date, p.amount_cents AS amountCents, p.created_at AS createdAt
          FROM debt_payments p JOIN debts d ON d.id = p.debt_id WHERE p.user_id = ? AND d.deleted_at IS NULL ORDER BY p.id`,
       ),
+      all<{ month: string; amount_cents: number; advance_cents: number; waived_cents: number; last_target_cents: number | null }>('SELECT * FROM savings_carry WHERE user_id = ? ORDER BY month'),
     ]);
     const live = new Set(movements.map((m) => m.id));
     return {
@@ -108,7 +110,7 @@ export const sqliteBackupRepository = (db: Db): BackupRepository => ({
       movements: movements.map((m) => ({
         id: m.id, type: m.type, amountCents: m.amount_cents, date: m.local_date, categoryId: m.category_id, description: m.description,
         paymentMethod: m.payment_method, necessity: m.necessity, notes: m.notes, fixedOccurrenceId: m.fixed_occurrence_id, createdAt: m.created_at,
-        cardId: m.card_id, installments: m.installments, receipt: m.receipt,
+        cardId: m.card_id, installments: m.installments, receipt: m.receipt, isSalary: m.is_salary === null ? null : bool(m.is_salary),
       })),
       // Copias simples: las filas de SQLite no son objetos comunes.
       creditCards: cards.map((c) => ({ ...c, archived: bool(c.archived) })),
@@ -117,10 +119,12 @@ export const sqliteBackupRepository = (db: Db): BackupRepository => ({
       debtPayments: debtPayments.map((p) => ({ ...p })),
       goals: goals.map((g) => ({ id: g.id, name: g.name, targetCents: g.target_cents, createdOn: g.created_on, archivedAt: g.archived_at, deadline: g.deadline })),
       savingsEntries: savings.map((s) => ({ date: s.local_date, amountCents: s.amount_cents, goalId: s.goal_id, createdAt: s.created_at })),
+      savingsCarry: carry.map((x) => ({ month: x.month, cents: x.amount_cents, advanceCents: x.advance_cents, waivedCents: x.waived_cents, lastTargetCents: x.last_target_cents })),
       budgetSnapshots: snapshots.map((s) => ({
         date: s.local_date, budgetCents: s.budget_cents, freeCents: s.free_cents, shortfallCents: s.shortfall_cents, availableCents: s.available_cents,
         pendingSavingsCents: s.pending_savings_cents, pendingFixedCents: s.pending_fixed_cents, cushionCents: s.cushion_cents,
         daysToCover: s.days_to_cover, windowEnd: s.window_end, windowReason: s.window_reason, computedAt: s.computed_at,
+        salaryCents: s.salary_cents, capCents: s.cap_cents, stale: bool(s.stale),
       })),
       dayConfirmations: confirmations.map((c) => ({ date: c.local_date, createdAt: c.created_at })),
       monthClosures: closures.map((c) => ({
@@ -176,11 +180,11 @@ export const sqliteBackupRepository = (db: Db): BackupRepository => ({
     const movs = new Map<number, number>();
     for (const m of d.movements) {
       movs.set(m.id, await insert(
-        `INSERT INTO movements (user_id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, created_at, card_id, installments, receipt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO movements (user_id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, created_at, card_id, installments, receipt, is_salary)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         m.type, m.amountCents, m.date, m.categoryId === null ? null : mapped(cats, m.categoryId), m.description, m.paymentMethod,
         m.necessity, m.notes, m.fixedOccurrenceId === null ? null : mapped(occs, m.fixedOccurrenceId), m.createdAt,
-        m.cardId === null ? null : mapped(cards, m.cardId), m.installments, m.receipt));
+        m.cardId === null ? null : mapped(cards, m.cardId), m.installments, m.receipt, m.isSalary === null ? null : int(m.isSalary)));
     }
     for (const o of d.fixedOccurrences) {
       if (o.paidDate === null) continue;
@@ -196,12 +200,13 @@ export const sqliteBackupRepository = (db: Db): BackupRepository => ({
       await insert('INSERT INTO savings_entries (user_id, local_date, amount_cents, goal_id, created_at) VALUES (?, ?, ?, ?, ?)',
         s.date, s.amountCents, s.goalId === null ? null : mapped(goals, s.goalId), s.createdAt);
     }
+    for (const x of d.savingsCarry ?? []) await insert('INSERT INTO savings_carry (user_id, month, amount_cents, advance_cents, waived_cents, last_target_cents) VALUES (?, ?, ?, ?, ?, ?)', x.month, x.cents, x.advanceCents, x.waivedCents, x.lastTargetCents);
     for (const s of d.budgetSnapshots) {
       await insert(
         `INSERT INTO daily_budget_snapshots (user_id, local_date, budget_cents, free_cents, shortfall_cents, available_cents, pending_savings_cents,
-           pending_fixed_cents, cushion_cents, days_to_cover, window_end, window_reason, computed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           pending_fixed_cents, cushion_cents, days_to_cover, window_end, window_reason, computed_at, salary_cents, cap_cents, stale) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         s.date, s.budgetCents, s.freeCents, s.shortfallCents, s.availableCents, s.pendingSavingsCents, s.pendingFixedCents,
-        s.cushionCents, s.daysToCover, s.windowEnd, s.windowReason, s.computedAt);
+        s.cushionCents, s.daysToCover, s.windowEnd, s.windowReason, s.computedAt, s.salaryCents, s.capCents, int(s.stale));
     }
     for (const c of d.dayConfirmations) await insert('INSERT INTO day_confirmations (user_id, local_date, created_at) VALUES (?, ?, ?)', c.date, c.createdAt);
     for (const c of d.monthClosures) {

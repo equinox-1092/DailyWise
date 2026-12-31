@@ -199,8 +199,8 @@ describe('flujo completo con SQLite', () => {
     expect(changed.openingBalanceCents).toBe(190_000);
     expect(changed.openingDate).toBe(profile.openingDate);
     const home = await app.budget.home(user.id, changed);
-    expect(home.budget.windowReason).toBe('FIN_DE_MES');
-    expect(home.budget.daysToCover).toBe(16);
+    expect(home.budget.windowReason).toBe('TREINTA_DIAS');
+    expect(home.budget.daysToCover).toBe(30);
     expect(app.reminders.length).toBeGreaterThan(0);
   });
 });

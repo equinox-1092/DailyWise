@@ -2,7 +2,7 @@
   "expo": {
     "name": "DailyWise",
     "slug": "DailyWise",
-    "version": "1.15.14",
+    "version": "2.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "dailywise",
@@ -22,7 +22,10 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.dailywise.app",
-      "versionCode": 24,
+      "versionCode": 28,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "allowBackup": false
     },
     "plugins": [
@@ -44,7 +47,12 @@
           }
         }
       ],
-      "expo-sqlite",
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
+      ],
       [
         "expo-secure-store",
         {
@@ -75,6 +83,7 @@
         }
       ],
       "./plugins/with-small-apk",
+      "./plugins/with-database-encryption",
       "./plugins/with-release-signing",
       "./plugins/with-no-device-copy",
       "./plugins/with-payment-notifications",

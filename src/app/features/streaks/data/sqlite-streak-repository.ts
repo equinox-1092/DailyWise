@@ -53,13 +53,17 @@ export const sqliteStreakRepository = (db: Db): StreakRepository => ({
     await db.runAsync('DELETE FROM month_closures WHERE user_id = ? AND (month >= ? OR closed_at > ?)', userId, currentMonth, now);
   },
 
-  async lastSeen(userId) {
-    const row = await db.getFirstAsync<{ last_seen_date: string | null }>('SELECT last_seen_date FROM user_settings WHERE user_id = ?', userId);
-    return row?.last_seen_date ?? null;
+  async hasFutureClosures(userId, currentMonth, now) {
+    return (await db.getFirstAsync('SELECT 1 AS one FROM month_closures WHERE user_id = ? AND (month >= ? OR closed_at > ?) LIMIT 1', userId, currentMonth, now)) !== null;
   },
 
-  async markSeen(userId, date) {
-    await db.runAsync('UPDATE user_settings SET last_seen_date = ? WHERE user_id = ?', date, userId);
+  async lastSeen(userId) {
+    const row = await db.getFirstAsync<{ last_seen_date: string | null; trusted_date: string | null }>('SELECT last_seen_date, trusted_date FROM user_settings WHERE user_id = ?', userId);
+    return { seen: row?.last_seen_date ?? null, trusted: row?.trusted_date ?? null };
+  },
+
+  async markSeen(userId, date, trusted) {
+    await db.runAsync('UPDATE user_settings SET last_seen_date = ?, trusted_date = ? WHERE user_id = ?', date, trusted, userId);
   },
 
   // INSERT OR IGNORE: si dos cierres coinciden, gana el primero y el mes queda fijo.

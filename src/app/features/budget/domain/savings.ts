@@ -1,32 +1,109 @@
-import { type FinancialProfile, monthlyEquivalent } from './financial-profile';
+import { addMonths, endOfMonth, type MonthKey, startOfMonth } from '@/app/shared/domain/calendar';
+import { type FinancialProfile, monthlyEquivalent, payDatesBetween } from './financial-profile';
 import { basisPointsOf, type BasisPoints, type Cents, percentOf } from '@/app/shared/domain/money';
 
+/**
+ * Lo que trae el sueldo fijo en `month`. Por semana hay meses de 4 y de 5 cobros: con el promedio, en uno de 4 la meta
+ * sería más de lo que la app pide apartar, y no se podría cumplir.
+ */
+export const expectedIncome = (profile: FinancialProfile, month?: MonthKey): Cents => {
+  const { fixedIncome } = profile;
+  if (!fixedIncome) return 0;
+  if (!month || fixedIncome.schedule.frequency !== 'SEMANAL') return monthlyEquivalent(fixedIncome);
+  return payDatesBetween(fixedIncome.schedule, startOfMonth(month), endOfMonth(month)).length * fixedIncome.amountCents;
+};
+
 /** Meta de ahorro del mes en S/. Variable: % de lo recibido en el mes. */
-export const monthlySavingsTarget = (profile: FinancialProfile, incomeThisMonth: Cents): Cents => {
+export const monthlySavingsTarget = (profile: FinancialProfile, incomeThisMonth: Cents, month?: MonthKey): Cents => {
   const { mode, value } = profile.savings;
   if (profile.incomeType === 'VARIABLE' || !profile.fixedIncome) return percentOf(incomeThisMonth, value);
   if (mode === 'MONTO') return value;
-  return percentOf(monthlyEquivalent(profile.fixedIncome), value);
+  return percentOf(expectedIncome(profile, month), value);
 };
 
 /**
  * Cuánto ahorro corresponde haber apartado según lo cobrado en el mes.
  * Ingreso fijo: proporcional a lo cobrado, para no reservar toda la meta antes del sueldo.
  */
-export const savingsDueSoFar = (profile: FinancialProfile, incomeThisMonth: Cents): Cents => {
-  const target = monthlySavingsTarget(profile, incomeThisMonth);
+export const savingsDueSoFar = (profile: FinancialProfile, incomeThisMonth: Cents, month?: MonthKey): Cents => {
+  const target = monthlySavingsTarget(profile, incomeThisMonth, month);
   if (profile.incomeType === 'VARIABLE' || !profile.fixedIncome) return target;
-  const expected = monthlyEquivalent(profile.fixedIncome);
+  const expected = expectedIncome(profile, month);
   if (expected <= 0) return 0;
   return Math.min(target, Math.floor((target * incomeThisMonth) / expected));
 };
 
-export const pendingSavings = (
-  profile: FinancialProfile,
-  incomeThisMonth: Cents,
-  setAsideThisMonth: Cents,
-  // Retirar ahorros de antes deja el mes en negativo: eso no aumenta lo que toca apartar.
-): Cents => Math.max(0, savingsDueSoFar(profile, incomeThisMonth) - Math.max(0, setAsideThisMonth));
+/** Lo que entró y salió del ahorro general en un mes, y lo que ya había. */
+export interface MonthSavings {
+  inCents: Cents;
+  outCents: Cents;
+  previousCents: Cents;
+}
+
+/** Lo apartado este mes. Un retiro usa primero el ahorro de meses anteriores: apartar siempre baja lo que falta. */
+export const setAsideIn = ({ inCents, outCents, previousCents }: MonthSavings): Cents =>
+  Math.max(0, inCents - Math.max(0, outCents - Math.max(0, previousCents)));
+
+/** Con qué empieza un mes. */
+export interface MonthStart {
+  /** Ahorro de meses anteriores que no se apartó. */
+  carriedCents: Cents;
+  /** Lo ya apartado el mes pasado para este: su sueldo llegó antes. */
+  advanceCents: Cents;
+  /** Lo que este mes no se pide: el usuario decidió no apartarlo, o ya lo apartó al completar el mes anterior. */
+  waivedCents: Cents;
+}
+
+export interface MonthFacts extends MonthStart {
+  /** Lo cobrado de este mes, por su día de cobro. */
+  incomeCents: Cents;
+  /** Sueldos del mes anterior que llegaron este mes. No entran en el límite de una meta al mes. */
+  lateIncomeCents: Cents;
+  /** Lo que ya llegó del mes siguiente. */
+  nextIncomeCents: Cents;
+  /** Sueldos de este mes que llegaron en los primeros días del siguiente, cuando este todavía se puede completar. */
+  graceIncomeCents: Cents;
+  setAsideCents: Cents;
+}
+
+export interface SettledMonth {
+  /** Falta apartar de meses anteriores. */
+  arrearsCents: Cents;
+  /** Todo lo que falta apartar. */
+  pendingCents: Cents;
+  /** Lo apartado para la meta de este mes. */
+  doneCents: Cents;
+  /** Lo apartado que no es de este mes: pagó lo atrasado o adelantó el siguiente, menos lo que ya venía adelantado. */
+  elsewhereCents: Cents;
+  /** Con qué empieza el mes siguiente. */
+  carry: MonthStart;
+}
+
+/** Reparte lo apartado en el mes: primero lo atrasado, después la meta del mes y al final lo que ya llegó del siguiente. */
+export const settleMonth = (profile: FinancialProfile, month: MonthKey, f: MonthFacts): SettledMonth => {
+  const regular = savingsDueSoFar(profile, f.incomeCents, month);
+  const due = Math.max(0, regular + savingsDueSoFar(profile, f.lateIncomeCents, month) - f.advanceCents);
+  const nextDue = savingsDueSoFar(profile, f.nextIncomeCents, addMonths(month, 1));
+  const own = Math.max(0, due - f.waivedCents);
+  const old = Math.max(0, f.carriedCents - Math.max(0, f.waivedCents - due));
+  const paidOld = Math.min(f.setAsideCents, old);
+  const paidOwn = Math.min(f.setAsideCents - paidOld, own);
+  const ahead = Math.min(f.setAsideCents - paidOld - paidOwn, nextDue);
+  // Al completar este mes con un sueldo que llegó tarde, el siguiente ya no pide el ahorro de ese sueldo.
+  const missing = Math.max(0, monthlySavingsTarget(profile, f.incomeCents, month) - regular);
+  const covered = Math.min(f.setAsideCents - paidOld - paidOwn - ahead, missing, savingsDueSoFar(profile, f.graceIncomeCents, month));
+  const elsewhereCents = paidOld + ahead - f.advanceCents;
+  return {
+    arrearsCents: old - paidOld,
+    pendingCents: old - paidOld + own - paidOwn + nextDue - ahead,
+    doneCents: f.setAsideCents - elsewhereCents,
+    elsewhereCents,
+    carry: { carriedCents: old - paidOld + own - paidOwn, advanceCents: ahead, waivedCents: covered },
+  };
+};
+
+/** Lo que se reserva de verdad: nunca más de lo que queda libre. Pedir apartar más crearía el faltante que se quiere evitar. */
+export const reservable = (pendingCents: Cents, freeCents: Cents): Cents => Math.min(pendingCents, Math.max(0, freeCents));
 
 /** Meta mostrada en % y en S/ a la vez (sincronizadas). */
 export interface SyncedSavings {

@@ -31,10 +31,12 @@ export interface Movement {
   installments: number;
   /** Archivo con la foto del recibo. Solo gastos. */
   receipt: string | null;
+  /** Solo ingresos: si es el sueldo. null: no se preguntó, y se deduce por el monto y la fecha. */
+  isSalary: boolean | null;
   createdAt: number;
 }
 
-type Optional = 'cardId' | 'installments' | 'receipt';
+type Optional = 'cardId' | 'installments' | 'receipt' | 'isSalary';
 /** Sin los opcionales es un gasto sin tarjeta y sin foto. */
 export type MovementDraft = Omit<Movement, 'id' | 'userId' | 'createdAt' | Optional> & Partial<Pick<Movement, Optional>>;
 
@@ -58,7 +60,7 @@ export const validateMovement = (draft: MovementDraft, today: LocalDate): Moveme
   if (notes.length > NOTES_MAX) throw new DomainError('TEXTO_MUY_LARGO', 'notas');
 
   if (draft.type === 'INGRESO') {
-    return { ...draft, description, notes, necessity: null, fixedOccurrenceId: null, cardId: null, installments: 1, receipt: null };
+    return { ...draft, description, notes, necessity: null, fixedOccurrenceId: null, cardId: null, installments: 1, receipt: null, isSalary: draft.isSalary ?? null };
   }
   if (draft.categoryId === null) throw new DomainError('CATEGORIA_REQUERIDA', 'categoria');
   if (draft.necessity === null) throw new DomainError('NECESIDAD_REQUERIDA', 'necesidad');
@@ -69,5 +71,5 @@ export const validateMovement = (draft: MovementDraft, today: LocalDate): Moveme
   if (!Number.isInteger(installments) || installments < 1 || installments > INSTALLMENTS_MAX || installments > draft.amountCents) {
     throw new DomainError('CUOTAS_INVALIDAS', 'cuotas');
   }
-  return { ...draft, description, notes, cardId, installments, receipt: draft.receipt ?? null };
+  return { ...draft, description, notes, cardId, installments, receipt: draft.receipt ?? null, isSalary: null };
 };

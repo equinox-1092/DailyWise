@@ -65,7 +65,7 @@ export const HelpScreen = () => {
       </ListGroup>
       <ListGroup>
         <Accordion title={t('¿De dónde sale mi número?')}>
-          <AppText muted>{t('Tomamos tu dinero, restamos ahorro, pagos fijos y colchón, y lo repartimos entre los días que faltan para tu próximo cobro.')}</AppText>
+          <AppText muted>{t('Tomamos tu dinero, restamos ahorro, pagos fijos y colchón, y lo repartimos entre los días que faltan para tu próximo cobro. Si no tienes fecha, entre los próximos 30.')}</AppText>
           {error ? (
             <LoadError text={t('No pudimos cargar tu día.')} onRetry={reload} />
           ) : (

@@ -38,6 +38,8 @@ export interface SetupDraft {
   alreadySavedCents?: Cents;
   /** Solo ingreso fijo: su último sueldo está dentro de lo que tiene hoy. */
   hasLastSalary?: boolean;
+  /** Solo si abre la cuenta días antes de cobrar: ese sueldo es el del próximo cobro, que llegó antes. */
+  salaryIsNext?: boolean;
   savings?: { mode: SavingsMode; value: number };
 }
 

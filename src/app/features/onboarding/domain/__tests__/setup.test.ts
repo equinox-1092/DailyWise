@@ -128,6 +128,11 @@ describe('sugerencias explicables', () => {
     expect(s.categoryBudgets.Comida).toBe(59_150);
   });
 
+  it('con S/ 100 los límites sugeridos suman S/ 100, aunque el sueldo sea mayor y falten 2 días de mes', () => {
+    const s = setupSuggestions({ ...combos['fijo + fluctuantes'], openingBalanceCents: 10_000, cushionCents: 0, fixedIncome: { ...fixedIncome, nextPayDate: '2027-01-30' } }, '2026-12-30');
+    expect(Object.values(s.categoryBudgets).reduce((a, b) => a + b, 0)).toBe(10_000);
+  });
+
   it('lo que no se preguntó sale sugerido y pasa todas las comprobaciones', () => {
     const answered: SetupDraft = { incomeType: 'FIJO', fixedIncome, openingBalanceCents: 190_000 };
     const draft = withSuggestions(answered, TODAY);

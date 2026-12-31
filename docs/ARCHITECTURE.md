@@ -114,6 +114,7 @@ Rules that apply to every table:
 | `debts` | id, user_id, direction (`ME_DEBEN`/`DEBO`), person, amount_cents, due_date NULL, moves_cash, created_on, closed_on NULL, deleted_at | Migration 008. `moves_cash = 0`: the money had already moved before it was added |
 | `debt_payments` | id, user_id, debt_id, local_date, amount_cents, created_at | index (user_id, local_date) |
 | `savings_entries` | id, user_id, local_date, amount_cents (+ sets aside / − withdraws), goal_id NULL (NULL = the month's savings), source_movement_id NULL | index (user_id, local_date). Holds both set-aside savings and goal contributions |
+| `savings_carry` | PK(user_id, month), amount_cents, advance_cents, waived_cents, last_target_cents NULL | Migrations 011 and 012. What a month starts with, written only when it cannot be deduced (see the savings target): savings not set aside before, savings already set aside for a salary that came early, what the user chose not to set aside, and the target the previous month ended with if it changed later |
 | `goals` | id, user_id, name, target_cents CHECK > 0, created_on, archived_at, deadline NULL | Phase 2. The saved amount is summed from `savings_entries` (index `ix_sav_goal`) |
 | `daily_budget_snapshots` | PK(user_id, local_date), budget_cents, shortfall_cents, available_cents, pending_savings_cents, pending_fixed_cents, cushion_cents, days_to_cover, computed_at | `WITHOUT ROWID`. **This is what keeps the budget from changing during the day.** It also backs the "?" button |
 | `day_confirmations` | PK(user_id, local_date), created_at | "Hoy no gasté" (I didn't spend today), only for today |
@@ -121,6 +122,8 @@ Rules that apply to every table:
 | `help_seen` | PK(user_id, key), seen_at | Shows each contextual help only once |
 
 Migration 008 also adds to `movements`: `card_id` (NULL unless it is an expense paid with a tracked card), `installments` (1 to 60) and `receipt` (file name of the photo).
+
+Migration 011 adds `movements.is_salary` (NULL: not asked, so it is deduced; 0: not the salary; 1: the salary, whatever the amount) and `debts.request_id`.
 
 Migration 009 only adds indexes: `ix_mov_money` (balance and range sums without opening the rows), `ix_mov_as` (last expense with the same description), `ix_mov_receipt`, `ix_pend_resolved` and `ix_debt_pay_debt`.
 
@@ -130,9 +133,9 @@ Migration 009 only adds indexes: `ix_mov_money` (balance and range sums without 
 
 **Delete with undo:** soft delete (`deleted_at`) plus a 5 s notice with a "Deshacer" (Undo) button. On startup the app purges rows deleted more than 24 h ago. Thanks to the partial indexes, deleted rows do not affect queries.
 
-**No double saves (migration 003):** three layers.
+**No double saves (migrations 003, 010 and 011):** three layers.
 - `SaveButton` ignores every tap after the first until the save ends.
-- `movements` and `savings_entries` have a `request_id`, unique per user. The register screen and Home create the key; saving again with the same key returns the first row instead of adding one. Rows without a key are not limited.
+- `movements`, `savings_entries`, `card_payments`, `debt_payments` and `debts` have a `request_id`, unique per user. The register screen and Home create the key; saving again with the same key returns the first row instead of adding one. Rows without a key are not limited.
 - A fixed payment is marked as paid only if the database still has it as pending; otherwise the expense is rolled back. Transactions run one at a time, because they share one connection.
 
 ---
@@ -145,15 +148,21 @@ Migration 009 only adds indexes: `ix_mov_money` (balance and range sums without 
 saldo            = saldo_inicial + Σ ingresos − Σ gastos sin tarjeta − Σ pagos de tarjeta ± préstamos   (real money)
 apartado         = Σ savings_entries (month's savings + goals, everything accumulated)
 disponible       = saldo − apartado
-ahorro_pendiente = max(0, meta_ahorro_mes − apartado_este_mes_sin_metas)
-fijos_pendientes = Σ UNPAID occurrences with due_date ≤ fin_ventana  (overdue ones included)
-por_pagar        = Σ card dues and own debts with due date ≤ fin_ventana  (overdue ones included)
+ahorro_faltante  = ahorro_arrastrado + ahorro de los sueldos cobrados − apartado_este_mes_sin_metas − lo que ya no se pide   (never below 0)
+ahorro_pendiente = min(ahorro_faltante, disponible − fijos_pendientes − por_pagar − colchón)   (never below 0: savings never cause a shortfall)
+fijos_pendientes = Σ UNPAID occurrences with due_date ≤ fin_ventana  (overdue ones included) + the part of later ones
+por_pagar        = Σ card dues and own debts with due date ≤ fin_ventana  (overdue ones included) + the part of later ones
 numerador        = disponible − ahorro_pendiente − fijos_pendientes − por_pagar − colchón
-presupuesto_hoy  = numerador ≥ 0 ? floor(numerador / días_a_cubrir) : 0
+tope             = 1.5 × (numerador + gastado_en_el_periodo) / max(7, días_del_periodo)   (fixed income only)
+presupuesto_hoy  = numerador ≥ 0 ? min(floor(numerador / días_a_cubrir), tope) : 0
+sobrante         = numerador − presupuesto_hoy × días_a_cubrir, when the tope applies
 falta            = numerador < 0 ? −numerador : 0         (the TOTAL shortfall, not per day)
+te_queda_hoy     = min(presupuesto_hoy − gasto_del_día, numerador with everything recorded so far)   (never below 0 because of the second term)
 ```
 
-Glossary: `saldo` balance, `saldo_inicial` opening balance, `ingresos` income, `gastos` expenses, `apartado` set aside, `disponible` available, `ahorro_pendiente` pending savings, `meta_ahorro_mes` monthly savings target, `fijos_pendientes` pending fixed payments, `por_pagar` cards and debts to pay (stored together with `fijos_pendientes` in `pending_fixed_cents`), `préstamos` money lent (−) or borrowed (+) and its payments with the opposite sign, `fin_ventana` window end, `numerador` numerator, `colchón` cushion, `presupuesto_hoy` today's budget, `días_a_cubrir` days to cover, `falta` shortfall.
+`budget/application/savings-state.ts` is the only place that computes the savings of a month. The daily amount, Home, Categorías and Racha read it, so they always show the same figure.
+
+Glossary: `saldo` balance, `saldo_inicial` opening balance, `ingresos` income, `gastos` expenses, `apartado` set aside, `disponible` available, `ahorro_pendiente` pending savings, `meta_ahorro_mes` monthly savings target, `ahorro_arrastrado` savings carried over from earlier months, `tope` daily cap, `gastado_en_el_periodo` spent since the last payday, `días_del_periodo` days in the pay period, `sobrante` surplus, `fijos_pendientes` pending fixed payments, `por_pagar` cards and debts to pay (stored together with `fijos_pendientes` in `pending_fixed_cents`), `préstamos` money lent (−) or borrowed (+) and its payments with the opposite sign, `fin_ventana` window end, `numerador` numerator, `colchón` cushion, `presupuesto_hoy` today's budget, `días_a_cubrir` days to cover, `falta` shortfall.
 
 ### Invariants
 
@@ -163,26 +172,33 @@ Glossary: `saldo` balance, `saldo_inicial` opening balance, `ingresos` income, `
    - The result is stored in `daily_budget_snapshots` the first time the app opens that day.
    - If the app opens at 18:00 and expenses were already registered, the result is the same as at 00:00.
    - If days are missing (the app was not opened), their snapshots are computed when it opens again.
-2. **Income received today does not change today's budget.** It shows up tomorrow. The screen says: "Desde mañana: ~S/ X por día" (From tomorrow: about S/ X per day).
+2. **Income received today does not change today's budget, except the salary.** Other income shows up tomorrow. The salary counts the day it arrives (`salary_cents` in the snapshot): payday already belongs to the new period, and without it the day would be almost S/ 0. One rule (`budget/domain/salary.ts`) decides what is the salary: what the user marked as "Es mi sueldo" (It is my salary), or else at least half of it, from 3 days before payday. Income marked as not the salary never counts as one. With variable income, an income of at least half of what was available that morning also counts that day. It also decides the window and "¿Ya cobraste?".
 3. **Paying a reserved fixed payment does not count toward the day's spending and is not counted twice.**
    - Paying it lowers `saldo` and `fijos_pendientes` by the same amount, so the numerator does not change.
    - `gasto_del_día = Σ today's expenses without fixed_occurrence_id + Σ max(0, paid − reserved)` for fixed payments paid today.
    - If more than the reserved amount was paid, the excess does count as the day's spending.
 4. **Savings are not counted twice.** Setting aside S/ X lowers `disponible` and `ahorro_pendiente` by X. The same happens with goal contributions, which come out of `disponible`.
-5. **Unused money carries over to the following days with no special code:** tomorrow's snapshot is computed from the real balance.
+5. **Unused money carries over to the following days with no special code:** tomorrow's snapshot is computed from the real balance. With fixed income the day never offers more than 1.5 times the average day of the period: otherwise the eve of payday would offer everything left. The surplus is shown in Home ("Te sobrarán S/ X") with a button to set it aside. Spending it is not overspending: "¿Me alcanza?" says so, and the streak compares the day with its amount plus its surplus.
 6. **Rounding:** `floor` to the cent. The sum of the daily budgets never exceeds the available money.
 7. **`días_a_cubrir` includes today:**
-   - Fixed income: from today until the day before the next payday.
-   - Variable income: until the day before the next estimated payday, or until the end of the month if there is no estimate.
+   - Fixed income: from today until the day before the next payday. If that salary already arrived early, until the day before the following one.
+   - Variable income: the next 30 days, always. With an estimated payday, until the day before it, and never less than 7 days.
    - It is always ≥ 1.
 8. **`fin_ventana` for pending fixed payments:**
-   - Fixed income: the day before the next payday (what falls due later is paid with the next salary).
-   - Variable income: always the **end of the month**, even if an estimated payday comes earlier, because that payment is not guaranteed.
+   - Fixed income: the day before the next payday. What falls due later is saved in equal parts, one per payday since its previous due date (or one month before): otherwise a rent larger than a weekly salary would appear all at once.
+   - On payday, before the salary is recorded, only what is due that day: the rest will be paid with that salary.
+   - Variable income: the next **30 days**, even if an estimated payday comes earlier, because that payment is not guaranteed.
+   - Occurrences are also created for the months in which the app was not opened.
 9. **Savings target:**
    - Fixed income: stored as % or S/, and the other value is derived.
-     - The monthly equivalent of the salary is: monthly ×1, biweekly ×2, weekly ×52/12.
+     - The monthly equivalent of the salary is: monthly ×1, biweekly ×2, weekly ×52/12. For the target of a given month, a weekly salary uses the paydays of that month (4 or 5).
+     - Income dated before the account was opened is not counted: it was already in the opening balance.
+     - A salary that comes up to 3 days early belongs to the month of its payday: with payday on the 1st, a holiday would put two salaries in one month and none in the next. A late one stays in the month it arrives and adds its own savings to that month's; if the previous month can still be completed, setting it aside completes that month.
+     - Money set aside pays first what is overdue, then this month's target, and last the salary that came early. On days 1 and 2 the overdue part is dated in the month that ended, so Home and Racha never ask for the same money twice.
+     - A withdrawal uses the savings of earlier months first, so setting money aside always lowers what is pending. If it touches this month's savings, the app asks whether it will be spent: then it is not asked for again this month. "Corregir mi ahorro" (Correct my savings) does the same.
+   - What was not set aside carries over to the next month (`carriedSavings`): without it, day 1 would offer as spendable what was reserved the day before. It is deduced from the income and savings of each month since the last row of `savings_carry`. A row is written when the profile changes (the new target does not change the past, nor the month that just ended), when the user gives up part of it, when the only rows are of months that have not come yet (the clock was ahead), when the user taps "Ya no reservar eso" (Stop reserving that) and by migration 011 or an older backup, which start at 0. The monthly streak asks for the target of its month, after what is overdue has been paid.
    - Variable income: it is a % of each income received, so `meta_mes = floor(Σ ingresos_mes × %)`. When income is registered, the app proposes "Apartar S/ X" (Set aside S/ X) already calculated, confirmed with 1 tap.
-10. **Profile change:** the only exception that recomputes today's snapshot. It applies from today, does not touch closed days or months and does not erase history.
+10. **Profile change:** it recomputes today's snapshot, like the salary. The streak keeps the lowest amount of that day (`cap_cents`). It applies from today, does not touch closed days or months and does not erase history.
 
 ### Numeric examples (the 4 combinations)
 
@@ -202,20 +218,18 @@ Glossary: `saldo` balance, `saldo_inicial` opening balance, `ingresos` income, `
 - Suggested cushion: 5 % of 2,400 = 120.00.
 - Calculation: (900 − 0 − 49.90 − 120) / 11 = 730.10 / 11 = 66.372 → **S/ 66.37**.
 
-**C. Variable income and fixed expenses.** Freelance, no estimated payday. Today is 10/12, so `días` = from the 10th to the 31st = **22**.
+**C. Variable income and fixed expenses.** Freelance, no estimated payday. Today is 10/12, so `días` = **30**.
 - Available 1,300.00.
 - Month's income 2,000.00 × 15 % = target 300.00. 200.00 is already set aside, so pending savings are 100.00.
-- Fixed payments until the end of the month: rent 600.00 + internet 90.00 = 690.00.
+- Fixed payments in the next 30 days: rent 600.00 + internet 90.00 = 690.00.
 - Cushion 150.00.
-- Calculation: (1,300 − 100 − 690 − 150) / 22 = 360 / 22 = 16.363 → **S/ 16.36**.
+- Calculation: (1,300 − 100 − 690 − 150) / 30 = 360 / 30 = **S/ 12.00**.
 
-**D. Variable income, fluctuating expenses and a negative case.** Today is 12/12 and the estimated payday is 18/12, so `días` = **6**.
-- Available 400.00, pending savings 60.00, fixed 350.00, cushion 100.00.
-- Calculation: 400 − 60 − 350 − 100 = −110.
-- The app shows **S/ 0.00** and "Te faltan S/ 110.00 para cubrir tus compromisos" (You are S/ 110.00 short of your commitments).
-- Adjustment proposals:
-  - Lowering the cushion to 0 reduces the shortfall to S/ 10.00.
-  - Postponing this month's savings.
+**D. Variable income, fluctuating expenses and a negative case.** Today is 12/12 and the estimated payday is 18/12: 6 days, so `días` = **7**, the minimum.
+- Available 400.00, savings to set aside 60.00, fixed 350.00, cushion 100.00.
+- 400 − 350 − 100 = −50: nothing is left to save, so pending savings are 0.
+- The app shows **S/ 0.00** and "Te faltan S/ 50.00 para cubrir tus compromisos" (You are S/ 50.00 short of your commitments).
+- Adjustment proposal: lowering the cushion to 50.00.
 
 **Carrying the balance over two days.** Available 1,500, pending savings 200, fixed 450, cushion 100, `días` 15.
 - Day 1: 750 / 15 = **S/ 50.00**. S/ 30.00 is spent, so the day is met.
@@ -230,27 +244,34 @@ Glossary: `saldo` balance, `saldo_inicial` opening balance, `ingresos` income, `
 
 Home screen. It always shows color + icon + text:
 - **Red** ("Crítico", critical):
-  - today's spending exceeds the budget, or
+  - today's spending exceeds the budget and its surplus, or
   - shortfall > 0, or
   - the month's Unnecessary spending is more than **20 %** of the month's spending.
 - **Yellow** ("Excesivo", excessive): today's spending is between **80 % and 100 %** of the budget, or Unnecessary is between 10 % and 20 %.
 - **Green** ("Vas bien", you're doing fine): in every other case.
+
+### Category limits and real money
+Limits are a guide and never change the daily amount or the savings. They are compared with the money that exists (`budget/domain/assignable.ts`), using the same subtraction as the daily amount:
+- **Most that can be assigned** = balance − set aside − pending savings − pending payments and debts − cushion, with everything recorded so far. A fixed salary still to come this month adds only the share of its days that fall in this month. An estimated variable income adds nothing, and neither does a salary past its date and not recorded, nor the ones after it: nobody knows whether it arrived.
+- What is left in the limits (limit − spent, never below 0) must not exceed it. Raising a limit past it is blocked; lowering is always allowed. Overspending, saving more or a new payment can break the balance later: Categorías says by how much and "Ajustar a lo que tengo" scales the limits, with undo. "Ver la cuenta" shows the subtraction line by line. Savings come first: Ahorro del mes recalculates it while the goal moves and, if the limits no longer fit, offers to scale them when saving. Changing a limit never changes the savings goal.
+- Fixed payments do not use up a category's limit: they are already reserved.
 
 Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 %, red > 100 %.
 
 ### Streaks (Phase 2)
 
 - **Daily streak.** Day *d* is evaluated when it ends:
-  - With movements: it is met if `gasto_del_día(d) ≤ the budget fixed for d`. Spending is measured as in the budget (of a reserved fixed payment only the excess counts). A day with only income is met.
+  - Something recorded later than the next day does not rescue a day with no record, but an overspend always counts.
+  - With movements: it is met if `gasto_del_día(d) ≤ the budget fixed for d + its surplus`. If the income that raised that day is deleted later, the day goes back to its own amount. Spending is measured as in the budget (of a reserved fixed payment only the excess counts). A day with only income is met.
   - Without movements: it is met only if the user tapped "Hoy no gasté" (I didn't spend today) **that same day**. A past day cannot be confirmed, and neither can a day with expenses.
   - Today is not evaluated until it ends: the streak shown runs up to yesterday.
-- **Protectors.** At most 2 per month, reset every month and used **automatically** in date order. A protected day counts as met. A protector is used only if there is a streak to save (with a streak of 0 none is spent). Approved example:
+- **Protectors.** At most 2 per month, reset every month and used **automatically** in date order. A protected day keeps the streak without adding to it. A protector is used only if there is a streak to save (with a streak of 0 none is spent). Approved example:
   - Budgets 50.00 / 51.42 / 55.38, spending 30 / 60 / 0 and day 3 not confirmed.
-  - Day 1 is met (1). Day 2 goes over: protector 1 (2). Day 3 has no record: protector 2 (3). A fourth miss that month resets the streak to 0.
+  - Day 1 is met (1). Day 2 goes over: protector 1 (1). Day 3 has no record: protector 2 (1). A third miss that month resets the streak to 0.
 - **A day the app was not opened.** If it later receives an expense with a past date, its budget is computed and fixed once, with the data from before that day. Budgets are not computed for days without movements, so opening the app after several days stays fast.
-- **Monthly streak.** Opening the app in a new month closes the pending months (`month_closures`). A month is met if `ingresos_mes > 0` and `apartado_mes ≥ meta_mes`.
+- **Monthly streak.** A month closes from the 3rd of the next one (`month_closures`). Until the 2nd its last day can still be recorded and its target completed ("Apartar para {month}"). A month is met if the savings grew by at least `meta_mes`, without counting what paid earlier months and counting what was set aside in advance. The month that ended is judged with the target it had, even if it changes on days 1 or 2. With a target of 0 the month is not evaluated: the streak neither grows nor breaks.
   - Fixed income: the full monthly target is required, not the share proportional to what was paid.
-  - A month without income is not met and breaks the streak.
+  - A month without income breaks the streak, unless the target was saved anyway.
   - If setup happened mid-month, that month is not required: the monthly streak starts with the first full month.
   - Goal contributions do not count toward the month's savings target, so nothing is counted twice.
 - **Editing past days.**
@@ -264,6 +285,7 @@ Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 
 - A contribution is a `savings_entries` row with `goal_id`. Only what can be set aside can be contributed (balance − what is already set aside).
 - Money contributed stops being available from tomorrow's budget, because today's is already fixed.
 - Withdrawing or deleting the goal returns the money to the available amount. Deleting can be undone.
+- Expenses can use up money that was set aside. What is missing is taken from the general savings first and then from the goals, newest first. Goals show what is really there, and "Corregir mi ahorro" (Correct my savings) records it as withdrawals, with undo.
 - **Estimated date:** `today + (remaining / pace)`, where the pace is what was contributed (net) in the last 90 days, divided by the days since the first contribution, with a minimum of 30 days. Example: S/ 100 today toward a S/ 1,000 goal gives S/ 100 every 30 days, so 270 days remain. With no contributions, or with withdrawals that cancel the pace, no date is shown.
 - **Deadline (optional):** `remaining / whole weeks left`, rounded up, with a minimum of one week. Shown next to the estimated date.
 
@@ -298,10 +320,10 @@ Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 
 
 ## 5. Assumptions
 
-1. **Credit** card: the expense counts on the day of the purchase. Card debt is not modeled.
+1. **Credit** card: the expense counts on the day of the purchase (only the first instalment). The balance goes down when the card is paid; until then its dues are reserved.
 2. **There is no password recovery**, because the app has no server. The user is warned when creating the account. The JSON backup lets the data be restored into a new account.
 3. User = username + password (no email). Several accounts per device, with data separated by `user_id`.
-4. The database is **not encrypted**. Sign-in protects against casual access, not against a rooted phone. SQLCipher, which expo-sqlite supports, can be added later.
+4. The database is **encrypted** with SQLCipher (`shared/data/sqlite/open-device-database.ts`). The key is random and lives in Android Keystore. `encrypted-file.ts` moves an existing database: the original is deleted only when the encrypted copy opens in a later start, and any failure keeps the original. If the key is lost, only a backup brings the data back. `plugins/with-database-encryption.js` adds the OpenSSL library that SQLCipher needs. Receipt photos are not encrypted.
 5. Time zone: Peru is a fixed UTC−5 with no daylight saving time since 1994. The local date is computed with a constant offset, without relying on `Intl` in Hermes, so it is deterministic in tests.
 6. Currency format `S/ 1,234.50` (es-PE). Dates `dd/mm/yyyy`. Implemented by hand, with tests.
 7. "Dinero disponible hoy" (money available today, variable income) **is** the current balance. In that profile the balance is not asked again at the end of setup.
@@ -309,7 +331,7 @@ Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 
 9. If a category with movements is archived, they are kept. For new movements "Otros" (Other) is suggested. Deleting a category that has movements or fixed payments asks which active category they move to, and all of it happens in one transaction. One active category always remains.
 10. Suggested values and where they come from:
     - Cushion: 5 % of monthly income (fixed) or 10 % of the reference average (variable). With no average: S/ 50.
-    - Per-category budget: a split of the free money (income − fixed − savings): Food 35 %, Transport 15 %, Utilities 10 %, Health 8 %, Education 8 %, Clothing 7 %, Games 7 %, Other 10 %.
+    - Per-category budget: a split of the free money (income − fixed − savings, or what can be assigned this month if it is less): Food 35 %, Transport 15 %, Utilities 10 %, Health 8 %, Education 8 %, Clothing 7 %, Games 7 %, Other 10 %.
     - All of them can be edited.
 11. "No estoy seguro" (I'm not sure):
     - Income: "¿En los últimos 3 meses recibiste casi el mismo monto en la misma fecha?" (In the last 3 months, did you receive almost the same amount on the same date?)
@@ -428,7 +450,7 @@ Domain tests (jest):
 
 ### Weekly summary and tips (Resumen tab)
 - The week runs from Monday to today and is compared with **the same days** of last week (a Wednesday compares Mon–Wed with Mon–Wed). Comparing half a week with a full one is misleading.
-- What is compared is **day-to-day spending**: expenses that pay a fixed payment (rent, electricity) are shown separately and do not count toward "up"/"down", because they fall in one week and not the other. In a category's pace, the fixed payment already paid is added as is and only the rest is projected.
+- What is compared is **day-to-day spending**: expenses that pay a fixed payment (rent, electricity) are shown separately and do not count toward "up"/"down", because they fall in one week and not the other. A category's pace leaves them out too, as its limit does.
 - Tips (`insights/domain/advice.ts`): at most 3, in this fixed order, and each one quotes the user's figures. With no data, none.
   1. **A category's pace:** from day 7 of the month, if at the current pace a category with a budget will exceed it by S/ 20 or more (and has not exceeded it yet: its traffic light already shows that).
   2. **The week goes up:** at least S/ 20 and 25 % more than last week at the same point; quotes the category that rose most.

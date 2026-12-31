@@ -15,6 +15,7 @@ import { FirstTimeHint } from '@/app/main/session/shell-ui';
 import { CloseHeader } from '@/app/shared/presentation/components/BackHeader';
 import { AppText, Button, IconButton, ListRow, Row } from '@/app/shared/presentation/components/primitives';
 import { ErrorText } from '@/app/shared/presentation/components/feedback';
+import { Checkbox } from '@/app/shared/presentation/components/inputs';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { centsToInput } from '@/app/shared/presentation/format/format';
@@ -68,6 +69,8 @@ export const RegisterScreen = () => {
     setOpenedOn(today);
     if (editingId === null && details.date === openedOn) setDetails({ ...details, date: today });
   }
+  /** null: aún no lo dijo. Se propone según el monto. */
+  const [isSalary, setIsSalary] = useState<boolean | null>(null);
   const [error, setError] = useState<{ field?: string; message: string } | null>(null);
 
   useEffect(() => {
@@ -85,6 +88,7 @@ export const RegisterScreen = () => {
         setAmount(centsToInput(m.amountCents));
         setCategoryId(m.categoryId);
         setNecessity(m.necessity ?? 'NECESARIO');
+        setIsSalary(m.isSalary);
         setDetails({ date: m.date, paymentMethod: m.paymentMethod, description: m.description, notes: m.notes, cardId: m.cardId, installments: m.installments, receipt: m.receipt });
       }
       setReady(true);
@@ -94,7 +98,9 @@ export const RegisterScreen = () => {
 
   const cents = parseAmountInput(amount) ?? 0;
   const addMovement = useAddMovement();
-  const note = useDayNote({ ...details, type, amountCents: cents });
+  const note = useDayNote({ ...details, type, amountCents: cents, isSalary });
+  const askSalary = type === 'INGRESO' && (editingId === null ? note.salary !== undefined : isSalary !== null);
+  const salaryChecked = isSalary ?? note.salary?.likely ?? false;
 
   const save = async () => {
     setError(null);
@@ -105,6 +111,7 @@ export const RegisterScreen = () => {
       categoryId: type === 'GASTO' ? categoryId : null,
       necessity: type === 'GASTO' ? necessity : null,
       fixedOccurrenceId: null,
+      isSalary: askSalary ? salaryChecked : null,
     };
     if (editingId !== null) await movements.update(userId, editingId, draft);
     else await addMovement(draft, requestId, categories);
@@ -180,6 +187,7 @@ export const RegisterScreen = () => {
               <CategoryChips categories={categories} value={categoryId} onChange={setCategoryId} short />
             </Animated.View>
           )}
+          {askSalary && <Checkbox label={t('Es mi sueldo')} checked={salaryChecked} onChange={setIsSalary} />}
           <View>
             {editingId === null && <ListRow flush icon="line-scan" title={t('Escanear boleta o captura')} onPress={() => router.replace('/escanear')} />}
             {ready && isExpense && <NecessityRow value={necessity} onChange={setNecessity} />}

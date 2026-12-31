@@ -12,6 +12,8 @@ export interface DayFacts {
   spentCents: Cents;
   hasMovements: boolean;
   confirmedNoSpend: boolean;
+  /** Todo lo de ese día se anotó pasado el día siguiente: no lo rescata, pero un exceso sí cuenta. */
+  late?: boolean;
 }
 
 export type DayOutcome = 'CUMPLIDO' | 'EXCEDIDO' | 'SIN_REGISTRO';
@@ -19,7 +21,7 @@ export type DayOutcome = 'CUMPLIDO' | 'EXCEDIDO' | 'SIN_REGISTRO';
 export interface DayResult {
   date: LocalDate;
   outcome: DayOutcome;
-  /** Un protector salvó ese día: cuenta como cumplido. */
+  /** Un protector salvó ese día: la racha sigue, sin sumar. */
   protected: boolean;
   /** Racha al terminar el día. */
   streak: number;
@@ -37,12 +39,13 @@ export interface StreakRun {
 export const dayOutcome = (f: DayFacts): DayOutcome => {
   if (!f.hasMovements) return f.confirmedNoSpend ? 'CUMPLIDO' : 'SIN_REGISTRO';
   if (f.budgetCents === null) return 'SIN_REGISTRO';
-  return f.spentCents <= f.budgetCents ? 'CUMPLIDO' : 'EXCEDIDO';
+  if (f.spentCents > f.budgetCents) return 'EXCEDIDO';
+  return f.late && !f.confirmedNoSpend ? 'SIN_REGISTRO' : 'CUMPLIDO';
 };
 
 /**
  * Evalúa días consecutivos en orden. Un día no cumplido usa un protector si hay racha que salvar
- * y quedan protectores ese mes (se reinician cada mes): el día cuenta y la racha sigue. Si no, vuelve a 0.
+ * y quedan protectores ese mes (se reinician cada mes): la racha se conserva, sin sumar ese día. Si no, vuelve a 0.
  * Se evalúa siempre desde el inicio de un mes, para asignar los protectores en orden de fecha.
  */
 export const evaluateDays = (days: readonly DayFacts[], streakBefore: number): StreakRun => {
@@ -61,7 +64,6 @@ export const evaluateDays = (days: readonly DayFacts[], streakBefore: number): S
     else if (streak > 0 && used < PROTECTORS_PER_MONTH) {
       used += 1;
       isProtected = true;
-      streak += 1;
     } else streak = 0;
     best = Math.max(best, streak);
     return { date: f.date, outcome, protected: isProtected, streak };

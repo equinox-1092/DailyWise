@@ -11,6 +11,8 @@ const tomorrow: DailyBudgetInputs = {
   daysToCover: 13,
   windowEnd: '2026-12-29',
   windowReason: 'PROXIMO_COBRO',
+  salaryCents: 0,
+  period: null,
 };
 
 describe('¿Me alcanza?', () => {

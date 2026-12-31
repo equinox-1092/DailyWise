@@ -223,7 +223,7 @@ export const NumberField = ({
 };
 
 /** Monto en céntimos. */
-export const CentsInput = ({ cents, onCents, ...rest }: { label: string; cents: number | null | undefined; onCents: (c: number | null) => void; error?: string; hint?: string }) => (
+export const CentsInput = ({ cents, onCents, ...rest }: { label: string; cents: number | null | undefined; onCents: (c: number | null) => void; max?: number; error?: string; hint?: string }) => (
   <NumberField unit="S/" value={cents} onValue={onCents} {...rest} />
 );
 

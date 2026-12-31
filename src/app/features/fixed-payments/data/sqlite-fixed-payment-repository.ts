@@ -1,4 +1,4 @@
-import { type FixedFrequency, type FixedOccurrence, type FixedPayment, MONTHLY } from '@/app/features/fixed-payments/domain/fixed-payment';
+import { type FixedFrequency, type FixedOccurrence, type FixedPayment, MONTHLY, type NewOccurrence } from '@/app/features/fixed-payments/domain/fixed-payment';
 import type { FixedPaymentRepository } from '@/app/features/fixed-payments/domain/fixed-payment-repository';
 import type { Db } from '@/app/shared/data/sqlite/open-database';
 
@@ -50,6 +50,17 @@ const toOccurrence = (r: OccurrenceRow): FixedOccurrence => ({
   paidDate: r.paid_date,
   paidOutsideApp: r.paid_date !== null && r.paid_movement_id === null,
 });
+
+const missingOf = (db: Db, items: NewOccurrence[]) =>
+  db.getAllAsync<{ value: string }>(
+    `SELECT value FROM json_each(?) WHERE NOT EXISTS (
+       SELECT 1 FROM fixed_occurrences
+       WHERE fixed_payment_id = value ->> 'fixedPaymentId' AND due_date BETWEEN value ->> 'from' AND value ->> 'to')`,
+    JSON.stringify(items),
+  );
+
+/** Sin pagar al inicio de `asOf`: ver `pendingTotal`. */
+const PENDING = `((o.paid_date IS NULL AND p.active = 1) OR (o.paid_movement_id IS NOT NULL AND o.paid_date >= ?))`;
 
 export const sqliteFixedPaymentRepository = (db: Db): FixedPaymentRepository => ({
   async list(userId) {
@@ -119,12 +130,7 @@ export const sqliteFixedPaymentRepository = (db: Db): FixedPaymentRepository => 
 
   // Se pide en cada cálculo del presupuesto y casi nunca falta nada: primero se lee, y solo se escribe si hace falta.
   async ensureOccurrences(userId, items) {
-    const missing = await db.getAllAsync<{ value: string }>(
-      `SELECT value FROM json_each(?) WHERE NOT EXISTS (
-         SELECT 1 FROM fixed_occurrences
-         WHERE fixed_payment_id = value ->> 'fixedPaymentId' AND due_date BETWEEN value ->> 'from' AND value ->> 'to')`,
-      JSON.stringify(items),
-    );
+    const missing = await missingOf(db, items);
     if (missing.length === 0) return;
     await db.runAsync(
       `INSERT OR IGNORE INTO fixed_occurrences (user_id, fixed_payment_id, due_date, amount_cents)
@@ -161,14 +167,29 @@ export const sqliteFixedPaymentRepository = (db: Db): FixedPaymentRepository => 
       `SELECT SUM(o.amount_cents) AS total
        FROM fixed_occurrences o JOIN fixed_payments p ON p.id = o.fixed_payment_id
        WHERE o.user_id = ? AND o.due_date <= ?
-         AND ((o.paid_date IS NULL AND p.active = 1)
-           OR (o.paid_movement_id IS NOT NULL AND o.paid_date >= ?))`,
+         AND ${PENDING}`,
       userId,
       until,
       asOf,
     );
     return row?.total ?? 0;
   },
+
+  pendingAfter: (userId, after, until, asOf) =>
+    db.getAllAsync<{ dueDate: string; amountCents: number; frequency: FixedFrequency }>(
+      `SELECT o.due_date AS dueDate, o.amount_cents AS amountCents, p.frequency
+       FROM fixed_occurrences o JOIN fixed_payments p ON p.id = o.fixed_payment_id
+       WHERE o.user_id = ? AND o.due_date > ? AND o.due_date <= ? AND ${PENDING}`,
+      userId,
+      after,
+      until,
+      asOf,
+    ),
+
+  lastDue: (userId) =>
+    db.getAllAsync<{ fixedPaymentId: number; dueDate: string }>('SELECT fixed_payment_id AS fixedPaymentId, MAX(due_date) AS dueDate FROM fixed_occurrences WHERE user_id = ? GROUP BY fixed_payment_id', userId),
+
+  anyMissing: async (items) => (await missingOf(db, items)).length > 0,
 
   async markPaid(userId, occurrenceId, paidDate, movementId) {
     await db.runAsync(

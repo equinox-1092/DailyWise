@@ -24,7 +24,7 @@ export const BackupScreen = () => {
   const userId = useUserId();
   const { backup } = useContainer();
   const last = useLastBackup();
-  const [locked, setLocked] = useState(false);
+  const [locked, setLocked] = useState(true);
   const photos = useAsync(() => backup.photoCount(userId), [userId]).data ?? 0;
   const [withPhotos, setWithPhotos] = useState(true);
   const [password, setPassword] = useState('');

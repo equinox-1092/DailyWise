@@ -41,14 +41,14 @@ describe('racha diaria y protectores', () => {
     const days = [ok('2026-12-01'), over('2026-12-02'), empty('2026-12-03'), ok('2026-12-04'), over('2026-12-05'), ok('2026-12-06')];
     const run = evaluateDays(days, 0);
     expect(run.days.map((d) => d.protected)).toEqual([false, true, true, false, false, false]);
-    expect(run.days.map((d) => d.streak)).toEqual([1, 2, 3, 4, 0, 1]);
+    expect(run.days.map((d) => d.streak)).toEqual([1, 1, 1, 2, 0, 1]);
     expect(run.protectorsUsed).toBe(PROTECTORS_PER_MONTH);
-    expect(run.best).toBe(4);
+    expect(run.best).toBe(2);
   });
 
-  it('ejemplo del diseño: cumple, luego dos días protegidos, la racha llega a 3', () => {
+  it('cumple, luego dos días protegidos: la racha se conserva en 1', () => {
     const days = [ok('2026-12-01'), over('2026-12-02'), empty('2026-12-03')];
-    expect(evaluateDays(days, 0).streak).toBe(3);
+    expect(evaluateDays(days, 0).streak).toBe(1);
   });
 
   it('no gasta protectores si no hay racha que salvar', () => {
@@ -61,7 +61,7 @@ describe('racha diaria y protectores', () => {
     const days = [over('2026-11-29'), over('2026-11-30'), over('2026-12-01'), ok('2026-12-02')];
     const run = evaluateDays(days, 10);
     expect(run.days.map((d) => d.protected)).toEqual([true, true, true, false]);
-    expect(run.streak).toBe(14);
+    expect(run.streak).toBe(11);
     expect(run.protectorsUsed).toBe(1);
   });
 
@@ -72,7 +72,13 @@ describe('racha diaria y protectores', () => {
     const after = before.map((d) => (d.date === '2026-12-02' ? ok(d.date) : d));
     const run = evaluateDays(after, 0);
     expect(run.days.map((d) => d.protected)).toEqual([false, false, false, true, true]);
-    expect(run.streak).toBe(5);
+    expect(run.streak).toBe(3);
+  });
+
+  it('lo anotado tarde no rescata el día, pero un exceso sí cuenta', () => {
+    expect(dayOutcome({ ...ok('2026-12-01'), late: true })).toBe('SIN_REGISTRO');
+    expect(dayOutcome({ ...over('2026-12-01'), late: true })).toBe('EXCEDIDO');
+    expect(dayOutcome({ ...ok('2026-12-01'), late: true, confirmedNoSpend: true })).toBe('CUMPLIDO');
   });
 
   it('sin días que evaluar conserva la racha anterior', () => {
@@ -86,11 +92,18 @@ describe('racha mensual', () => {
     expect(monthOutcome({ incomeCents: 300_000, savedCents: 29_999, targetCents: 30_000 })).toBe('NO_CUMPLIDO');
   });
 
-  it('un mes sin ingresos no cuenta como cumplido y corta la racha', () => {
-    const outcome = monthOutcome({ incomeCents: 0, savedCents: 50_000, targetCents: 0 });
+  it('un mes sin ingresos corta la racha, salvo que se haya ahorrado la meta', () => {
+    expect(monthOutcome({ incomeCents: 0, savedCents: 50_000, targetCents: 50_000 })).toBe('CUMPLIDO');
+    const outcome = monthOutcome({ incomeCents: 0, savedCents: 0, targetCents: 0 });
     expect(outcome).toBe('SIN_INGRESOS');
     expect(nextMonthlyStreak(4, outcome)).toBe(0);
     expect(nextMonthlyStreak(4, 'CUMPLIDO')).toBe(5);
+  });
+
+  it('con una meta de 0 el mes no se evalúa: la racha ni sube ni se corta', () => {
+    const outcome = monthOutcome({ incomeCents: 300_000, savedCents: 0, targetCents: 0 });
+    expect(outcome).toBeNull();
+    expect(nextMonthlyStreak(4, outcome)).toBe(4);
   });
 
   it('empieza el primer mes completo después de configurar', () => {

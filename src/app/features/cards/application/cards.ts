@@ -9,6 +9,8 @@ import { type CardDraft, type CardDue, cardDues, closingFor, type CreditCard, du
 export interface CardView extends CreditCard {
   /** Todo lo que falta pagar, también las cuotas que vienen. */
   debtCents: Cents;
+  /** Lo pagado de más, por ejemplo al eliminar una compra ya pagada. Cubre las próximas compras. */
+  creditCents: Cents;
   /** Lo primero que toca pagar. null si no debe nada. */
   next: CardDue | null;
   closesOn: LocalDate;
@@ -33,11 +35,13 @@ export const makeCards = ({ clock, uow, cards }: { clock: Clock; uow: UnitOfWork
         const closesOn = closingFor(card, today());
         const own = payments.filter((p) => p.cardId === card.id);
         const paid = own.reduce((sum, p) => sum + p.amountCents, 0);
-        const dues = cardDues(card, purchases.filter((p) => p.cardId === card.id), paid).filter((d) => d.pendingCents > 0);
+        const all = cardDues(card, purchases.filter((p) => p.cardId === card.id), paid);
+        const dues = all.filter((d) => d.pendingCents > 0);
         return {
           ...card,
           dues,
           debtCents: dues.reduce((sum, d) => sum + d.pendingCents, 0),
+          creditCents: Math.max(0, paid - all.reduce((sum, d) => sum + d.amountCents, 0)),
           next: dues[0] ?? null,
           closesOn,
           laterDue: dueAfter(card, closingFor(card, addDays(closesOn, 1))),
@@ -80,11 +84,13 @@ export const makeCards = ({ clock, uow, cards }: { clock: Clock; uow: UnitOfWork
     undoRemove: (userId: number, id: number): Promise<void> => uow.run(() => cards.setArchived(userId, id, false)),
 
     /** Paga la tarjeta: aquí baja el saldo. No es un gasto nuevo, los gastos ya se registraron. Devuelve el id para deshacer. */
-    async pay(userId: number, id: number, amountCents: Cents): Promise<number> {
+    async pay(userId: number, id: number, amountCents: Cents, requestId?: string): Promise<number> {
       assertAmount(amountCents);
       return uow.run(async () => {
+        const done = requestId === undefined ? null : await cards.paymentOf(userId, requestId);
+        if (done !== null) return done; // el mismo toque otra vez
         if (amountCents > (await getOwned(userId, id)).debtCents) throw new DomainError('PAGO_MAYOR_DEUDA', 'monto');
-        return cards.addPayment(userId, id, today(), amountCents, clock.now());
+        return cards.addPayment(userId, id, today(), amountCents, clock.now(), requestId);
       });
     },
     removePayment: (userId: number, id: number): Promise<void> => uow.run(() => cards.removePayment(userId, id)),
