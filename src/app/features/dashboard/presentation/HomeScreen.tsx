@@ -199,13 +199,22 @@ export const HomeScreen = () => {
         }
       />
     ),
+    streak?.yesterdayToConfirm && (
+      <HomeRow
+        key="ayer-sin-gastos"
+        icon="calendar-check-outline"
+        title={t('¿Ayer no gastaste?')}
+        detail={t('Suma a tu racha')}
+        right={<SmallButton label={t('No gasté')} accessibilityLabel={t('Ayer no gasté nada')} kind="soft" onPress={() => void confirmNoSpend(streak.yesterdayToConfirm)} />}
+      />
+    ),
     data.hasMovements && streak?.canConfirmToday && !streak.todayConfirmed && (
       <HomeRow
         key="sin-gastos"
         icon="check-circle-outline"
         title={t('¿Hoy no gastaste?')}
         detail={t('Cuida tu racha')}
-        right={<SmallButton label={t('No gasté')} kind="soft" onPress={() => void confirmNoSpend()} />}
+        right={<SmallButton label={t('No gasté')} accessibilityLabel={t('Hoy no gasté')} kind="soft" onPress={() => void confirmNoSpend()} />}
       />
     ),
   ].filter(Boolean);

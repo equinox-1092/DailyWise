@@ -2,6 +2,7 @@
  * Mono de pruebas: dos usuarios hacen acciones al azar con datos al azar, a veces dos a la vez.
  * Tras cada paso se comprueban las reglas que nunca pueden romperse. MONKEY_SEEDS cambia cuántas secuencias se juegan.
  */
+import { addDays } from '@/app/shared/domain/calendar';
 import type { Goal } from '@/app/features/goals/domain/goal';
 import type { Movement } from '@/app/features/movements/domain/movement';
 import { isDomainError } from '@/app/shared/domain/errors';
@@ -115,6 +116,7 @@ const play = async (seed: number, worked: Map<string, number>, report: (problem:
       'nueva deuda': () => app.debts.save(user, null, { direction: pick(['DEBO', 'ME_DEBEN'] as const), person: 'Luis', amountCents: amount(), dueDate: pick([null, '2026-12-28', '2027-01-20']), movesCash: next() < 0.7 }),
       'pagar deuda': async () => app.debts.pay(user, pick((await app.debts.list(user)).map((d) => d.id)) ?? -1, amount()),
       'no gasté': () => app.streaks.confirmNoSpendToday(user),
+      'ayer no gasté': () => app.streaks.confirmNoSpendYesterday(user, profile, addDays(app.budget.today(), pick([-1, -1, -2]))),
       rachas: () => app.streaks.summary(user, profile),
       metas: () => app.goals.list(user),
       inicio: () => app.budget.home(user, profile),

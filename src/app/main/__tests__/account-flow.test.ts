@@ -97,7 +97,7 @@ describe('recordatorios', () => {
     expect(await firstDaily()).toBe('2026-12-16');
     await app.streaks.confirmNoSpendToday(ana.id);
     expect(await firstDaily()).toBe('2026-12-17');
-    await app.streaks.undoConfirmToday(ana.id);
+    await app.streaks.undoConfirm(ana.id, app.budget.today());
     expect(await firstDaily()).toBe('2026-12-16');
     await app.movements.add(ana.id, expense(1_000, food.id));
     expect(await firstDaily()).toBe('2026-12-17');

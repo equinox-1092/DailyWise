@@ -117,7 +117,7 @@ Rules that apply to every table:
 | `savings_carry` | PK(user_id, month), amount_cents, advance_cents, waived_cents, last_target_cents NULL | Migrations 011 and 012. What a month starts with, written only when it cannot be deduced (see the savings target): savings not set aside before, savings already set aside for a salary that came early, what the user chose not to set aside, and the target the previous month ended with if it changed later |
 | `goals` | id, user_id, name, target_cents CHECK > 0, created_on, archived_at, deadline NULL | Phase 2. The saved amount is summed from `savings_entries` (index `ix_sav_goal`) |
 | `daily_budget_snapshots` | PK(user_id, local_date), budget_cents, shortfall_cents, available_cents, pending_savings_cents, pending_fixed_cents, cushion_cents, days_to_cover, computed_at | `WITHOUT ROWID`. **This is what keeps the budget from changing during the day.** It also backs the "?" button |
-| `day_confirmations` | PK(user_id, local_date), created_at | "Hoy no gasté" (I didn't spend today), only for today |
+| `day_confirmations` | PK(user_id, local_date), created_at | Days the user said nothing was spent: today, or yesterday if it had no movements |
 | `month_closures` | PK(user_id, month 'YYYY-MM'), daily_streak_end, daily_best_end, savings_outcome, monthly_streak_end, monthly_best_end, closed_at | Phase 2. Never modified once written. There is no per-day table: the current month is recomputed |
 | `help_seen` | PK(user_id, key), seen_at | Shows each contextual help only once |
 
@@ -263,7 +263,7 @@ Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 
 - **Daily streak.** Day *d* is evaluated when it ends:
   - Something recorded later than the next day does not rescue a day with no record, but an overspend always counts.
   - With movements: it is met if `gasto_del_día(d) ≤ the budget fixed for d + its surplus`. If the income that raised that day is deleted later, the day goes back to its own amount. Spending is measured as in the budget (of a reserved fixed payment only the excess counts). A day with only income is met.
-  - Without movements: it is met only if the user tapped "Hoy no gasté" (I didn't spend today) **that same day**. A past day cannot be confirmed, and neither can a day with expenses.
+  - Without movements: it is met only if the user tapped "Hoy no gasté" (I didn't spend today) that day, or "¿Ayer no gastaste?" (Spent nothing yesterday?) in Home the next day: the same time there is to record an expense. An older day cannot be confirmed, and neither can one with movements. The daily notice works the same way.
   - Today is not evaluated until it ends: the streak shown runs up to yesterday.
 - **Protectors.** At most 2 per month, reset every month and used **automatically** in date order. A protected day keeps the streak without adding to it. A protector is used only if there is a streak to save (with a streak of 0 none is spent). Approved example:
   - Budgets 50.00 / 51.42 / 55.38, spending 30 / 60 / 0 and day 3 not confirmed.

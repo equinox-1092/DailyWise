@@ -55,6 +55,8 @@ export interface StreakSummary {
   todayConfirmed: boolean;
   /** "Hoy no gasté" solo se ofrece hoy y si no hay gastos registrados hoy. */
   canConfirmToday: boolean;
+  /** Ayer, si quedó sin registros y aún se puede decir que no se gastó. */
+  yesterdayToConfirm: LocalDate | null;
   monthly: { current: number; best: number; lastMonth: MonthKey | null; lastOutcome: MonthOutcome | null };
   /** El mes que acaba de terminar aún se puede completar, y falta apartar esto. null: ya cerró o ya cumplió. */
   completing: { month: MonthKey; missingCents: Cents } | null;
@@ -142,6 +144,21 @@ export const makeStreaks = ({ clock, uow, streaks, ledger, savingsMonth, budgetF
     return { closure, missingCents };
   };
 
+  /** Ayer se puede completar hoy, igual que se puede anotar un gasto de ayer. Con algún movimiento, el día ya se juzga solo. */
+  const yesterdayOpen = async (userId: number, profile: FinancialProfile): Promise<LocalDate | null> => {
+    const date = addDays(today(), -1);
+    if (date < profile.openingDate) return null;
+    const [activity, confirmed] = await Promise.all([ledger.activityBetween(userId, date, date), streaks.confirmationsBetween(userId, date, date)]);
+    return activity.length === 0 && confirmed.length === 0 ? date : null;
+  };
+
+  /** Dentro de `uow.run`. Con el reloj atrasado no se marca ningún día. */
+  const assertClock = async (userId: number) => {
+    const { back, mark } = await clockCheck(userId, today());
+    if (back) throw new DomainError('FECHA_ATRASADA');
+    await mark?.();
+  };
+
   return {
     /** Días evaluados de un mes pasado, para el calendario. Usa los datos actuales: la racha ya cerrada no cambia. */
     async monthDays(userId: number, profile: FinancialProfile, month: MonthKey): Promise<DayResult[]> {
@@ -159,7 +176,7 @@ export const makeStreaks = ({ clock, uow, streaks, ledger, savingsMonth, budgetF
       const date = today();
       const month = monthOf(date);
       const now = clock.now();
-      const { mark } = await clockCheck(userId, date);
+      const { back, mark } = await clockCheck(userId, date);
       if (mark) await uow.run(mark);
       if (await streaks.hasFutureClosures(userId, month, now)) await uow.run(() => streaks.discardFutureClosures(userId, month, now));
       let closure = await streaks.lastClosure(userId);
@@ -177,10 +194,11 @@ export const makeStreaks = ({ clock, uow, streaks, ledger, savingsMonth, budgetF
       }
       const from = maxDate(startOfMonth(month), profile.openingDate);
       const yesterday = addDays(date, -1);
-      const [facts, spentToday, confirmedToday] = await Promise.all([
+      const [facts, spentToday, confirmedToday, yesterdayToConfirm] = await Promise.all([
         from <= yesterday ? factsBetween(userId, profile, from, yesterday) : Promise.resolve([]),
         ledger.spentOn(userId, date),
         streaks.confirmationsBetween(userId, date, date),
+        back ? null : yesterdayOpen(userId, profile),
       ]);
       const run = evaluateDays(facts, closure?.dailyStreakEnd ?? 0);
       // Si después de confirmar registró un gasto, el día se juzga contra su presupuesto.
@@ -193,6 +211,7 @@ export const makeStreaks = ({ clock, uow, streaks, ledger, savingsMonth, budgetF
         thisMonth: run.days,
         todayConfirmed,
         canConfirmToday: !todayConfirmed && spentToday === 0,
+        yesterdayToConfirm,
         monthly: {
           current: settled?.monthlyStreakEnd ?? 0,
           best: settled?.monthlyBestEnd ?? 0,
@@ -203,17 +222,24 @@ export const makeStreaks = ({ clock, uow, streaks, ledger, savingsMonth, budgetF
       };
     },
 
-    /** "Hoy no gasté": solo para hoy (no se puede rescatar un día pasado) y sin gastos registrados. */
+    /** "Hoy no gasté": sin gastos registrados. */
     confirmNoSpendToday: (userId: number): Promise<void> =>
       uow.run(async () => {
         const date = today();
-        const { back, mark } = await clockCheck(userId, date);
-        if (back) throw new DomainError('FECHA_ATRASADA');
-        await mark?.();
+        await assertClock(userId);
         if ((await ledger.spentOn(userId, date)) > 0) throw new DomainError('GASTO_REGISTRADO');
         await streaks.confirmNoSpend(userId, date, clock.now());
       }),
 
-    undoConfirmToday: (userId: number) => uow.run(() => streaks.removeConfirmation(userId, today())),
+    /** "Ayer no gasté nada". `date`: el día que se preguntó; si ya pasó la medianoche, no se marca otro. */
+    confirmNoSpendYesterday: (userId: number, profile: FinancialProfile, date: LocalDate): Promise<void> =>
+      uow.run(async () => {
+        await assertClock(userId);
+        if (date !== addDays(today(), -1) || date < profile.openingDate) throw new DomainError('DIA_CERRADO');
+        if ((await ledger.activityBetween(userId, date, date)).length > 0) throw new DomainError('GASTO_REGISTRADO');
+        await streaks.confirmNoSpend(userId, date, clock.now());
+      }),
+
+    undoConfirm: (userId: number, date: LocalDate) => uow.run(() => streaks.removeConfirmation(userId, date)),
   };
 };
