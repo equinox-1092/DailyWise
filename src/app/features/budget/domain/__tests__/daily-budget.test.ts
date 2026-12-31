@@ -1,5 +1,5 @@
 import { budgetWindow } from '@/app/features/budget/domain/budget-window';
-import { computeDailyBudget, type DailyBudgetInputs, proposeAdjustments, remainingToday } from '@/app/features/budget/domain/daily-budget';
+import { computeDailyBudget, type DailyBudgetInputs, proposeAdjustments, remainingToday, surplusCents } from '@/app/features/budget/domain/daily-budget';
 import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
 import { fixedProfile, variableProfile } from './fixtures';
 
@@ -18,6 +18,8 @@ const budgetFor = (
     daysToCover: w.days,
     windowEnd: w.endDate,
     windowReason: w.reason,
+    salaryCents: 0,
+    period: null,
   });
 };
 
@@ -30,6 +32,8 @@ const base: DailyBudgetInputs = {
   daysToCover: 15,
   windowEnd: '2026-12-15',
   windowReason: 'PROXIMO_COBRO',
+  salaryCents: 0,
+  period: null,
 };
 
 describe('presupuesto diario: ejemplos del documento (4 combinaciones)', () => {
@@ -49,17 +53,17 @@ describe('presupuesto diario: ejemplos del documento (4 combinaciones)', () => {
     expect(b.budgetCents).toBe(6_637);
   });
 
-  it('C. variable + gastos fijos → S/ 16.36', () => {
+  it('C. variable + gastos fijos → S/ 12.00 en 30 días', () => {
     const profile = variableProfile(null, { expenseStyle: 'FIJOS' });
     const b = budgetFor(profile, '2026-12-10', { available: 130_000, savings: 10_000, fixed: 69_000 });
-    expect(b.daysToCover).toBe(22);
-    expect(b.budgetCents).toBe(1_636);
+    expect(b.daysToCover).toBe(30);
+    expect(b.budgetCents).toBe(1_200);
   });
 
   it('D. variable + fluctuantes, negativo → S/ 0 y falta S/ 110 en total', () => {
     const profile = variableProfile('2026-12-18', { cushionCents: 10_000 });
     const b = budgetFor(profile, '2026-12-12', { available: 40_000, savings: 6_000, fixed: 35_000 });
-    expect(b.daysToCover).toBe(6);
+    expect(b.daysToCover).toBe(7);
     expect(b.budgetCents).toBe(0);
     expect(b.shortfallCents).toBe(11_000);
   });
@@ -120,4 +124,27 @@ describe('reglas del presupuesto', () => {
       { kind: 'POSPONER_AHORRO', byCents: 1_000 },
     ]);
   });
+});
+
+describe('tope del día (sueldo fijo)', () => {
+  // Libre 750 y ya se gastaron 750 en 30 días: un día normal es 50, el tope 75.
+  const late: DailyBudgetInputs = { ...base, daysToCover: 1, period: { spentCents: 75_000, days: 30 } };
+
+  it('en la víspera del cobro no ofrece de golpe todo lo que queda', () => {
+    const b = computeDailyBudget(late);
+    expect(b).toMatchObject({ freeCents: 75_000, budgetCents: 7_500 });
+    expect(surplusCents(b)).toBe(67_500);
+  });
+
+  it('quien gasta su monto cada día no lo nota', () => {
+    let free = 300_000;
+    for (let left = 30; left > 0; left--) {
+      const b = computeDailyBudget({ ...base, availableCents: free + 75_000, daysToCover: left, period: { spentCents: 300_000 - free, days: 30 } });
+      expect(b.budgetCents).toBe(10_000);
+      expect(surplusCents(b)).toBe(0);
+      free -= b.budgetCents;
+    }
+  });
+
+  it('si falta dinero no hay sobrante', () => expect(surplusCents(computeDailyBudget({ ...late, availableCents: 10_000 }))).toBe(0));
 });

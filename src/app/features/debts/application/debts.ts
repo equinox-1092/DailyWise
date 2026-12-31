@@ -34,10 +34,10 @@ export const makeDebts = ({ clock, uow, debts }: { clock: Clock; uow: UnitOfWork
   return {
     list,
 
-    async save(userId: number, id: number | null, draft: DebtDraft): Promise<void> {
+    async save(userId: number, id: number | null, draft: DebtDraft, requestId?: string): Promise<void> {
       const valid = validateDebt(draft);
       await uow.run(async () => {
-        if (id === null) return void (await debts.add(userId, valid, today()));
+        if (id === null) return void (await debts.add(userId, valid, today(), requestId));
         const current = await getOwned(userId, id);
         if (valid.amountCents < current.paidCents) throw new DomainError('MONTO_MENOR_PAGADO', 'monto');
         // De quién es la deuda no cambia: sus pagos ya movieron el saldo en ese sentido.
@@ -46,11 +46,13 @@ export const makeDebts = ({ clock, uow, debts }: { clock: Clock; uow: UnitOfWork
     },
 
     /** Registra un pago, hecho o recibido según de quién sea la deuda. Devuelve el id para deshacer. */
-    async pay(userId: number, id: number, amountCents: Cents): Promise<number> {
+    async pay(userId: number, id: number, amountCents: Cents, requestId?: string): Promise<number> {
       assertAmount(amountCents);
       return uow.run(async () => {
+        const done = requestId === undefined ? null : await debts.paymentOf(userId, requestId);
+        if (done !== null) return done; // el mismo toque otra vez
         if (amountCents > (await getOwned(userId, id)).pendingCents) throw new DomainError('PAGO_MAYOR_DEUDA', 'monto');
-        return debts.addPayment(userId, id, today(), amountCents, clock.now());
+        return debts.addPayment(userId, id, today(), amountCents, clock.now(), requestId);
       });
     },
     removePayment: (userId: number, id: number): Promise<void> => uow.run(() => debts.removePayment(userId, id)),

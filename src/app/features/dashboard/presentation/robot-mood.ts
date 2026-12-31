@@ -3,9 +3,9 @@ import { t } from '@/app/shared/i18n';
 import type { RobotMood } from '@/app/shared/presentation/components/robot';
 import { formatMoney } from '@/app/shared/presentation/format/format';
 
-type Home = Pick<HomeData, 'today' | 'status' | 'remainingCents' | 'spentTodayCents' | 'tomorrowBudgetCents'> & {
-  budget: Pick<HomeData['budget'], 'budgetCents' | 'shortfallCents'>;
-  savings: Pick<HomeData['savings'], 'monthTargetCents' | 'setAsideThisMonthCents'>;
+type Home = Pick<HomeData, 'today' | 'status' | 'remainingCents' | 'limitedByMoney' | 'spentTodayCents' | 'tomorrowBudgetCents' | 'fromSurplusCents' | 'shortfallCents'> & {
+  budget: Pick<HomeData['budget'], 'budgetCents'>;
+  savings: Pick<HomeData['savings'], 'monthTargetCents' | 'setAsideThisMonthCents' | 'pendingNowCents'>;
 };
 export interface Reaction {
   mood: RobotMood;
@@ -23,13 +23,16 @@ export const homeReaction = (home: Home, { overdue, hasMovements, noSpendToday, 
   const { budget, remainingCents, savings, status } = home;
   const tomorrow = home.tomorrowBudgetCents > 0 ? { detail: t('Mañana tendrás {amount}', { amount: money(home.tomorrowBudgetCents) }) } : {};
   if (status.reason === 'FALTA_DINERO')
-    return { mood: 'desesperado', text: t('Te faltan {amount}', { amount: money(budget.shortfallCents) }), detail: t('Revisa tus pagos y tu ahorro') };
+    return { mood: 'desesperado', text: t('Te faltan {amount}', { amount: money(home.shortfallCents) }), detail: t('Revisa tus pagos y tu ahorro') };
   if (status.reason === 'SUPERO_PRESUPUESTO') {
     if (-remainingCents > budget.budgetCents * FAR_OVER) return { mood: 'desesperado', text: t('Mejor no gastes más hoy'), ...tomorrow };
     return { mood: 'triste', text: home.tomorrowBudgetCents > 0 ? t('Se arregla mañana') : t('Te pasaste un poco'), ...tomorrow };
   }
+  if (budget.budgetCents === 0 && savings.pendingNowCents > 0) return { mood: 'duda', text: t('Lo que queda es para tu ahorro'), detail: t('Si lo necesitas, baja tu meta') };
+  if (home.limitedByMoney && remainingCents === 0) return { mood: 'duda', text: t('Hoy ya no tienes dinero libre'), ...tomorrow };
   if (overdue > 0) return { mood: 'duda', text: t('Tienes pagos vencidos'), detail: t('Están abajo, en Por pagar') };
   if (status.reason === 'INNECESARIO_ALTO') return { mood: 'triste', text: t('Mucho gasto innecesario este mes'), ...tomorrow };
+  if (status.reason === 'CERCA_DEL_LIMITE' && home.fromSurplusCents > 0) return { mood: 'tranquilo', text: t('Usaste parte de lo que te sobraba'), ...tomorrow };
   if (status.reason === 'CERCA_DEL_LIMITE') return { mood: 'duda', text: t('Ya casi llegas a tu límite'), ...tomorrow };
   if (!hasMovements) return { mood: 'saluda', text: t('Tu primer gasto'), detail: t('Solo escribe el monto y guarda') };
   const target = savings.monthTargetCents;

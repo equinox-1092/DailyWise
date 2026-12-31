@@ -23,6 +23,7 @@ import { useGoBack } from '@/app/shared/presentation/use-go-back';
 
 const ANSWER: Record<AffordReason, string> = {
   CABE_HOY: msg('Sí te alcanza'),
+  DEL_SOBRANTE: msg('Sí te alcanza'),
   AJUSTA_MANANA: msg('Sí, pero ajusta mañana'),
   TOCA_RESERVADO: msg('No te conviene'),
   MANANA_EN_CERO: msg('Hoy no te alcanza'),
@@ -30,6 +31,7 @@ const ANSWER: Record<AffordReason, string> = {
 };
 const MOOD: Record<AffordReason, RobotMood> = {
   CABE_HOY: 'celebra',
+  DEL_SOBRANTE: 'feliz',
   AJUSTA_MANANA: 'duda',
   TOCA_RESERVADO: 'triste',
   MANANA_EN_CERO: 'triste',
@@ -43,6 +45,10 @@ const explain = (r: Affordability, hasStreak: boolean): string => {
     case 'CABE_HOY': {
       const after = { amount: formatMoney(r.remainingTodayCents - r.priceCents) };
       return hasStreak ? t('Hoy te quedarían {amount} y tu racha sigue', after) : t('Hoy te quedarían {amount}', after);
+    }
+    case 'DEL_SOBRANTE': {
+      const spare = { amount: formatMoney(r.surplusCents) };
+      return hasStreak ? t('Sale de los {amount} que te iban a sobrar y tu racha sigue', spare) : t('Sale de los {amount} que te iban a sobrar', spare);
     }
     case 'AJUSTA_MANANA': {
       const change = { before: formatMoney(r.tomorrowBeforeCents), after: formatMoney(r.tomorrowAfterCents) };

@@ -306,4 +306,41 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX ix_pend_resolved ON pending_movements (resolved_at) WHERE resolved_at IS NOT NULL;
   CREATE INDEX ix_debt_pay_debt ON debt_payments (debt_id);
   `,
+  // 010: el monto del día guarda el sueldo que llegó ese mismo día (`salary_cents`) y, si cambió el perfil, el menor que tuvo
+  // (`cap_cents`): con ese se juzga la racha. `stale`: se calcula otra vez al abrir. Los de antes de esta versión usaban otros plazos.
+  // Además, la clave de idempotencia en los pagos de tarjetas y deudas, y el último día seguro antes de un salto del reloj.
+  `
+  ALTER TABLE daily_budget_snapshots ADD COLUMN salary_cents INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE daily_budget_snapshots ADD COLUMN cap_cents INTEGER;
+  ALTER TABLE daily_budget_snapshots ADD COLUMN stale INTEGER NOT NULL DEFAULT 0;
+  UPDATE daily_budget_snapshots SET stale = 1;
+  ALTER TABLE card_payments ADD COLUMN request_id TEXT;
+  CREATE UNIQUE INDEX ux_card_pay_request ON card_payments (user_id, request_id) WHERE request_id IS NOT NULL;
+  ALTER TABLE debt_payments ADD COLUMN request_id TEXT;
+  CREATE UNIQUE INDEX ux_debt_pay_request ON debt_payments (user_id, request_id) WHERE request_id IS NOT NULL;
+  ALTER TABLE user_settings ADD COLUMN trusted_date TEXT;
+  `,
+  // 011: el ahorro que no se apartó pasa al mes siguiente. `savings_carry` guarda con cuánto empieza un mes, solo cuando no se
+  // puede deducir: al cambiar el perfil, al decidir no apartarlo, y aquí, para que a nadie le aparezcan de golpe los meses de
+  // antes de esta versión. Además, si un ingreso es el sueldo (NULL: no se preguntó) y la clave de idempotencia de las deudas.
+  `
+  CREATE TABLE savings_carry (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    month TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents >= 0),
+    PRIMARY KEY (user_id, month)
+  ) WITHOUT ROWID;
+  INSERT INTO savings_carry (user_id, month, amount_cents)
+    SELECT user_id, strftime('%Y-%m', 'now', '-5 hours'), 0 FROM user_settings WHERE profile_json IS NOT NULL;
+  ALTER TABLE movements ADD COLUMN is_salary INTEGER CHECK (is_salary IN (0, 1));
+  ALTER TABLE debts ADD COLUMN request_id TEXT;
+  CREATE UNIQUE INDEX ux_debt_request ON debts (user_id, request_id) WHERE request_id IS NOT NULL;
+  `,
+  // 012: cada anotación del ahorro recuerda también lo que se adelantó de un sueldo que llegó antes, lo que el usuario decidió
+  // no volver a apartar ese mes, y la meta con la que terminó el mes anterior si después cambió.
+  `
+  ALTER TABLE savings_carry ADD COLUMN advance_cents INTEGER NOT NULL DEFAULT 0 CHECK (advance_cents >= 0);
+  ALTER TABLE savings_carry ADD COLUMN waived_cents INTEGER NOT NULL DEFAULT 0 CHECK (waived_cents >= 0);
+  ALTER TABLE savings_carry ADD COLUMN last_target_cents INTEGER;
+  `,
 ];

@@ -33,7 +33,7 @@ export interface DetectionsDeps {
   /** Usuario con la sesión abierta, o null. */
   currentUser: () => Promise<number | null>;
   /** Casos de uso de movements: mismas validaciones, presupuesto y rachas que un registro manual. */
-  addMovement: (userId: number, draft: MovementDraft, requestId: string) => Promise<Movement>;
+  addMovement: (userId: number, draft: MovementDraft, requestId: string, knownAt: number) => Promise<Movement>;
   removeMovement: (userId: number, id: number) => Promise<unknown>;
   cardFor: (userId: number, method: PaymentMethod, preferred?: number | null) => Promise<number | null>;
 }
@@ -185,7 +185,7 @@ export const makeDetections = ({
       const pending = await owned(userId, id);
       const complete = completeDraft(draft);
       if (!complete) throw new DomainError('FALTAN_DATOS');
-      const movement = await addMovement(userId, complete, `detectado-${id}-${pending.attempt}`);
+      const movement = await addMovement(userId, complete, `detectado-${id}-${pending.attempt}`, pending.notifiedAt);
       await uow.run(() => detections.resolve(userId, [id], 'CONFIRMADO', clock.now()));
       return {
         movement,

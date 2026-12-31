@@ -68,7 +68,9 @@ export const makeBackup = ({ clock, uow, backups, files, cipher, schemaVersion, 
       const photo = m.receipt === null ? undefined : photos[m.receipt];
       movements.push({ ...m, receipt: photo === undefined ? null : await receipts.write(photo) });
     }
-    await uow.run(() => backups.replace(userId, { ...data, movements }));
+    // Uno de antes de arrastrar el ahorro empieza desde este mes: si no, aparecerían de golpe todos los meses anteriores.
+    const savingsCarry = data.savingsCarry ?? [{ month: monthOf(today()), cents: 0, advanceCents: 0, waivedCents: 0, lastTargetCents: null }];
+    await uow.run(() => backups.replace(userId, { ...data, movements, savingsCarry }));
     await sweepReceipts();
     return data.profile;
   };

@@ -1,10 +1,12 @@
-import { dateInMonth, type LocalDate, monthOf } from '@/app/shared/domain/calendar';
+import { addMonths, dateInMonth, type LocalDate, monthOf } from '@/app/shared/domain/calendar';
+import { type Assignable, assignableMoney, assignablePeriods } from '@/app/features/budget/domain/assignable';
 import { budgetWindow } from '@/app/features/budget/domain/budget-window';
 import { computeDailyBudget, type DailyBudget } from '@/app/features/budget/domain/daily-budget';
-import { monthlySavingsTarget, pendingSavings } from '@/app/features/budget/domain/savings';
+import { type DatedDue, duesHorizon, monthBefore, openingIncomeIn, reservedCents, type SalaryStatus, salaryStatus } from '@/app/features/budget/domain/salary';
+import { type MonthFacts, monthlySavingsTarget, reservable, settleMonth } from '@/app/features/budget/domain/savings';
 import { suggestCategoryBudgets } from '@/app/features/categories/domain/category';
 import { dueDatesBetween } from '@/app/features/fixed-payments/domain/fixed-payment';
-import { type FinancialProfile, monthlyEquivalent, openingIncomeIn, type PaySchedule } from '@/app/features/budget/domain/financial-profile';
+import { type FinancialProfile, monthlyEquivalent, type PaySchedule } from '@/app/features/budget/domain/financial-profile';
 import { type Cents, percentOf } from '@/app/shared/domain/money';
 import { cashToday, type DraftFixedPayment, type SetupDraft } from './setup-draft';
 
@@ -46,6 +48,7 @@ export const draftToProfile = (draft: SetupDraft, today: LocalDate): FinancialPr
     openingBalanceCents: cashToday(draft) ?? 0,
     openingDate: today,
     ...(isFixed && draft.hasLastSalary !== undefined && { openingIncomeCents: lastSalaryLeft(draft) }),
+    ...(isFixed && draft.hasLastSalary && draft.salaryIsNext !== undefined && { openingIsNextPay: draft.salaryIsNext }),
   };
 };
 
@@ -64,8 +67,38 @@ export interface SetupSuggestions {
   cushionExplanation: 'PORCENTAJE_SUELDO' | 'PORCENTAJE_PROMEDIO' | 'MONTO_BASE';
   /** Ingreso − pagos fijos − meta de ahorro, por mes. */
   freeMonthlyCents: Cents;
+  /** Lo que se puede repartir entre las categorías este mes. */
+  assignable: Assignable;
+  /** Lo que se repartió en `categoryBudgets`: el dinero de un mes normal, o menos si ahora no lo tiene. */
+  spreadCents: Cents;
   categoryBudgets: Record<string, Cents>;
 }
+
+/** Al configurar solo se sabe del sueldo que vino en el saldo. */
+const openingSalary = (profile: FinancialProfile, today: LocalDate): SalaryStatus => salaryStatus(profile, today, []);
+
+/** Al configurar no hay ingresos registrados: solo se aparta del sueldo que ya está en el saldo, aunque sea el del mes que viene. */
+const openingMonth = (profile: FinancialProfile, today: LocalDate): MonthFacts => ({
+  carriedCents: 0,
+  advanceCents: 0,
+  waivedCents: 0,
+  incomeCents: openingIncomeIn(profile, monthOf(today)),
+  lateIncomeCents: 0,
+  graceIncomeCents: 0,
+  nextIncomeCents: openingIncomeIn(profile, addMonths(monthOf(today), 1)),
+  setAsideCents: 0,
+});
+
+const assignableFromDraft = (draft: SetupDraft, profile: FinancialProfile, today: LocalDate): Assignable =>
+  assignableMoney(profile, today, {
+    balanceCents: profile.openingBalanceCents,
+    savedCents: draft.alreadySavedCents ?? 0,
+    month: openingMonth(profile, today),
+    salary: openingSalary(profile, today),
+    pendingUntil: assignablePeriods(profile, today, openingSalary(profile, today)).map(({ date, until, salary }) =>
+      reservedCents(profile, date, salary, until, duesFromDraft(draft.fixedPayments ?? [], today, duesHorizon(until))),
+    ),
+  });
 
 export const setupSuggestions = (draft: SetupDraft, today: LocalDate): SetupSuggestions => {
   const income = referenceMonthlyIncome(draft, today);
@@ -79,11 +112,15 @@ export const setupSuggestions = (draft: SetupDraft, today: LocalDate): SetupSugg
     ? percentOf(income, isFixed ? FIXED_CUSHION_BP : VARIABLE_CUSHION_BP)
     : DEFAULT_CUSHION_CENTS;
 
+  const assignable = assignableFromDraft(draft, profile, today);
+  const spreadCents = Math.max(0, Math.min(freeMonthlyCents, assignable.maxCents));
   return {
     cushionCents,
     cushionExplanation: !hasReference ? 'MONTO_BASE' : isFixed ? 'PORCENTAJE_SUELDO' : 'PORCENTAJE_PROMEDIO',
     freeMonthlyCents,
-    categoryBudgets: suggestCategoryBudgets(freeMonthlyCents),
+    assignable,
+    spreadCents,
+    categoryBudgets: suggestCategoryBudgets(spreadCents),
   };
 };
 
@@ -103,22 +140,23 @@ export const withSuggestions = (draft: SetupDraft, today: LocalDate): SetupDraft
   };
 };
 
-/** Pagos fijos pendientes desde hoy hasta `until`, según las respuestas (incluye vencidos de este mes). */
-export const pendingFixedFromDraft = (
-  payments: readonly DraftFixedPayment[],
-  today: LocalDate,
-  until: LocalDate,
-): Cents => {
+const duesFromDraft = (payments: readonly DraftFixedPayment[], today: LocalDate, until: LocalDate): DatedDue[] => {
   const month = monthOf(today);
-  return payments.reduce((sum, p) => {
-    const dates = dueDatesBetween({ dueDay: p.dueDay, startMonth: month }, month, monthOf(until));
-    const pending = dates.filter((date) => date <= until && !(p.paidThisPeriod && date === dateInMonth(month, p.dueDay)));
-    return sum + pending.length * p.amountCents;
-  }, 0);
+  return payments.flatMap((p) =>
+    dueDatesBetween({ dueDay: p.dueDay, startMonth: month }, month, monthOf(until))
+      .filter((date) => date <= until && !(p.paidThisPeriod && date === dateInMonth(month, p.dueDay)))
+      .map((dueDate) => ({ dueDate, amountCents: p.amountCents, since: monthBefore(dueDate) })),
+  );
 };
+
+/** Pagos fijos pendientes desde hoy hasta `until`, según las respuestas (incluye vencidos de este mes). */
+export const pendingFixedFromDraft = (payments: readonly DraftFixedPayment[], today: LocalDate, until: LocalDate): Cents =>
+  duesFromDraft(payments, today, until).reduce((sum, due) => sum + due.amountCents, 0);
 
 export interface SetupPreview {
   budget: DailyBudget;
+  /** Ahorro que no cabe en lo que tiene hoy: por eso el día queda en 0. */
+  savingsGapCents: Cents;
   monthlySavingsCents: Cents;
   /** Negativo si el ingreso mensual no cubre pagos fijos + meta. */
   freeMonthlyCents: Cents;
@@ -127,21 +165,29 @@ export interface SetupPreview {
 /** Presupuesto diario que resultaría hoy con las respuestas. */
 export const previewSetup = (draft: SetupDraft, today: LocalDate): SetupPreview => {
   const profile = draftToProfile(draft, today);
-  const window = budgetWindow(profile, today);
+  const salary = openingSalary(profile, today);
+  const window = budgetWindow(profile, today, salary);
+  const until = window.fixedPaymentsUntil;
+  const availableCents = profile.openingBalanceCents - (draft.alreadySavedCents ?? 0);
+  const pendingFixedCents = reservedCents(profile, today, salary, until, duesFromDraft(draft.fixedPayments ?? [], today, duesHorizon(until)));
+  const { pendingCents } = settleMonth(profile, monthOf(today), openingMonth(profile, today));
+  const pendingSavingsCents = reservable(pendingCents, availableCents - pendingFixedCents - profile.cushionCents);
   const budget = computeDailyBudget({
     date: today,
-    availableCents: profile.openingBalanceCents - (draft.alreadySavedCents ?? 0),
-    // Al configurar aún no hay ingresos registrados en el mes: solo se aparta del sueldo que ya está en el saldo.
-    pendingSavingsCents: pendingSavings(profile, openingIncomeIn(profile, monthOf(today)), 0),
-    pendingFixedCents: pendingFixedFromDraft(draft.fixedPayments ?? [], today, window.fixedPaymentsUntil),
+    availableCents,
+    pendingSavingsCents,
+    pendingFixedCents,
     cushionCents: profile.cushionCents,
     daysToCover: window.days,
     windowEnd: window.endDate,
     windowReason: window.reason,
+    salaryCents: 0,
+    period: profile.fixedIncome && { spentCents: 0, days: window.days },
   });
   const suggestions = setupSuggestions(draft, today);
   return {
     budget,
+    savingsGapCents: pendingCents - pendingSavingsCents,
     monthlySavingsCents: monthlySavingsTarget(profile, referenceMonthlyIncome(draft, today)),
     freeMonthlyCents: suggestions.freeMonthlyCents,
   };

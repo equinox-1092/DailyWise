@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { syncSavings } from '@/app/features/budget/domain/savings';
 import { DEFAULT_CATEGORIES } from '@/app/features/categories/domain/category';
+import { maxLimit, totalLeft } from '@/app/features/categories/domain/limits';
 import { categoryLabel } from '@/app/features/categories/presentation/category-label';
 import { FIXED_NAME_MAX } from '@/app/features/fixed-payments/domain/fixed-payment';
 import { type DraftFixedPayment, MAX_SAVINGS, validateStep } from '@/app/features/onboarding/domain/setup-draft';
@@ -10,7 +11,7 @@ import { nonNegativeError } from '@/app/shared/domain/money';
 import { msg, t } from '@/app/shared/i18n';
 import { ToggleRow } from '@/app/shared/presentation/components/controls';
 import { DayField, monthDayText } from '@/app/shared/presentation/components/date-wheel';
-import { Sheet } from '@/app/shared/presentation/components/feedback';
+import { Notice, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, Choice, NumberField, TextField } from '@/app/shared/presentation/components/inputs';
 import { AppText, Button, Card, Chip, ListGroup, ListRow, Wrap } from '@/app/shared/presentation/components/primitives';
 import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
@@ -115,14 +116,18 @@ export const CushionField = ({ draft, update, errors, today }: StepProps) => {
 export const EstimateFields = ({ draft, update, errors, today }: StepProps) => {
   const s = setupSuggestions(draft, today);
   const estimates = draft.categoryEstimates ?? {};
+  const rows = DEFAULT_CATEGORIES.map((c, id) => ({ id, name: c.name, monthlyBudgetCents: estimates[c.name] ?? s.categoryBudgets[c.name], spentCents: 0 }));
+  const over = totalLeft(rows) - s.assignable.maxCents;
   return (
     <>
-      <AppText muted>{t('Repartimos los {amount} que te quedan libres al mes', { amount: formatMoney(Math.max(0, s.freeMonthlyCents)) })}</AppText>
-      {DEFAULT_CATEGORIES.map((c) => (
+      <AppText muted>{t('Repartimos los {amount} que tienes libres este mes, sin tu ahorro ni tus pagos fijos', { amount: formatMoney(s.spreadCents) })}</AppText>
+      {over > 0 && <Notice tone="warn" icon="alert-outline" text={t('Asignaste {amount} que no tienes', { amount: formatMoney(over) })} />}
+      {DEFAULT_CATEGORIES.map((c, id) => (
         <CentsInput
           key={c.name}
           label={categoryLabel(c.name)}
-          cents={estimates[c.name] ?? s.categoryBudgets[c.name]}
+          cents={rows[id].monthlyBudgetCents}
+          max={maxLimit(rows, id, s.assignable.maxCents)}
           onCents={(cents) => update({ categoryEstimates: { ...s.categoryBudgets, ...estimates, [c.name]: cents ?? 0 } })}
           error={errors.estimados && nonNegativeError(estimates[c.name] ?? 0) ? errorFor(errors, 'estimados') : undefined}
         />

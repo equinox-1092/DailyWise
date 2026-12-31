@@ -34,10 +34,9 @@ const paceAdvice = ({ today, categories, monthByCategory }: AdviceInputs): Advic
     .filter((c) => !c.archived && c.monthlyBudgetCents > 0)
     .map((c) => {
       const t = byId.get(c.id);
-      const spentCents = t?.spentCents ?? 0;
-      const fixedCents = t?.fixedCents ?? 0;
-      // Solo el gasto del día a día tiene ritmo; un pago fijo ya pagado se suma tal cual.
-      return { c, spentCents, projectedCents: Math.round(((spentCents - fixedCents) / elapsed) * total) + fixedCents };
+      // El límite es para el gasto del día a día: los pagos fijos se reservan aparte.
+      const spentCents = (t?.spentCents ?? 0) - (t?.fixedCents ?? 0);
+      return { c, spentCents, projectedCents: Math.round((spentCents / elapsed) * total) };
     })
     // Ya pasado lo muestra el semáforo de la categoría; aquí solo lo que aún se puede corregir.
     .filter((x) => x.spentCents <= x.c.monthlyBudgetCents && x.projectedCents - x.c.monthlyBudgetCents >= MIN_RELEVANT_CENTS)

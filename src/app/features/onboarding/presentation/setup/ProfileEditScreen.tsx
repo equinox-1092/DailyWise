@@ -6,6 +6,7 @@ import { profileToDraft } from '@/app/features/onboarding/application/onboarding
 import { profileEditSteps, type SetupDraft, type StepErrors, validateStep } from '@/app/features/onboarding/domain/setup-draft';
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
+import { monthOf } from '@/app/shared/domain/calendar';
 import { msg, t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
 import { BigAmount } from '@/app/shared/presentation/components/day-ring';
@@ -69,7 +70,7 @@ export const ProfileEditScreen = () => {
   };
 
   const income = profile.fixedIncome;
-  const savings = savingsText(profile);
+  const savings = savingsText(profile, monthOf(today));
   return (
     <Screen header={<BackHeader title={t('Ingreso y ahorro')} />} edges={['top', 'bottom']}>
       <View style={{ alignItems: 'center', gap: space.xs, paddingVertical: space.sm }}>

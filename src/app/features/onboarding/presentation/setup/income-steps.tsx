@@ -204,7 +204,7 @@ export const VariableFields = ({ draft, update, errors, today }: StepProps) => {
         value={v.nextEstimatedDate}
         onDate={(nextEstimatedDate) => setVar({ nextEstimatedDate })}
         error={errorFor(errors, 'proximoCobro')}
-        hint={t('Sin fecha, se reparte hasta fin de mes')}
+        hint={t('Sin fecha, se reparte en los próximos 30 días')}
       />
       <CentsInput label={t('Promedio al mes (opcional)')} cents={v.referenceMonthlyCents} onCents={(c) => setVar({ referenceMonthlyCents: c })} error={errorFor(errors, 'promedio')} hint={t('Solo para sugerirte montos')} />
     </>

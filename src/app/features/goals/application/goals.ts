@@ -28,6 +28,8 @@ export interface GoalsDeps {
 
 export interface GoalView extends Goal {
   progress: number;
+  /** Lo que de verdad está en el saldo. Menos que `savedCents` si ese dinero ya se gastó. */
+  coveredCents: Cents;
   estimate: GoalEstimate;
   plan: GoalPlan | null;
 }
@@ -46,10 +48,22 @@ export const makeGoals = ({ clock, uow, goals, savings, spendable }: GoalsDeps) 
   };
 
   return {
-    async list(userId: number): Promise<GoalView[]> {
+    /** Con `profile` dice cuánto de cada meta sigue en el saldo. */
+    async list(userId: number, profile?: FinancialProfile): Promise<GoalView[]> {
       const date = today();
-      const [items, entries] = await Promise.all([goals.list(userId), savings.goalEntries(userId)]);
-      return items.map((g) => ({ ...g, progress: goalProgress(g), plan: goalPlan(g, date), estimate: estimateGoal(g, entries.filter((e) => e.goalId === g.id), date) }));
+      const [items, entries, general, free] = await Promise.all([goals.list(userId), savings.goalEntries(userId), savings.generalTotal(userId), profile ? spendable(userId, profile) : 0]);
+      // Lo gastado sale primero del ahorro general y después de las metas, desde la más nueva: igual que al corregirlo.
+      let spent = Math.max(0, -free - Math.max(0, general));
+      const covered = new Map<number, Cents>();
+      for (const g of [...items].reverse()) {
+        const lost = Math.min(spent, Math.max(0, g.savedCents));
+        spent -= lost;
+        covered.set(g.id, g.savedCents - lost);
+      }
+      return items.map((g) => {
+        const real = { ...g, savedCents: covered.get(g.id) ?? g.savedCents };
+        return { ...g, coveredCents: real.savedCents, progress: goalProgress(real), plan: goalPlan(real, date), estimate: estimateGoal(real, entries.filter((e) => e.goalId === g.id), date) };
+      });
     },
 
     save: (userId: number, id: number | null, draft: GoalDraft): Promise<void> =>
@@ -62,23 +76,23 @@ export const makeGoals = ({ clock, uow, goals, savings, spendable }: GoalsDeps) 
         else await goals.update(userId, id, valid);
       }),
 
-    async contribute(userId: number, profile: FinancialProfile, goalId: number, amountCents: Cents): Promise<void> {
+    async contribute(userId: number, profile: FinancialProfile, goalId: number, amountCents: Cents, requestId?: string): Promise<void> {
       assertAmount(amountCents);
       // En transacción: dos aportes a la vez no pueden gastar el mismo saldo.
       await uow.run(async () => {
         await find(userId, goalId);
         if (amountCents > (await spendable(userId, profile))) throw new DomainError('SALDO_INSUFICIENTE', 'monto');
-        await savings.add(userId, today(), amountCents, goalId);
+        await savings.add(userId, today(), amountCents, goalId, requestId);
       });
     },
 
     /** Retirar devuelve el dinero al disponible. */
-    async withdraw(userId: number, goalId: number, amountCents: Cents): Promise<void> {
+    async withdraw(userId: number, goalId: number, amountCents: Cents, requestId?: string): Promise<void> {
       assertAmount(amountCents);
       await uow.run(async () => {
         const goal = await find(userId, goalId);
         if (amountCents > goal.savedCents) throw new DomainError('SALDO_INSUFICIENTE', 'monto');
-        await savings.add(userId, today(), -amountCents, goalId);
+        await savings.add(userId, today(), -amountCents, goalId, requestId);
       });
     },
 

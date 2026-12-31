@@ -1,8 +1,12 @@
-import { monthlySavingsTarget, pendingSavings, savingsDueSoFar, syncSavings } from '@/app/features/budget/domain/savings';
+import { type MonthFacts, monthlySavingsTarget, reservable, savingsDueSoFar, settleMonth, syncSavings } from '@/app/features/budget/domain/savings';
 import { categoryLight, dayStatus } from '@/app/features/budget/domain/traffic-light';
 import { fixedProfile, variableProfile } from './fixtures';
 
+const facts = (over: Partial<MonthFacts>): MonthFacts => ({ carriedCents: 0, advanceCents: 0, waivedCents: 0, incomeCents: 0, lateIncomeCents: 0, nextIncomeCents: 0, graceIncomeCents: 0, setAsideCents: 0, ...over });
+
 describe('meta de ahorro', () => {
+  const pendingSavings = (p: Parameters<typeof settleMonth>[0], incomeCents: number, setAsideCents: number) => settleMonth(p, '2026-12', facts({ incomeCents, setAsideCents })).pendingCents;
+
   it('fijo en %: sobre el equivalente mensual del sueldo', () => {
     expect(monthlySavingsTarget(fixedProfile(), 0)).toBe(30_000);
     const weekly = fixedProfile({ frequency: 'SEMANAL', payDays: [] });
@@ -29,6 +33,32 @@ describe('meta de ahorro', () => {
   it('% y S/ sincronizados', () => {
     expect(syncSavings({ percent: 1_000 }, 300_000)).toEqual({ percent: 1_000, amountCents: 30_000 });
     expect(syncSavings({ amountCents: 45_000 }, 300_000)).toEqual({ percent: 1_500, amountCents: 45_000 });
+  });
+});
+
+describe('el ahorro, mes a mes', () => {
+  const p = fixedProfile({}, { savings: { mode: 'MONTO', value: 30_000 } });
+  const settle = (over: Partial<MonthFacts>) => settleMonth(p, '2026-12', facts(over));
+
+  it('lo apartado paga primero lo atrasado, después el mes y al final lo que llegó del siguiente', () => {
+    const all = { carriedCents: 10_000, incomeCents: 300_000, nextIncomeCents: 300_000 };
+    expect(settle(all)).toMatchObject({ arrearsCents: 10_000, pendingCents: 70_000, carry: { carriedCents: 40_000, advanceCents: 0 } });
+    expect(settle({ ...all, setAsideCents: 15_000 })).toMatchObject({ arrearsCents: 0, pendingCents: 55_000, doneCents: 5_000 });
+    expect(settle({ ...all, setAsideCents: 70_000 })).toMatchObject({ pendingCents: 0, doneCents: 30_000, carry: { carriedCents: 0, advanceCents: 30_000 } });
+  });
+
+  it('lo adelantado cumple su mes, y lo soltado no se pide ni lo cumple', () => {
+    expect(settle({ advanceCents: 30_000, incomeCents: 300_000 })).toMatchObject({ pendingCents: 0, doneCents: 30_000 });
+    expect(settle({ waivedCents: 30_000, incomeCents: 300_000 })).toMatchObject({ pendingCents: 0, doneCents: 0, carry: { carriedCents: 0 } });
+  });
+
+  it('dos sueldos en un mes piden el ahorro de los dos; otro ingreso, no', () => {
+    expect(settle({ incomeCents: 300_000, lateIncomeCents: 300_000 }).pendingCents).toBe(60_000);
+    expect(settle({ incomeCents: 600_000 }).pendingCents).toBe(30_000);
+  });
+
+  it('nunca se reserva más de lo que hay', () => {
+    expect([reservable(30_000, 5_000), reservable(30_000, -1), reservable(3_000, 5_000)]).toEqual([5_000, 0, 3_000]);
   });
 });
 

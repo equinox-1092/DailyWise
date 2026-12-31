@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Category } from '@/app/features/categories/domain/category';
+import { limitRows, maxLimit, totalLeft } from '@/app/features/categories/domain/limits';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer } from '@/app/main/session/container-context';
 import { monthOf } from '@/app/shared/domain/calendar';
 import { msg, t } from '@/app/shared/i18n';
+import { AmountLine } from '@/app/shared/presentation/components/amount-line';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
 import { ErrorText, LoadError, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
 import { Figure } from '@/app/shared/presentation/components/day-ring';
 import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
-import { AppText, Button, Chip, Icon, ListGroup, ListRow, Press, Row, Screen, SmallButton, Wrap } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button, Card, Chip, Icon, ListGroup, ListRow, Press, Row, Screen, SmallButton, Wrap } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
@@ -73,6 +75,88 @@ const BudgetRow = ({ category: cat, spent, onPress }: { category: Category; spen
   );
 };
 
+/** Menos de S/ 1 no vale la pena repartirlo. */
+const MIN_SPREAD_CENTS = 100;
+
+type Money = {
+  maxCents: number;
+  thisMonthCents: number;
+  expectedCents: number;
+  ownedCents: number;
+  salaryDue: boolean;
+  parts: { balanceCents: number; savedCents: number; pendingSavingsCents: number; pendingPaymentsCents: number; cushionCents: number };
+};
+
+/** De dónde sale lo que se puede repartir: el ahorro se separa primero y los límites usan lo que queda. */
+const MoneySheet = ({ money: { maxCents, expectedCents, ownedCents, parts }, leftCents, visible, onClose }: { money: Money; leftCents: number; visible: boolean; onClose: () => void }) => {
+  const c = useTheme();
+  const short = maxCents === 0 && ownedCents < 0;
+  return (
+    <Sheet visible={visible} onClose={onClose} title={t('Lo que puedes repartir')}>
+      <View>
+        <AmountLine label={t('Tienes')} value={formatMoney(parts.balanceCents)} />
+        {parts.savedCents > 0 && <AmountLine label={t('Ya ahorrado')} value={formatMoney(-parts.savedCents)} />}
+        <AmountLine label={t('Ahorro por apartar')} value={formatMoney(-parts.pendingSavingsCents)} />
+        <AmountLine label={t('Pagos pendientes y por venir')} value={formatMoney(-parts.pendingPaymentsCents)} />
+        <AmountLine label={t('Para imprevistos')} value={formatMoney(-parts.cushionCents)} />
+        {/* Si ahora falta dinero, el sueldo lo cubre primero: así la suma siempre cuadra. */}
+        {expectedCents > 0 && <AmountLine label={t('De tu sueldo por registrar')} value={formatMoney(maxCents - ownedCents)} />}
+        <View style={{ height: 1, backgroundColor: c.border, marginVertical: space.xs }} />
+        <AmountLine strong label={short ? t('Te falta') : t('Puedes repartir')} value={formatMoney(short ? -ownedCents : maxCents)} />
+        <AmountLine label={t('Te queda en tus límites')} value={formatMoney(leftCents)} />
+      </View>
+      {expectedCents > 0 && (
+        <AppText variant="note" muted>
+          {t('De tu sueldo solo cuentan los días de este mes, ya sin su ahorro ni sus pagos')}
+        </AppText>
+      )}
+      <Button label={t('Entendido')} onPress={onClose} />
+    </Sheet>
+  );
+};
+
+/** Compara lo que queda en los límites con el dinero que hay. Un toque los hace coincidir. */
+const MoneyCard = ({ money, leftCents, onFit }: { money: Money; leftCents: number; onFit: (targetCents: number) => void }) => {
+  const c = useTheme();
+  const [open, setOpen] = useState(false);
+  const over = leftCents - money.maxCents;
+  const missing = money.thisMonthCents - leftCents;
+  const canFit = over > 0 ? money.maxCents >= MIN_SPREAD_CENTS : missing >= MIN_SPREAD_CENTS;
+  const title =
+    over > 0
+      ? t('Asignaste {amount} que no tienes', { amount: formatMoney(over) })
+      : missing >= MIN_SPREAD_CENTS
+        ? t('Te falta asignar {amount}', { amount: formatMoney(missing) })
+        : money.maxCents > 0
+          ? t('Tus límites caben en tu dinero')
+          : t('No te queda dinero libre');
+  return (
+    <Card tone={over > 0 ? 'warn' : 'surface'}>
+      <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
+        <Icon name={over > 0 ? 'alert-outline' : 'wallet-outline'} size={24} color={over > 0 ? c.warn : c.primary} />
+        <View style={{ flex: 1, gap: space.xs }}>
+          <AppText variant="row" money>
+            {title}
+          </AppText>
+          <AppText variant="note" money muted={over <= 0}>
+            {money.maxCents > 0
+              ? t('Puedes repartir {amount} este mes sin tocar tu ahorro ni tus pagos', { amount: formatMoney(money.maxCents) })
+              : t('Lo que tienes ya está reservado para tu ahorro, tus pagos pendientes y tus imprevistos, o ya lo gastaste.')}
+          </AppText>
+        </View>
+      </Row>
+      {money.salaryDue && (
+        <AppText variant="note" muted={over <= 0}>
+          {t('Tu sueldo está por registrar: contará cuando lo registres')}
+        </AppText>
+      )}
+      {canFit && <Button kind="secondary" label={over > 0 ? t('Ajustar a lo que tengo') : t('Repartir')} onPress={() => onFit(over > 0 ? money.maxCents : money.thisMonthCents)} />}
+      <Button kind="ghost" label={t('Ver la cuenta')} onPress={() => setOpen(true)} />
+      <MoneySheet money={money} leftCents={leftCents} visible={open} onClose={() => setOpen(false)} />
+    </Card>
+  );
+};
+
 /** Categorías editables con presupuesto mensual y lo gastado este mes. Archivar conserva el historial; eliminar lo pasa a otra. */
 export const CategoriesScreen = () => {
   const c = useTheme();
@@ -90,12 +174,16 @@ export const CategoriesScreen = () => {
     error: loadError,
     reload,
   } = useAsync(async () => {
-    const [categories, totals] = await Promise.all([
+    const profile = await budget.loadProfile(userId);
+    const [categories, totals, money] = await Promise.all([
       categoryCatalog.listCategories(userId, true),
       movements.monthTotals(userId, monthOf(budget.today())),
+      profile && budget.assignable(userId, profile),
     ]);
-    const spent = new Map(totals.byCategory.map((x) => [x.categoryId, x.spentCents]));
-    return categories.map((cat) => ({ cat, spent: spent.get(cat.id) ?? 0 })).sort((a, b) => Number(a.cat.archived) - Number(b.cat.archived));
+    const limits = limitRows(categories, totals.byCategory);
+    const spent = new Map(limits.map((x) => [x.id, x.spentCents]));
+    const rows = categories.map((cat) => ({ cat, spent: spent.get(cat.id) ?? 0 })).sort((a, b) => Number(a.cat.archived) - Number(b.cat.archived));
+    return { rows, limits, money };
   }, [userId]);
 
   const open = (cat?: Category) => {
@@ -145,14 +233,29 @@ export const CategoriesScreen = () => {
     }
   };
 
+  const limits = data?.limits ?? [];
+  const fit = async (targetCents: number) => {
+    try {
+      const { undo } = await categoryCatalog.fitLimits(userId, limits, targetCents);
+      invalidate();
+      showToast({ message: t('Límites actualizados'), actionLabel: t('Deshacer'), onAction: () => undo().then(invalidate) });
+    } catch (e) {
+      showToast({ message: describeError(e), tone: 'bad' });
+    }
+  };
+
+  const rows = data?.rows;
   // El total compara solo categorías con límite: mezclar las demás lo haría engañoso.
-  const limited = data?.filter((x) => !x.cat.archived && x.cat.monthlyBudgetCents > 0) ?? [];
+  const limited = rows?.filter((x) => !x.cat.archived && x.cat.monthlyBudgetCents > 0) ?? [];
   const limit = limited.reduce((sum, x) => sum + x.cat.monthlyBudgetCents, 0);
   const spent = limited.reduce((sum, x) => sum + x.spent, 0);
-  const left = limit - spent;
-  const active = data?.filter((x) => !x.cat.archived) ?? [];
-  const archived = data?.filter((x) => x.cat.archived) ?? [];
-  const current = data?.find((x) => x.cat.id === editing?.id)?.cat;
+  const active = rows?.filter((x) => !x.cat.archived) ?? [];
+  const left = totalLeft(limits);
+  const overspent = left === 0 && spent > limit;
+  const archived = rows?.filter((x) => x.cat.archived) ?? [];
+  const current = rows?.find((x) => x.cat.id === editing?.id)?.cat;
+
+  const editMax = data?.money ? maxLimit(limits, editing?.id ?? null, data.money.maxCents) : undefined;
 
   return (
     <View style={{ flex: 1 }}>
@@ -165,12 +268,13 @@ export const CategoriesScreen = () => {
           <>
             {limit > 0 && (
               <Figure
-                label={left < 0 ? t('Te pasaste este mes') : t('Te queda para el mes')}
-                text={formatMoney(Math.abs(left))}
+                label={overspent ? t('Te pasaste de tus límites') : t('Te queda en tus límites')}
+                text={formatMoney(overspent ? spent - limit : left)}
                 detail={t('de {amount}', { amount: formatMoney(limit) })}
-                color={left < 0 ? c.bad : undefined}
+                color={overspent ? c.bad : undefined}
               />
             )}
+            {data.money && <MoneyCard money={data.money} leftCents={left} onFit={(target) => void fit(target)} />}
             <ListGroup>
               {active.map(({ cat, spent: value }) => (
                 <BudgetRow key={cat.id} category={cat} spent={value} onPress={() => open(cat)} />
@@ -222,7 +326,8 @@ export const CategoriesScreen = () => {
                 label={t('Presupuesto al mes')}
                 cents={editing.budget}
                 onCents={(value) => setEditing({ ...editing, budget: value })}
-                hint={t('Con 0 no tiene límite')}
+                max={editMax}
+                hint={editMax === undefined ? t('Con 0 no tiene límite') : t('Puedes asignar hasta {amount}. Con 0 no tiene límite', { amount: formatMoney(editMax) })}
               />
               <AppText variant="label">{t('Icono')}</AppText>
               <Wrap>

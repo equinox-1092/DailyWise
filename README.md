@@ -53,7 +53,7 @@ Details: [folder structure and dependency rule](docs/ARCHITECTURE.md#1-folder-st
 | Lists and motion | @shopify/flash-list, react-native-reanimated 4 | 10,000-row lists with keyset pagination, press and sheet motion |
 | State and validation | zustand, zod | Session state; form validation and backup import |
 | Storage | expo-sqlite (WAL, `PRAGMA user_version` migrations) | All data, local and offline |
-| Security | react-native-quick-crypto (Argon2id), expo-secure-store | Password hashing and encrypted backups; session id in the Android Keystore |
+| Security | react-native-quick-crypto (Argon2id), expo-secure-store | Password hashing and encrypted backups; session id and database key in the Android Keystore. The database is encrypted with SQLCipher |
 | Device features | expo-notifications, expo-print, expo-sharing, expo-file-system, expo-document-picker, expo-image-picker, expo-image-manipulator, expo-local-authentication | Receipt photos, fingerprint unlock, payment reminders, PDF reports, CSV and backup sharing, restoring a backup |
 | Icons | @expo/vector-icons (Material Community Icons) | Outline icons, filled for the active tab |
 | Quality | jest-expo, `node:sqlite`, ESLint 9 | Domain and SQLite flow tests; the dependency rule between layers |

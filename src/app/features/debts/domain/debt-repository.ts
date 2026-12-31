@@ -6,7 +6,8 @@ import type { Debt, DebtDraft } from './debt';
 export interface DebtRepository {
   /** La más reciente primero. */
   list(userId: number): Promise<Debt[]>;
-  add(userId: number, draft: DebtDraft, createdOn: LocalDate): Promise<number>;
+  /** Con un `requestId` ya usado no inserta. */
+  add(userId: number, draft: DebtDraft, createdOn: LocalDate, requestId?: string): Promise<number>;
   update(userId: number, id: number, draft: DebtDraft): Promise<void>;
   setClosed(userId: number, id: number, closedOn: LocalDate | null): Promise<void>;
   /** Borrado lógico: permite deshacer. */
@@ -14,6 +15,8 @@ export interface DebtRepository {
   purgeDeletedBefore(timestamp: number): Promise<void>;
   /** Pagos con fecha < before, el más reciente primero. */
   paymentsBefore(userId: number, before: LocalDate): Promise<(Payment & { debtId: number })[]>;
-  addPayment(userId: number, debtId: number, date: LocalDate, amountCents: Cents, createdAt: number): Promise<number>;
+  /** El pago que ya se guardó con esa clave. */
+  paymentOf(userId: number, requestId: string): Promise<number | null>;
+  addPayment(userId: number, debtId: number, date: LocalDate, amountCents: Cents, createdAt: number, requestId?: string): Promise<number>;
   removePayment(userId: number, id: number): Promise<void>;
 }

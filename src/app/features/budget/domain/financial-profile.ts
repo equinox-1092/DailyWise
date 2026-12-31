@@ -1,4 +1,4 @@
-import { addDays, addMonths, dateInMonth, diffDays, type LocalDate, type MonthKey, monthOf } from '@/app/shared/domain/calendar';
+import { addDays, addMonths, dateInMonth, diffDays, type LocalDate, monthOf } from '@/app/shared/domain/calendar';
 import type { BasisPoints, Cents } from '@/app/shared/domain/money';
 
 export type IncomeType = 'FIJO' | 'VARIABLE';
@@ -45,11 +45,9 @@ export interface FinancialProfile {
   openingDate: LocalDate;
   /** Parte del saldo inicial que es el último sueldo; 0 si dijo que no está ahí. Sin dato, no respondió. */
   openingIncomeCents?: Cents;
+  /** Si abrió la cuenta días antes de cobrar: ese sueldo ya era el del próximo cobro. Sin dato, se deduce por el monto. */
+  openingIsNextPay?: boolean;
 }
-
-/** Lo cobrado que vino dentro del saldo inicial. No es un movimiento: solo cuenta para el ahorro del mes en que empezó. */
-export const openingIncomeIn = (profile: FinancialProfile, month: MonthKey): Cents =>
-  monthOf(profile.openingDate) === month ? (profile.openingIncomeCents ?? 0) : 0;
 
 const sortedPayDays = (schedule: PaySchedule): number[] =>
   [...schedule.payDays].sort((a, b) => a - b);
