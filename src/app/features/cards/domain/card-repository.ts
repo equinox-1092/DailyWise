@@ -13,6 +13,8 @@ export interface CardRepository {
   purchasesBefore(userId: number, before: LocalDate): Promise<CardPurchase[]>;
   /** Pagos con fecha < before, el más reciente primero. */
   paymentsBefore(userId: number, before: LocalDate): Promise<(Payment & { cardId: number })[]>;
-  addPayment(userId: number, cardId: number, date: LocalDate, amountCents: Cents, createdAt: number): Promise<number>;
+  /** El pago que ya se guardó con esa clave. */
+  paymentOf(userId: number, requestId: string): Promise<number | null>;
+  addPayment(userId: number, cardId: number, date: LocalDate, amountCents: Cents, createdAt: number, requestId?: string): Promise<number>;
   removePayment(userId: number, id: number): Promise<void>;
 }

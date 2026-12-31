@@ -4,11 +4,11 @@ import { streakWeek } from '../streak-week';
 const day = (date: string, outcome: DayResult['outcome'] = 'CUMPLIDO', isProtected = false): DayResult => ({ date, outcome, protected: isProtected, streak: 1 });
 const OPENED = '2026-12-01';
 
-it('va de lunes a domingo y cuenta los días cumplidos y los salvados', () => {
+it('va de lunes a domingo y cuenta los días cumplidos, no los que salvó un protector', () => {
   // Miércoles 30: terminaron lunes y martes.
   const week = streakWeek('2026-12-30', OPENED, [day('2026-12-27'), day('2026-12-28'), day('2026-12-29', 'EXCEDIDO', true)]);
   expect(week.days.map((d) => d.date)).toEqual(['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']);
-  expect(week).toMatchObject({ done: 2, past: false });
+  expect(week).toMatchObject({ done: 1, past: false });
 });
 
 it('un día excedido o sin registro no cuenta', () => {

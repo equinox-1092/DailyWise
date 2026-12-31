@@ -57,10 +57,14 @@ export const sqliteCardRepository = (db: Db): CardRepository => ({
       before,
     ),
 
-  async addPayment(userId, cardId, date, amountCents, createdAt) {
+  async paymentOf(userId, requestId) {
+    return (await db.getFirstAsync<{ id: number }>('SELECT id FROM card_payments WHERE user_id = ? AND request_id = ?', userId, requestId))?.id ?? null;
+  },
+
+  async addPayment(userId, cardId, date, amountCents, createdAt, requestId) {
     const r = await db.runAsync(
-      'INSERT INTO card_payments (user_id, card_id, local_date, amount_cents, created_at) VALUES (?, ?, ?, ?, ?)',
-      userId, cardId, date, amountCents, createdAt,
+      'INSERT INTO card_payments (user_id, card_id, local_date, amount_cents, created_at, request_id) VALUES (?, ?, ?, ?, ?, ?)',
+      userId, cardId, date, amountCents, createdAt, requestId ?? null,
     );
     return r.lastInsertRowId;
   },

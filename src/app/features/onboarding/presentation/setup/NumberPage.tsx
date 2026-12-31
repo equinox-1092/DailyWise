@@ -20,12 +20,12 @@ export const NumberPage = ({ answers, draft, update, errors, today, goTo }: Step
   const c = useTheme();
   const [edit, setEdit] = useState<Edit | null>(null);
   const [how, setHow] = useState(false);
-  const { budget, monthlySavingsCents, freeMonthlyCents } = previewSetup(draft, today);
+  const { budget, savingsGapCents, monthlySavingsCents, freeMonthlyCents } = previewSetup(draft, today);
   const variable = draft.incomeType === 'VARIABLE';
   const short = budget.shortfallCents > 0;
   const suggested = (value: unknown) => (value === undefined ? t('Sugerido') : undefined);
   const props = { draft, update, errors, today };
-  const adjustments = proposeAdjustments(budget);
+  const adjustments = proposeAdjustments(budget, savingsGapCents);
   const amount = formatMoney(budget.budgetCents);
   return (
     <>
@@ -34,19 +34,19 @@ export const NumberPage = ({ answers, draft, update, errors, today, goTo }: Step
         onPress={() => setHow(true)}
         style={{ alignSelf: 'center', paddingTop: space.sm }}
       >
-        <DayRing size={284} ratio={short ? 0 : 1} head={false}>
+        <DayRing size={284} ratio={adjustments.length > 0 ? 0 : 1} head={false}>
           <AppText muted>{t('Hoy puedes gastar')}</AppText>
           <BigAmount text={amount} width={220} />
           <Row gap={space.xs + 2}>
             <AppText variant="note" muted>
-              {short ? t('Te faltan {amount}', { amount: formatMoney(budget.shortfallCents) }) : t('Cómo se calcula')}
+              {short ? t('Te faltan {amount}', { amount: formatMoney(budget.shortfallCents) }) : savingsGapCents > 0 ? t('Todo es para tu ahorro') : t('Cómo se calcula')}
             </AppText>
             <Icon name="information-outline" size={18} color={c.textMuted} />
           </Row>
         </DayRing>
       </Press>
       <AppText variant="title" accessibilityRole="header" style={{ textAlign: 'center' }}>
-        {short ? t('Ajusta algo y listo') : t('Cada mañana te damos uno nuevo')}
+        {adjustments.length > 0 ? t('Ajusta algo y listo') : t('Cada mañana te damos uno nuevo')}
       </AppText>
 
       {adjustments.length > 0 && (

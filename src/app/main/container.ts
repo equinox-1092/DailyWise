@@ -1,4 +1,5 @@
-import { openDatabase, sqliteUnitOfWork } from '@/app/shared/data/sqlite/open-database';
+import { sqliteUnitOfWork } from '@/app/shared/data/sqlite/open-database';
+import { openDatabase } from '@/app/shared/data/sqlite/open-device-database';
 import { androidNotificationReader, sha256 } from '@/app/features/detections/data/android-notification-reader';
 import { sqliteDetectionRepository } from '@/app/features/detections/data/sqlite-detection-repository';
 import { argon2PasswordHasher } from '@/app/features/auth/data/argon2-password-hasher';

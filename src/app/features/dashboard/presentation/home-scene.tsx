@@ -37,7 +37,7 @@ const TodayArc = ({ data, onExplain }: { data: HomeData | undefined; onExplain: 
   const { over, label, cents } = today(data);
   const limit = data?.budget.budgetCents ?? 0;
   const note = (amount: (n: number) => string) =>
-    over ? t('Tu límite era {amount}', { amount: amount(limit) }) : data?.spentTodayCents === 0 ? t('Aún no gastas nada') : t('de {amount}', { amount: amount(limit) });
+    data?.limitedByMoney ? t('Es todo lo que tienes libre') : data && data.fromSurplusCents > 0 && !over ? t('Usaste {amount} del sobrante', { amount: amount(data.fromSurplusCents) }) : over ? t('Tu límite era {amount}', { amount: amount(limit) }) : data?.spentTodayCents === 0 ? t('Aún no gastas nada') : t('de {amount}', { amount: amount(limit) });
   return (
     <DayRing half size={size} ticks={45} tick={15} ratio={data && limit > 0 ? data.remainingCents / limit : 0} color={c.sceneLight} track={c.sceneTrack}>
       <Press accessibilityLabel={hidden ? t('Mostrar montos') : t('Ocultar montos')} onPress={toggle} style={s.eye}>

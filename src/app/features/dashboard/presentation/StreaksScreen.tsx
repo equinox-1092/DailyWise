@@ -8,12 +8,14 @@ import { WeekCard } from '@/app/features/streaks/presentation/week-card';
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
 import { addMonths, monthOf } from '@/app/shared/domain/calendar';
+import { newRequestId } from '@/app/shared/domain/request-id';
 import { msg, t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
 import { LoadError, Sheet } from '@/app/shared/presentation/components/feedback';
 import { MonthPicker } from '@/app/shared/presentation/components/month-picker';
 import { AppText, Button, Card, Icon, IconButton, ListGroup, ListRow, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
+import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { monthLabel, monthNames } from '@/app/shared/presentation/format/format';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { useNoSpend } from './use-no-spend';
@@ -28,7 +30,7 @@ export const StreaksScreen = () => {
   const c = useTheme();
   const userId = useUserId();
   const profile = useProfile();
-  const { budget, streaks } = useContainer();
+  const { budget, savings, streaks } = useContainer();
   const streak = useAppStore((s) => s.streak);
   const failed = useAppStore((s) => s.streakFailed);
   const invalidate = useAppStore((s) => s.invalidate);
@@ -36,6 +38,8 @@ export const StreaksScreen = () => {
   const current = monthOf(useToday());
   const [month, setMonth] = useState(current);
   const [rules, setRules] = useState(false);
+  const [monthError, setMonthError] = useState<string | null>(null);
+  const [requestId] = useState(newRequestId);
   const { data: home, error: homeError } = useAsync(() => budget.home(userId, profile), [userId, profile]);
   const { data: past } = useAsync(
     async () => ({ month, days: month === current ? [] : await streaks.monthDays(userId, profile, month) }),
@@ -83,10 +87,24 @@ export const StreaksScreen = () => {
           month={current}
           first={firstMonthForMonthlyStreak(profile.openingDate)}
           incomeCents={home.savings.incomeThisMonthCents}
-          savedCents={home.savings.setAsideThisMonthCents}
+          savedCents={home.savings.grewThisMonthCents}
           targetCents={home.savings.monthTargetCents}
           streak={monthly.current}
           last={last}
+          completing={
+            streak.completing
+              ? {
+                  ...streak.completing,
+                  onSave: async () => {
+                    setMonthError(null);
+                    await savings.setAsideForLastMonth(userId, profile, streak.completing!.missingCents, requestId);
+                    invalidate();
+                  },
+                  onError: (e) => setMonthError(describeError(e)),
+                  error: monthError,
+                }
+              : undefined
+          }
         />
       )}
 

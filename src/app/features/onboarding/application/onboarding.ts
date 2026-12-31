@@ -35,6 +35,8 @@ export interface OnboardingDeps {
   ledger: LedgerRepository;
   savings: SavingsRepository;
   /** Días marcados con "Hoy no gasté". Lo provee el contexto streaks. */
+  /** Recuerda lo que faltaba apartar y la meta de antes de cambiar el perfil. Lo provee el contexto budget. */
+  rememberGoal: (userId: number, profile: FinancialProfile) => Promise<void>;
   noSpendDays: (userId: number, from: LocalDate, to: LocalDate) => Promise<LocalDate[]>;
   /** Tarjetas y deudas por pagar o cobrar hasta `until`. */
   dues: (userId: number, until: LocalDate) => Promise<Due[]>;
@@ -92,7 +94,7 @@ export const profileToDraft = (p: FinancialProfile, today: LocalDate): SetupDraf
 
 /** Registro inicial: tutorial, configuración guiada, cambio de perfil, ayudas y recordatorios. */
 export const makeOnboarding = (deps: OnboardingDeps) => {
-  const { clock, profiles, setup, categories, fixedPayments, ledger, savings, noSpendDays, dues, notifier, reminderChoices, lastBackup, uow } = deps;
+  const { clock, profiles, setup, categories, fixedPayments, ledger, savings, noSpendDays, rememberGoal, dues, notifier, reminderChoices, lastBackup, uow } = deps;
   const today = () => limaToday(clock.now());
 
   const createCategoriesAndPayments = async (userId: number, draft: SetupDraft, date: LocalDate) => {
@@ -130,7 +132,7 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
     const profile = (await profiles.get(userId)).profile;
     const until = addDays(date, REMINDER_DAYS_AHEAD);
     const choices = reminderChoices();
-    await ensureOccurrences(fixedPayments, userId, monthOf(date), monthOf(until));
+    await ensureOccurrences({ fixedPayments, uow }, userId, monthOf(date), monthOf(until));
     const payments = new Map((await fixedPayments.list(userId)).map((p) => [p.id, p]));
     const occurrences = await fixedPayments.occurrences(userId, date, until);
     const reminders: Reminder[] = occurrences
@@ -251,10 +253,14 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
         openingBalanceCents: current.openingBalanceCents,
         openingDate: current.openingDate,
         openingIncomeCents: current.openingIncomeCents,
+        openingIsNextPay: current.openingIsNextPay,
       };
       await uow.run(async () => {
+        await rememberGoal(userId, current);
         await profiles.save(userId, profile);
-        await ledger.deleteSnapshot(userId, date);
+        // El primer día se está terminando de configurar: la racha no recuerda el monto anterior.
+        if (date === profile.openingDate) await ledger.deleteSnapshot(userId, date);
+        else await ledger.reopenSnapshot(userId, date);
       });
       await refreshReminders(userId).catch(() => undefined);
       return profile;

@@ -43,13 +43,17 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, car
     return found;
   };
 
-  /** `requestId` identifica el intento: repetirlo devuelve el mismo movimiento. */
-  const add = async (userId: number, draft: MovementDraft, requestId?: string): Promise<Movement> => {
+  /**
+   * `requestId` identifica el intento: repetirlo devuelve el mismo movimiento. `knownAt`: cuándo lo supo la app, si fue antes
+   * de guardarlo (un pago detectado): con esa hora se decide si se anotó a tiempo para la racha.
+   */
+  const add = async (userId: number, draft: MovementDraft, requestId?: string, knownAt = Infinity): Promise<Movement> => {
     const valid = validateMovement(draft, today());
-    await assertCategory(categories, userId, valid.categoryId);
-    await assertCard(cards, userId, valid.cardId);
     return uow.run(async () => {
-      const created = await movements.add(userId, valid, clock.now(), requestId);
+      // Dentro de la transacción: la categoría o la tarjeta se pudo eliminar en otra pantalla.
+      await assertCategory(categories, userId, valid.categoryId);
+      await assertCard(cards, userId, valid.cardId);
+      const created = await movements.add(userId, valid, Math.min(clock.now(), knownAt), requestId);
       if (valid.fixedOccurrenceId !== null && !(await fixedPayments.markPaidIfPending(userId, valid.fixedOccurrenceId, valid.date, created.id))) {
         throw new DomainError('NO_ENCONTRADO');
       }
@@ -86,7 +90,7 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, car
     async repeat(userId: number, id: number, requestId: string): Promise<Movement> {
       const { id: _id, userId: _user, createdAt: _at, ...draft } = await getOwned(userId, id);
       if (draft.fixedOccurrenceId !== null) throw new DomainError('OPCION_INVALIDA');
-      return add(userId, { ...draft, date: today(), cardId: await cardFor(userId, draft.paymentMethod, draft.cardId), receipt: null }, requestId);
+      return add(userId, { ...draft, date: today(), cardId: await cardFor(userId, draft.paymentMethod, draft.cardId), receipt: null, isSalary: null }, requestId);
     },
 
     async update(userId: number, id: number, draft: MovementDraft): Promise<void> {

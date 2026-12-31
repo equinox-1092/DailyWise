@@ -4,8 +4,9 @@ import { View } from 'react-native';
 import { monthOutcome } from '@/app/features/streaks/domain/monthly-streak';
 import type { MonthKey } from '@/app/shared/domain/calendar';
 import { t } from '@/app/shared/i18n';
-import { ProgressBar } from '@/app/shared/presentation/components/feedback';
+import { ErrorText, Notice, ProgressBar } from '@/app/shared/presentation/components/feedback';
 import { AppText, Card, ListRow, Row, SmallButton } from '@/app/shared/presentation/components/primitives';
+import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { formatMoney, monthNames, plural, together } from '@/app/shared/presentation/format/format';
 import { setPrefs, usePrefs } from '@/app/shared/presentation/prefs';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
@@ -23,6 +24,7 @@ export const MonthCard = ({
   targetCents,
   streak,
   last,
+  completing,
 }: {
   userId: number;
   month: MonthKey;
@@ -34,6 +36,8 @@ export const MonthCard = ({
   streak: number;
   /** Cómo terminó el último mes. */
   last: string;
+  /** El mes que acaba de terminar, mientras aún se puede completar. */
+  completing?: { month: MonthKey; missingCents: number; onSave: () => Promise<unknown>; onError: (e: unknown) => void; error: string | null };
 }) => {
   const c = useTheme();
   const name = (m: MonthKey) => monthNames()[Number(m.slice(5)) - 1];
@@ -43,14 +47,12 @@ export const MonthCard = ({
   useEffect(() => {
     if (open && celebrate) setPrefs({ medalSeen: { ...usePrefs.getState().medalSeen, [userId]: month } });
   }, [open, celebrate, userId, month]);
-  const ratio = targetCents > 0 ? savedCents / targetCents : 0;
+  const ratio = targetCents > 0 ? Math.max(0, savedCents) / targetCents : 0;
   const detail = open
     ? t('Cumpliste tu meta de ahorro')
     : targetCents <= 0
       ? t('Pon una meta de ahorro para ganarla')
-      : savedCents >= targetCents
-        ? t('Se abre cuando registres un ingreso este mes')
-        : t('Aparta {amount} más para abrirla', { amount: formatMoney(targetCents - savedCents) });
+      : t('Aparta {amount} más para abrirla', { amount: formatMoney(targetCents - savedCents) });
   return (
     <Card style={{ gap: space.sm }}>
       <Row gap={space.lg}>
@@ -74,7 +76,7 @@ export const MonthCard = ({
                 ))}
               </View>
               <AppText variant="note" money>
-                {together(t('{saved} de {target}', { saved: formatMoney(savedCents), target: formatMoney(targetCents) }))}
+                {together(t('{saved} de {target}', { saved: formatMoney(Math.max(0, savedCents)), target: formatMoney(targetCents) }))}
               </AppText>
             </>
           ) : (
@@ -84,6 +86,13 @@ export const MonthCard = ({
           )}
         </View>
       </Row>
+      {completing && (
+        <View style={{ gap: space.sm }}>
+          <Notice tone="warn" icon="calendar-clock-outline" text={t('Hasta el día 2 puedes completar {month}. Te faltan {amount}.', { month: name(completing.month), amount: formatMoney(completing.missingCents) })} />
+          <SaveButton label={t('Apartar para {month}', { month: name(completing.month) })} icon="piggy-bank-outline" save={completing.onSave} onError={completing.onError} />
+          <ErrorText text={completing.error} />
+        </View>
+      )}
       <ListRow flush title={t('Racha mensual')} detail={month < first ? t('Empieza en {month}, tu primer mes completo', { month: name(first) }) : last} value={plural(streak, t('mes'), t('meses'))} />
     </Card>
   );

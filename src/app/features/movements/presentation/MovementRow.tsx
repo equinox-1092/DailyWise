@@ -7,6 +7,7 @@ import { categoryLabel } from '@/app/features/categories/presentation/category-l
 import type { Movement, Necessity } from '@/app/features/movements/domain/movement';
 import { newRequestId } from '@/app/shared/domain/request-id';
 import { t } from '@/app/shared/i18n';
+import { useToday } from '@/app/main/session/container-context';
 import { AppText, Icon, Press, Row, SwipeAction } from '@/app/shared/presentation/components/primitives';
 import { formatMoney, timeLabel } from '@/app/shared/presentation/format/format';
 import { type Palette, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
@@ -39,6 +40,8 @@ export const MovementRow = memo(({ movement, category, onPress, onDelete, onRepe
   const [requestId, setRequestId] = useState(newRequestId);
   const repeat = onRepeat && movement.fixedOccurrenceId === null ? () => onRepeat(movement.id, `${requestId}-${movement.id}`) : undefined;
   const isIncome = movement.type === 'INGRESO';
+  // Se anotó con el reloj del teléfono adelantado.
+  const future = movement.date > useToday();
   const name = isIncome ? t('Ingreso') : category ? categoryLabel(category.name) : t('Gasto');
   const title = movement.description || name;
   const amount = masked?.text ?? `${isIncome ? '+' : ''}${formatMoney(movement.amountCents)}`;
@@ -49,7 +52,7 @@ export const MovementRow = memo(({ movement, category, onPress, onDelete, onRepe
   const row = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[title, name !== title && name, isIncome ? spoken : t('Gasto de {amount}', { amount: spoken }), necessity, t('Toca para editar')].filter(Boolean).join(', ')}
+      accessibilityLabel={[title, name !== title && name, isIncome ? spoken : t('Gasto de {amount}', { amount: spoken }), necessity, future && t('Fecha futura: aún no cuenta'), t('Toca para editar')].filter(Boolean).join(', ')}
       accessibilityActions={onDelete && [{ name: 'delete', label: t('Eliminar') }, ...(repeat ? [{ name: 'repeat', label: t('Repetir hoy') }] : [])]}
       onAccessibilityAction={(e) => {
         if (e.nativeEvent.actionName === 'delete') return onDelete?.(movement);
@@ -73,7 +76,7 @@ export const MovementRow = memo(({ movement, category, onPress, onDelete, onRepe
         </Row>
         <AppText variant="note" muted numberOfLines={1}>
           {name !== title && `${name}, `}
-          {timeLabel(movement.createdAt)}
+          {future ? t('Fecha futura') : timeLabel(movement.createdAt)}
         </AppText>
       </View>
       <AppText variant="heading" money color={isIncome ? c.good : c.text}>

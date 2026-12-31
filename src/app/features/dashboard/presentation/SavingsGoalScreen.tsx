@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { assignableMoney } from '@/app/features/budget/domain/assignable';
-import { monthlyEquivalent } from '@/app/features/budget/domain/financial-profile';
-import { syncSavings } from '@/app/features/budget/domain/savings';
-import { fitLimits, limitRows, totalLeft } from '@/app/features/categories/domain/limits';
+import { expectedIncome, syncSavings } from '@/app/features/budget/domain/savings';
+import { limitRows, totalLeft } from '@/app/features/categories/domain/limits';
 import { monthlyCents } from '@/app/features/fixed-payments/domain/fixed-payment';
 import { profileToDraft } from '@/app/features/onboarding/application/onboarding';
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
@@ -57,7 +56,7 @@ export const SavingsGoalScreen = () => {
   }, [userId, profile]);
 
   const fixed = profile.fixedIncome !== null;
-  const income = profile.fixedIncome ? monthlyEquivalent(profile.fixedIncome) : (profile.variableIncome?.referenceMonthlyCents ?? null);
+  const income = profile.fixedIncome ? expectedIncome(profile, monthOf(budget.today())) : (profile.variableIncome?.referenceMonthlyCents ?? null);
   const value = Math.max(0, goal.value);
   const synced = syncSavings(goal.mode === 'PORCENTAJE' ? { percent: value } : { amountCents: value }, income ?? 0);
   const left = (income ?? 0) - synced.amountCents;
@@ -72,11 +71,9 @@ export const SavingsGoalScreen = () => {
 
   const fitToGoal = async () => {
     if (!now || !canFit || !fit) return;
-    const changes = fitLimits(now.rows, maxCents);
-    const before = now.rows.filter((row) => changes.some((x) => x.id === row.id));
-    await categoryCatalog.setLimits(userId, changes);
+    const { undo } = await categoryCatalog.fitLimits(userId, now.rows, maxCents);
     invalidate();
-    showToast({ message: t('Límites actualizados'), actionLabel: t('Deshacer'), onAction: () => categoryCatalog.setLimits(userId, before).then(invalidate) });
+    showToast({ message: t('Límites actualizados'), actionLabel: t('Deshacer'), onAction: () => undo().then(invalidate) });
   };
 
   const save = async () => {

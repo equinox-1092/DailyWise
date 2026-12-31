@@ -85,12 +85,13 @@ export const createServices = (deps: AppDeps) => {
   const budget = makeBudget({
     ...deps,
     // Lo que me deben no se reserva ni se cuenta: puede no llegar.
-    owed: async (userId, until, before) => (await duesBefore(userId, until, before)).reduce((sum, d) => (d.kind === 'ME_DEBEN' ? sum : sum + d.amountCents), 0),
+    owed: async (userId, until, before) => (await duesBefore(userId, until, before)).filter((d) => d.kind !== 'ME_DEBEN'),
+    categoryLimit: async (userId, categoryId) => (await deps.categories.list(userId, true)).find((c) => c.id === categoryId)?.monthlyBudgetCents ?? 0,
   });
   const savings = makeSavings(deps);
   const movements = makeMovements(deps);
   const detections = makeDetections({ ...deps, addMovement: movements.add, removeMovement: movements.remove, cardFor: movements.cardFor });
-  const onboarding = makeOnboarding({ ...deps, noSpendDays: deps.streaks.confirmationsBetween, dues });
+  const onboarding = makeOnboarding({ ...deps, noSpendDays: deps.streaks.confirmationsBetween, rememberGoal: budget.rememberGoal, dues });
   const auth = makeAuth({ ...deps, clearUserData: deps.backups.clear });
   return {
     auth: {
@@ -122,7 +123,7 @@ export const createServices = (deps: AppDeps) => {
     fixedPayments: makeFixedPayments(deps),
     savings,
     // Rachas y metas usan el presupuesto y el saldo de budget a través de funciones, no de sus repositorios.
-    streaks: makeStreaks({ ...deps, budgetFor: budget.budgetFor }),
+    streaks: makeStreaks({ ...deps, budgetFor: budget.budgetFor, savingsMonth: budget.savingsMonth }),
     insights: makeInsights(deps),
     goals: makeGoals({ ...deps, spendable: savings.spendable }),
     backup: makeBackup({ ...deps, schemaVersion: MIGRATIONS.length, sweepReceipts: () => movements.sweepReceipts(0) }),

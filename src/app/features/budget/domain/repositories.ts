@@ -2,6 +2,23 @@ import type { LocalDate, MonthKey } from '@/app/shared/domain/calendar';
 import type { Cents } from '@/app/shared/domain/money';
 import type { DailyBudget } from './daily-budget';
 import type { FinancialProfile } from './financial-profile';
+import type { DayIncome } from './salary';
+import type { MonthSavings, MonthStart } from './savings';
+
+/** El monto de un día ya guardado. */
+export interface StoredBudget extends DailyBudget {
+  /** El menor monto con que se juzga ese día, si cambió el perfil. */
+  capCents: Cents | null;
+  /** Hay que calcularlo otra vez. */
+  stale: boolean;
+}
+
+/** Con qué empezó un mes, cuando no se puede deducir de los movimientos. */
+export interface SavingsMark extends MonthStart {
+  month: MonthKey;
+  /** La meta con la que terminó el mes anterior, si después cambió. */
+  lastTargetCents: Cents | null;
+}
 
 export interface ProfileState {
   profile: FinancialProfile | null;
@@ -22,28 +39,45 @@ export interface LedgerRepository {
   netBetween(userId: number, from: LocalDate, before: LocalDate): Promise<Cents>;
   /** Ingresos con fecha en [from, before). */
   incomeBetween(userId: number, from: LocalDate, before: LocalDate): Promise<Cents>;
+  /** Ingresos por día en [from, to], en orden de fecha. */
+  incomeByDay(userId: number, from: LocalDate, to: LocalDate): Promise<DayIncome[]>;
   /** Gasto que cuenta contra el límite del día (sin pagos fijos reservados, salvo su exceso). De una compra en cuotas, solo una. */
   spentOn(userId: number, date: LocalDate): Promise<Cents>;
   /** Días con algún movimiento en [from, to] y su gasto que cuenta (misma regla que spentOn). */
-  activityBetween(userId: number, from: LocalDate, to: LocalDate): Promise<{ date: LocalDate; spentCents: Cents }[]>;
-  /** Presupuestos ya fijados en [from, to]. */
-  snapshotBudgetsBetween(userId: number, from: LocalDate, to: LocalDate): Promise<{ date: LocalDate; budgetCents: Cents }[]>;
-  getSnapshot(userId: number, date: LocalDate): Promise<DailyBudget | null>;
-  saveSnapshot(userId: number, budget: DailyBudget, computedAt: number): Promise<void>;
+  activityBetween(userId: number, from: LocalDate, to: LocalDate): Promise<{ date: LocalDate; spentCents: Cents; firstAt: number }[]>;
+  /** Con qué monto se juzga cada día ya fijado en [from, to]: el del día más lo que sobraba. `salaryCents`: el cobro que contó. */
+  snapshotBudgetsBetween(userId: number, from: LocalDate, to: LocalDate): Promise<{ date: LocalDate; budgetCents: Cents; salaryCents: Cents }[]>;
+  getSnapshot(userId: number, date: LocalDate): Promise<StoredBudget | null>;
+  /** Sin `replace`, si ese día ya tiene uno se conserva. */
+  saveSnapshot(userId: number, budget: Omit<StoredBudget, 'stale'>, computedAt: number, replace: boolean): Promise<void>;
+  /** El de `date` se calculará otra vez; la racha recuerda el menor. */
+  reopenSnapshot(userId: number, date: LocalDate): Promise<void>;
   deleteSnapshot(userId: number, date: LocalDate): Promise<void>;
+  hasFutureSnapshots(userId: number, from: LocalDate, now: number): Promise<boolean>;
   /** Quita los de `from` en adelante calculados después de `now`: el reloj del teléfono estuvo adelantado. */
   discardFutureSnapshots(userId: number, from: LocalDate, now: number): Promise<void>;
 }
 
 export interface SavingsRepository {
-  /** Monto positivo aparta; negativo retira. goalId null = ahorro del mes. Un `requestId` ya usado no inserta. */
-  add(userId: number, date: LocalDate, amountCents: Cents, goalId: number | null, requestId?: string): Promise<void>;
+  /** Monto positivo aparta; negativo retira. goalId null = ahorro del mes. Un `requestId` ya usado no inserta: devuelve false. */
+  add(userId: number, date: LocalDate, amountCents: Cents, goalId: number | null, requestId?: string): Promise<boolean>;
   /** Todo lo apartado (ahorro + metas) con fecha < before. */
   totalBefore(userId: number, before: LocalDate): Promise<Cents>;
   /** Ahorro general, sin lo que es de una meta. Sin límite de fecha: si el reloj retrocede, lo ya retirado sigue retirado. */
   generalTotal(userId: number): Promise<Cents>;
-  /** Ahorro del mes (sin metas) con fecha < before. */
-  monthlyBefore(userId: number, month: MonthKey, before: LocalDate): Promise<Cents>;
+  /** Entradas y salidas del ahorro (sin metas), por mes, con fecha en [from, before). */
+  movesByMonth(userId: number, from: LocalDate, before: LocalDate): Promise<{ month: MonthKey; inCents: Cents; outCents: Cents }[]>;
+  /** Ahorro (sin metas) con fecha < before. */
+  generalBefore(userId: number, before: LocalDate): Promise<Cents>;
+  /** La última anotación hasta `month`. */
+  lastMark(userId: number, month: MonthKey): Promise<SavingsMark | null>;
+  hasMarkAfter(userId: number, month: MonthKey): Promise<boolean>;
+  saveMark(userId: number, mark: SavingsMark): Promise<void>;
+  removeMark(userId: number, month: MonthKey): Promise<void>;
+  /** Entradas y salidas del ahorro del mes (sin metas) con fecha < before. */
+  monthMoves(userId: number, month: MonthKey, before: LocalDate): Promise<MonthSavings>;
+  /** Quita lo que se guardó con esa clave y lo devuelve; null si no existe. */
+  removeByRequest(userId: number, requestId: string): Promise<{ date: LocalDate; cents: Cents } | null>;
   /** Aportes y retiros de una meta, en orden de fecha. */
   goalEntries(userId: number): Promise<{ goalId: number; date: LocalDate; amountCents: Cents }[]>;
 }

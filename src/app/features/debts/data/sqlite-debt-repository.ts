@@ -13,10 +13,10 @@ export const sqliteDebtRepository = (db: Db): DebtRepository => ({
     return rows.map((r) => ({ ...r, movesCash: r.movesCash === 1 }));
   },
 
-  async add(userId, d, createdOn) {
+  async add(userId, d, createdOn, requestId) {
     const r = await db.runAsync(
-      'INSERT INTO debts (user_id, direction, person, amount_cents, due_date, moves_cash, created_on) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      userId, d.direction, d.person, d.amountCents, d.dueDate, d.movesCash ? 1 : 0, createdOn,
+      'INSERT INTO debts (user_id, direction, person, amount_cents, due_date, moves_cash, created_on, request_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
+      userId, d.direction, d.person, d.amountCents, d.dueDate, d.movesCash ? 1 : 0, createdOn, requestId ?? null,
     );
     return r.lastInsertRowId;
   },
@@ -48,10 +48,14 @@ export const sqliteDebtRepository = (db: Db): DebtRepository => ({
       before,
     ),
 
-  async addPayment(userId, debtId, date, amountCents, createdAt) {
+  async paymentOf(userId, requestId) {
+    return (await db.getFirstAsync<{ id: number }>('SELECT id FROM debt_payments WHERE user_id = ? AND request_id = ?', userId, requestId))?.id ?? null;
+  },
+
+  async addPayment(userId, debtId, date, amountCents, createdAt, requestId) {
     const r = await db.runAsync(
-      'INSERT INTO debt_payments (user_id, debt_id, local_date, amount_cents, created_at) VALUES (?, ?, ?, ?, ?)',
-      userId, debtId, date, amountCents, createdAt,
+      'INSERT INTO debt_payments (user_id, debt_id, local_date, amount_cents, created_at, request_id) VALUES (?, ?, ?, ?, ?, ?)',
+      userId, debtId, date, amountCents, createdAt, requestId ?? null,
     );
     return r.lastInsertRowId;
   },

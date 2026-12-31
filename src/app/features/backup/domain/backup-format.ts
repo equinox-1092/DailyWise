@@ -52,6 +52,7 @@ export const profileSchema = z
     openingDate: date,
     // No existe en perfiles anteriores a la 1.13.
     openingIncomeCents: nonNegative.optional(),
+    openingIsNextPay: z.boolean().optional(),
   })
   .refine((p) => (p.incomeType === 'FIJO' ? p.fixedIncome !== null && p.variableIncome === null : p.variableIncome !== null && p.fixedIncome === null), 'tipo de ingreso')
   .refine((p) => {
@@ -108,6 +109,8 @@ export const backupSchema = z.strictObject({
       cardId: id.nullable().default(null),
       installments: z.number().int().min(1).max(INSTALLMENTS_MAX).default(1),
       receipt: photoName.nullable().default(null),
+      // Desde la migración 011.
+      isSalary: z.boolean().nullable().default(null),
     }),
   ),
   creditCards: rows(
@@ -139,6 +142,15 @@ export const backupSchema = z.strictObject({
   photos: z.record(photoName, z.string().regex(/^(\/9j\/|UklGR)[A-Za-z0-9+/]*={0,2}$/, 'foto')).default({}),
   goals: rows(z.strictObject({ id, name: name(40), targetCents: amount, createdOn: date, archivedAt: timestamp.nullable(), deadline: date.nullable().default(null) })),
   savingsEntries: rows(z.strictObject({ date, amountCents: signed, goalId: id.nullable(), createdAt: timestamp })),
+  /** Con cuánto ahorro sin apartar empezó un mes. No existe en respaldos anteriores a la migración 011. */
+  savingsCarry: rows(z.strictObject({
+    month,
+    cents: nonNegative,
+    // Desde la migración 012.
+    advanceCents: nonNegative.default(0),
+    waivedCents: nonNegative.default(0),
+    lastTargetCents: nonNegative.nullable().default(null),
+  })).optional(),
   budgetSnapshots: rows(
     z.strictObject({
       date,
@@ -152,8 +164,12 @@ export const backupSchema = z.strictObject({
       // Sin tope: antes se aceptaban cobros a años de distancia, y esos días ya están guardados.
       daysToCover: z.number().int().min(1),
       windowEnd: date,
-      windowReason: z.enum(['PROXIMO_COBRO', 'COBRO_ESTIMADO', 'FIN_DE_MES']),
+      windowReason: z.enum(['PROXIMO_COBRO', 'COBRO_ESTIMADO', 'TREINTA_DIAS', 'FIN_DE_MES']),
       computedAt: timestamp,
+      // Desde la migración 010. Los de antes se calculan otra vez si aún son el día de hoy.
+      salaryCents: nonNegative.default(0),
+      capCents: nonNegative.nullable().default(null),
+      stale: z.boolean().default(true),
     }),
   ),
   dayConfirmations: rows(z.strictObject({ date, createdAt: timestamp })),
@@ -190,7 +206,7 @@ const checkReferences = (b: Backup): string | null => {
   if (![b.categories, b.fixedPayments, b.fixedOccurrences, b.movements, b.goals, b.creditCards, b.debts].every((t) => unique(t.map((r) => r.id)))) return 'ids repetidos';
   if (!unique(b.categories.map((c) => c.name.toLocaleLowerCase('es-PE')))) return 'categorías repetidas';
   if (!unique(b.fixedOccurrences.map((o) => `${o.fixedPaymentId}|${o.dueDate}`))) return 'vencimientos repetidos';
-  if (![b.budgetSnapshots, b.dayConfirmations].every((t) => unique(t.map((r) => r.date))) || !unique(b.monthClosures.map((m) => m.month))) return 'fechas repetidas';
+  if (![b.budgetSnapshots, b.dayConfirmations].every((t) => unique(t.map((r) => r.date))) || ![b.monthClosures, b.savingsCarry ?? []].every((t) => unique(t.map((r) => r.month)))) return 'fechas repetidas';
   if (b.fixedPayments.some((p) => !cats.has(p.categoryId))) return 'pago fijo sin categoría';
   if (b.fixedOccurrences.some((o) => !pays.has(o.fixedPaymentId))) return 'vencimiento sin pago fijo';
   if (b.fixedOccurrences.some((o) => (o.paidMovementId !== null && !movs.has(o.paidMovementId)))) return 'vencimiento pagado con un movimiento que no existe';
@@ -211,7 +227,7 @@ const NO_STREAK = { dailyStreakEnd: 0, dailyBestEnd: 0, monthlyStreakEnd: 0, mon
 /** Cada mes cerrado sigue del anterior con las mismas cuentas que hace la app. */
 const followsFrom = (prev: typeof NO_STREAK, c: Backup['monthClosures'][number]): boolean => {
   const reachable = prev.dailyStreakEnd + daysInMonth(c.month);
-  const monthly = c.savingsOutcome === null ? prev.monthlyStreakEnd : nextMonthlyStreak(prev.monthlyStreakEnd, c.savingsOutcome);
+  const monthly = nextMonthlyStreak(prev.monthlyStreakEnd, c.savingsOutcome);
   return (
     c.dailyStreakEnd <= reachable &&
     c.dailyBestEnd >= Math.max(prev.dailyBestEnd, c.dailyStreakEnd) &&

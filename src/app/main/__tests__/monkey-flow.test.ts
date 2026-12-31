@@ -10,7 +10,7 @@ import { draftA, expense, setupApp } from './test-app';
 jest.mock('expo-sqlite', () => ({}));
 
 const SEEDS = Number(process.env.MONKEY_SEEDS ?? 20);
-const STEPS = 120;
+const STEPS = 180;
 
 /** Azar repetible: la misma semilla da siempre la misma secuencia. */
 const random = (seed: number) => () => {
@@ -106,6 +106,14 @@ const play = async (seed: number, worked: Map<string, number>, report: (problem:
       'deshacer meta': async () => removedGoals.length && app.goals.undoRemove(...pick(removedGoals)),
       apartar: () => app.savings.setAside(user, profile, amount()),
       'retirar ahorro': () => app.savings.withdraw(user, amount()),
+      'retirar para gastar': () => app.savings.withdraw(user, amount(), undefined, profile),
+      'corregir ahorro': () => app.savings.releaseSpent(user, profile, `corregir-${Math.random()}`),
+      'no reservar': () => app.budget.skipCarried(user, profile),
+      'comprar con tarjeta': async () => app.movements.add(user, { ...expense(amount(), pick(cats), app.budget.today()), paymentMethod: 'CREDITO', cardId: pick((await app.cards.list(user)).map((c) => c.id)) ?? null, installments: pick([1, 3]) }),
+      'nueva tarjeta': () => app.cards.save(user, null, { name: pick(['Visa', 'Amex', 'Oh']), closingDay: pick([5, 20, 31]), dueDay: pick([1, 15, 30]), openingCents: pick([0, 7_000]) }),
+      'pagar tarjeta': async () => app.cards.pay(user, pick((await app.cards.list(user)).map((c) => c.id)) ?? -1, amount()),
+      'nueva deuda': () => app.debts.save(user, null, { direction: pick(['DEBO', 'ME_DEBEN'] as const), person: 'Luis', amountCents: amount(), dueDate: pick([null, '2026-12-28', '2027-01-20']), movesCash: next() < 0.7 }),
+      'pagar deuda': async () => app.debts.pay(user, pick((await app.debts.list(user)).map((d) => d.id)) ?? -1, amount()),
       'no gasté': () => app.streaks.confirmNoSpendToday(user),
       rachas: () => app.streaks.summary(user, profile),
       metas: () => app.goals.list(user),
@@ -135,13 +143,24 @@ const play = async (seed: number, worked: Map<string, number>, report: (problem:
       const p = profiles.get(id)!;
       const home = await app.budget.home(id, p);
       const rows = await app.db.getAllAsync<{ type: string; amount_cents: number }>(
-        'SELECT type, amount_cents FROM movements WHERE user_id = ? AND deleted_at IS NULL AND local_date BETWEEN ? AND ?',
+        'SELECT type, amount_cents FROM movements WHERE user_id = ? AND deleted_at IS NULL AND card_id IS NULL AND local_date BETWEEN ? AND ?',
         id,
         p.openingDate,
         home.today,
       );
       const sum = rows.reduce((total, m) => total + (m.type === 'INGRESO' ? m.amount_cents : -m.amount_cents), 0);
-      if (home.balanceCents !== p.openingBalanceCents + sum) fail('el saldo no es inicio + ingresos − gastos');
+      const other = await app.db.getFirstAsync<{ c: number }>(
+        `SELECT COALESCE((SELECT -SUM(amount_cents) FROM card_payments WHERE user_id = ?1 AND local_date <= ?2), 0)
+          + COALESCE((SELECT SUM(CASE direction WHEN 'DEBO' THEN amount_cents ELSE -amount_cents END) FROM debts WHERE user_id = ?1 AND moves_cash = 1 AND deleted_at IS NULL AND created_on <= ?2), 0)
+          + COALESCE((SELECT SUM(CASE d.direction WHEN 'DEBO' THEN -x.amount_cents ELSE x.amount_cents END) FROM debt_payments x JOIN debts d ON d.id = x.debt_id WHERE x.user_id = ?1 AND d.deleted_at IS NULL AND x.local_date <= ?2), 0) AS c`,
+        id,
+        home.today,
+      );
+      if (home.balanceCents !== p.openingBalanceCents + sum + other!.c) fail('el saldo no es inicio + ingresos − gastos ± tarjetas y deudas');
+      const free = Math.max(0, await app.savings.spendable(id, p));
+      if (home.remainingCents > free) fail('"te queda hoy" pasa del dinero libre');
+      if (home.savings.pendingNowCents > free) fail('pide apartar más de lo que hay');
+      if (home.surplusCents + Math.max(0, home.remainingCents) > free) fail('sobra más de lo que hay');
       const saved = await app.db.getFirstAsync<{ c: number }>('SELECT COALESCE(SUM(amount_cents), 0) AS c FROM savings_entries WHERE user_id = ? AND local_date <= ?', id, home.today);
       if ((await app.savings.spendable(id, p)) !== home.balanceCents - saved!.c) fail('lo disponible no es saldo − apartado');
       const month = home.today.slice(0, 7);

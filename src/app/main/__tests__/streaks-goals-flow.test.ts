@@ -32,7 +32,7 @@ describe('rachas', () => {
       ['2026-12-17', 'CUMPLIDO', false],
       ['2026-12-18', 'EXCEDIDO', true],
     ]);
-    expect(s.current).toBe(3);
+    expect(s.current).toBe(2); // el día protegido conserva la racha, sin sumar
     expect(s.protectorsLeft).toBe(1);
 
     // Corregir el monto del 18 (mes en curso) recalcula: el día cumple y el protector vuelve.
@@ -43,10 +43,12 @@ describe('rachas', () => {
     expect(s.best).toBe(3);
   });
 
-  it('un día en que no se abrió la app recibe su presupuesto al registrar un gasto con fecha pasada', async () => {
+  it('un día en que no se abrió la app recibe su presupuesto al anotarlo al día siguiente; más tarde ya no lo rescata', async () => {
     const { app, userId, profile, foodId } = await start();
-    app.setDay('2026-12-20');
+    app.setDay('2026-12-18');
     await app.movements.add(userId, expense(1_000, foodId, '2026-12-17'));
+    app.setDay('2026-12-21');
+    await app.movements.add(userId, expense(1_000, foodId, '2026-12-18'));
     const s = await app.streaks.summary(userId, profile);
     expect(s.thisMonth.find((d) => d.date === '2026-12-17')?.outcome).toBe('CUMPLIDO');
     expect(s.thisMonth.find((d) => d.date === '2026-12-18')?.outcome).toBe('SIN_REGISTRO');
@@ -62,7 +64,7 @@ describe('rachas', () => {
     app.setDay('2027-01-03');
     await app.savings.setAside(userId, profile, 30_000);
 
-    app.setDay('2027-02-02');
+    app.setDay('2027-02-03');
     let s = await app.streaks.summary(userId, profile);
     expect(s.monthly).toEqual({ current: 1, best: 1, lastMonth: '2027-01', lastOutcome: 'CUMPLIDO' });
     const dailyAfterJanuary = s.current;
@@ -74,7 +76,7 @@ describe('rachas', () => {
     expect(s.current).toBe(dailyAfterJanuary);
 
     // Febrero sin ingresos: no cuenta como cumplido y corta la racha mensual.
-    app.setDay('2027-03-01');
+    app.setDay('2027-03-03');
     s = await app.streaks.summary(userId, profile);
     expect(s.monthly).toEqual({ current: 0, best: 1, lastMonth: '2027-02', lastOutcome: 'SIN_INGRESOS' });
   });

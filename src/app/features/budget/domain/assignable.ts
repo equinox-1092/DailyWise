@@ -2,7 +2,8 @@ import { addDays, diffDays, endOfMonth, type LocalDate, monthOf } from '@/app/sh
 import type { Cents } from '@/app/shared/domain/money';
 import { budgetWindow } from './budget-window';
 import { type FinancialProfile, nextPayDateAfter, payDatesBetween } from './financial-profile';
-import { pendingSavings } from './savings';
+import { NO_SALARY, type SalaryStatus } from './salary';
+import { type MonthFacts, reservable, settleMonth } from './savings';
 
 /** Días que cubre un cobro: desde que llega hasta la víspera del siguiente. */
 export interface PayPeriod {
@@ -11,13 +12,23 @@ export interface PayPeriod {
 }
 
 /** Cobros fijos que faltan este mes. Con ingreso variable, ninguno: un cobro estimado puede no llegar. */
-export const payPeriodsLeft = (profile: FinancialProfile, today: LocalDate): PayPeriod[] => {
+export const payPeriodsLeft = (profile: FinancialProfile, today: LocalDate, salary: SalaryStatus = NO_SALARY): PayPeriod[] => {
   const schedule = profile.incomeType === 'FIJO' ? profile.fixedIncome?.schedule : undefined;
-  if (!schedule) return [];
-  return payDatesBetween(schedule, addDays(today, 1), endOfMonth(monthOf(today))).map((start) => ({
+  // Con un sueldo vencido sin registrar no se cuenta con los siguientes: puede que tampoco lleguen.
+  if (!schedule || salary.dueOn) return [];
+  // Un sueldo adelantado ya está en el saldo: contarlo otra vez repartiría dinero que no existe.
+  const from = salary.nextPaid ? nextPayDateAfter(schedule, today) : today;
+  return payDatesBetween(schedule, addDays(from, 1), endOfMonth(monthOf(today))).map((start) => ({
     start,
     end: addDays(nextPayDateAfter(schedule, start), -1),
   }));
+};
+
+/** Los periodos que tocan este mes: el actual y uno por cada cobro que falta. `date`: cuándo empieza; `until`: qué pagos cubre. */
+export const assignablePeriods = (profile: FinancialProfile, today: LocalDate, salary: SalaryStatus): { date: LocalDate; until: LocalDate; salary: SalaryStatus }[] => {
+  // Aunque falte registrar el sueldo, lo que vence en todo el periodo ya tiene dueño.
+  const now: SalaryStatus = { ...salary, dueOn: null };
+  return [{ date: today, until: budgetWindow(profile, today, now).fixedPaymentsUntil, salary: now }, ...payPeriodsLeft(profile, today, salary).map(({ start, end }) => ({ date: start, until: end, salary: NO_SALARY }))];
 };
 
 export interface AssignableInputs {
@@ -25,11 +36,11 @@ export interface AssignableInputs {
   balanceCents: Cents;
   /** Todo lo apartado: ahorro y metas. */
   savedCents: Cents;
-  incomeThisMonthCents: Cents;
-  setAsideThisMonthCents: Cents;
-  /** Sueldo cuyo día ya pasó y aún no se registra. */
-  salaryDueCents: Cents;
-  /** Pagos fijos y deudas por pagar hasta el fin del periodo actual y, en orden, hasta el fin de cada cobro que falta. */
+  /** El ahorro del mes hasta ahora. */
+  month: MonthFacts;
+  /** Cómo va el sueldo. Uno vencido sin registrar no se reparte: no se sabe si llegó. */
+  salary: SalaryStatus;
+  /** Lo que hay que tener guardado en cada uno de `assignablePeriods`. */
   pendingUntil: readonly Cents[];
 }
 
@@ -51,6 +62,8 @@ export interface Assignable {
   expectedCents: Cents;
   /** Lo libre con lo que ya se tiene. Negativo si falta. */
   ownedCents: Cents;
+  /** Hay un sueldo por registrar: hasta entonces no se cuenta. */
+  salaryDue: boolean;
   parts: AssignableParts;
 }
 
@@ -59,30 +72,33 @@ export interface Assignable {
  * disponible − ahorro − pagos fijos y deudas − colchón. De un sueldo que falta cobrar solo cuentan sus días de este mes.
  */
 export const assignableMoney = (profile: FinancialProfile, today: LocalDate, inputs: AssignableInputs): Assignable => {
+  const { salary } = inputs;
   const monthEnd = endOfMonth(monthOf(today));
   const inMonth = (free: Cents, start: LocalDate, end: LocalDate): Cents => {
     const days = Math.max(1, diffDays(start, end) + 1);
     return Math.floor((Math.max(0, free) * Math.min(days, diffDays(start, monthEnd) + 1)) / days);
   };
-  const savingsAt = (income: Cents) => pendingSavings(profile, income, inputs.setAsideThisMonthCents);
+  const savingsAt = (incomeCents: Cents) => settleMonth(profile, monthOf(today), { ...inputs.month, incomeCents }).pendingCents;
   const pay = profile.fixedIncome?.amountCents ?? 0;
 
-  let income = inputs.incomeThisMonthCents + inputs.salaryDueCents;
+  let income = inputs.month.incomeCents;
   const pendingNow = inputs.pendingUntil[0] ?? 0;
+  const availableCents = inputs.balanceCents - inputs.savedCents;
+  const beforeSavings = availableCents - pendingNow - profile.cushionCents;
   const parts: AssignableParts = {
     balanceCents: inputs.balanceCents,
     savedCents: inputs.savedCents,
-    pendingSavingsCents: savingsAt(inputs.incomeThisMonthCents),
+    pendingSavingsCents: reservable(savingsAt(income), beforeSavings),
     pendingPaymentsCents: pendingNow,
     cushionCents: profile.cushionCents,
   };
-  const availableCents = inputs.balanceCents - inputs.savedCents;
-  const ownedCents = availableCents - parts.pendingSavingsCents - pendingNow - profile.cushionCents;
-  let free = availableCents + inputs.salaryDueCents - savingsAt(income) - pendingNow - profile.cushionCents;
-  let maxCents = Math.max(0, free);
-  let thisMonthCents = inMonth(free, today, budgetWindow(profile, today).endDate);
+  const ownedCents = beforeSavings - parts.pendingSavingsCents;
+  // El ahorro que ahora no se puede apartar saldrá del próximo sueldo.
+  let free = beforeSavings - savingsAt(income);
+  let maxCents = Math.max(0, ownedCents);
+  let thisMonthCents = inMonth(ownedCents, today, budgetWindow(profile, today, { ...salary, dueOn: null }).endDate);
 
-  payPeriodsLeft(profile, today).forEach(({ start, end }, i) => {
+  payPeriodsLeft(profile, today, salary).forEach(({ start, end }, i) => {
     const pending = (inputs.pendingUntil[i + 1] ?? 0) - (inputs.pendingUntil[i] ?? 0);
     // Lo que falte ahora sale del próximo sueldo.
     free = Math.min(0, free) + pay - (savingsAt(income + pay) - savingsAt(income)) - pending;
@@ -91,5 +107,5 @@ export const assignableMoney = (profile: FinancialProfile, today: LocalDate, inp
     maxCents += share;
     thisMonthCents += share;
   });
-  return { maxCents, thisMonthCents, expectedCents: Math.max(0, maxCents - Math.max(0, ownedCents)), ownedCents, parts };
+  return { maxCents, thisMonthCents, expectedCents: Math.max(0, maxCents - Math.max(0, ownedCents)), ownedCents, salaryDue: salary.dueOn !== null, parts };
 };

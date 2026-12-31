@@ -21,7 +21,8 @@ export interface StreakRepository {
   saveClosure(userId: number, closure: MonthClosure, at: number): Promise<void>;
   /** Quita los meses cerrados después de `now` o que aún no terminan: el reloj del teléfono estuvo adelantado. */
   discardFutureClosures(userId: number, currentMonth: MonthKey, now: number): Promise<void>;
-  /** Última fecha en que se usó la app. */
-  lastSeen(userId: number): Promise<LocalDate | null>;
-  markSeen(userId: number, date: LocalDate): Promise<void>;
+  hasFutureClosures(userId: number, currentMonth: MonthKey, now: number): Promise<boolean>;
+  /** Última fecha en que se usó la app, y la última segura antes de un salto grande hacia adelante. */
+  lastSeen(userId: number): Promise<{ seen: LocalDate | null; trusted: LocalDate | null }>;
+  markSeen(userId: number, date: LocalDate, trusted: LocalDate | null): Promise<void>;
 }

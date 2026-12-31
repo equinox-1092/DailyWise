@@ -140,7 +140,7 @@ describe('metas y ahorro', () => {
     await app.goals.save(ana, null, { name: 'Laptop', targetCents: 900_000 });
     const [goal] = await app.goals.list(ana);
     const all = await app.savings.spendable(ana, profile);
-    const twice = async (f: () => Promise<void>) => (await Promise.allSettled([f(), f()])).map((r) => r.status);
+    const twice = async (f: () => Promise<unknown>) => (await Promise.allSettled([f(), f()])).map((r) => r.status);
     const once = ['fulfilled', 'rejected'];
     expect(await twice(() => app.goals.contribute(ana, profile, goal.id, all))).toEqual(once);
     expect(await app.savings.spendable(ana, profile)).toBe(0);

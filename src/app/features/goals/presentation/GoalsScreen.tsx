@@ -7,10 +7,11 @@ import { useAsync, useContainer, useToday } from '@/app/main/session/container-c
 import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
 import { type LocalDate, type MonthKey, monthOf } from '@/app/shared/domain/calendar';
 import { inMonths, nextDates } from '@/app/shared/domain/date-wheel';
+import { newRequestId } from '@/app/shared/domain/request-id';
 import { msg, t } from '@/app/shared/i18n';
 import { CoinStack, GoalReachedCoins } from '@/app/shared/presentation/components/celebration';
 import { DayRing } from '@/app/shared/presentation/components/day-ring';
-import { ErrorText, LoadError, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
+import { ErrorText, LoadError, Notice, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
 import { DateField } from '@/app/shared/presentation/components/date-wheel';
 import { AppText, Button, Icon, IconButton, ListGroup, ListRow, Press, Row, Screen } from '@/app/shared/presentation/components/primitives';
@@ -30,7 +31,8 @@ const IDEAS = [
 const EMPTY_ART = require('../../../../../assets/images/empty-goals.webp');
 
 type Form = { id: number | null; name: string; targetCents: number | null; savedCents: number; deadline: LocalDate | null };
-type Move = { goal: GoalView; kind: 'APORTAR' | 'RETIRAR'; amountCents: number | null };
+/** `requestId`: repetir el toque no aporta dos veces. */
+type Move = { goal: GoalView; kind: 'APORTAR' | 'RETIRAR'; amountCents: number | null; requestId: string };
 
 /** Cuándo llega, en una línea. La fecha exacta y las cuentas están en sus opciones. */
 const whenText = (goal: GoalView, current: MonthKey): string => {
@@ -46,12 +48,12 @@ const whenText = (goal: GoalView, current: MonthKey): string => {
   return t('Meta lograda');
 };
 
-const leftOf = (g: GoalView) => Math.max(0, g.targetCents - g.savedCents);
+const leftOf = (g: GoalView) => Math.max(0, g.targetCents - g.coveredCents);
 
 /** La meta en curso: su aro, cuánto falta y un solo paso. */
 const MainGoal = ({ goal, current, onContribute, onOpen }: { goal: GoalView; current: MonthKey; onContribute: () => void; onOpen: () => void }) => {
   const done = goal.estimate.kind === 'LOGRADA';
-  const headline = done ? t('Ya juntaste {amount}', { amount: formatMoney(goal.savedCents) }) : t('Te faltan {amount}', { amount: formatMoney(leftOf(goal)) });
+  const headline = done ? t('Ya juntaste {amount}', { amount: formatMoney(goal.coveredCents) }) : t('Te faltan {amount}', { amount: formatMoney(leftOf(goal)) });
   const when = whenText(goal, current);
   return (
     <>
@@ -99,7 +101,7 @@ export const GoalsScreen = () => {
     error: loadError,
     reload,
   } = useAsync(async () => {
-    const [items, spendable] = await Promise.all([goals.list(userId), savings.spendable(userId, profile)]);
+    const [items, spendable] = await Promise.all([goals.list(userId, profile), savings.spendable(userId, profile)]);
     return { items, spendable };
   }, [userId, profile]);
 
@@ -112,13 +114,13 @@ export const GoalsScreen = () => {
   const fail = (e: unknown) => setError(describeError(e));
   const startMove = (goal: GoalView, kind: Move['kind']) => {
     close();
-    setMove({ goal, kind, amountCents: null });
+    setMove({ goal, kind, amountCents: null, requestId: newRequestId() });
   };
 
-  const apply = async ({ goal, kind, amountCents }: Move) => {
+  const apply = async ({ goal, kind, amountCents, requestId }: Move) => {
     const amount = amountCents ?? -1;
-    if (kind === 'APORTAR') await goals.contribute(userId, profile, goal.id, amount);
-    else await goals.withdraw(userId, goal.id, amount);
+    if (kind === 'APORTAR') await goals.contribute(userId, profile, goal.id, amount, requestId);
+    else await goals.withdraw(userId, goal.id, amount, requestId);
     invalidate();
     const vars = { amount: formatMoney(amount), name: goal.name };
     const saved = goal.savedCents + amount;
@@ -161,6 +163,8 @@ export const GoalsScreen = () => {
     return plan?.kind === 'POR_SEMANA' ? t('Son {amount} por semana', { amount: formatMoney(plan.cents) }) : undefined;
   };
   const items = data?.items ?? [];
+  /** Lo aportado que ya no está en el saldo. */
+  const spent = items.reduce((sum, g) => sum + g.savedCents - g.coveredCents, 0);
   const main = items.find((g) => g.estimate.kind !== 'LOGRADA') ?? items[0];
   const current = monthOf(today);
 
@@ -191,6 +195,7 @@ export const GoalsScreen = () => {
       ) : (
         <>
           <MainGoal goal={main} current={current} onContribute={() => startMove(main, 'APORTAR')} onOpen={() => setOptions(main)} />
+          {spent > 0 && <Notice tone="warn" icon="alert-outline" text={t('Ya gastaste {amount} de tus metas. Corrígelo en Inicio, en Tu ahorro', { amount: formatMoney(spent) })} />}
           <FirstTimeHint hintKey="metas" text={t('Lo que aportas se aparta. Puedes retirarlo cuando quieras.')} />
           {items.length > 1 && (
             <ListGroup>
@@ -218,8 +223,8 @@ export const GoalsScreen = () => {
           )}
           <AppText variant="note" muted money style={s.center}>
             {items.length === 1
-              ? t('Llevas {amount} apartados', { amount: formatMoney(main.savedCents) })
-              : t('Llevas {amount} apartados en {n} metas', { amount: formatMoney(items.reduce((sum, g) => sum + g.savedCents, 0)), n: items.length })}
+              ? t('Llevas {amount} apartados', { amount: formatMoney(main.coveredCents) })
+              : t('Llevas {amount} apartados en {n} metas', { amount: formatMoney(items.reduce((sum, g) => sum + g.coveredCents, 0)), n: items.length })}
           </AppText>
         </>
       )}
@@ -229,7 +234,7 @@ export const GoalsScreen = () => {
           <>
             <View style={{ gap: 2 }}>
               <AppText muted money>
-                {t('{saved} de {target}', { saved: formatMoney(options.savedCents), target: formatMoney(options.targetCents) })}
+                {t('{saved} de {target}', { saved: formatMoney(options.coveredCents), target: formatMoney(options.targetCents) })}
                 {`, ${Math.floor(options.progress * 100)} %`}
               </AppText>
               {options.deadline && options.estimate.kind !== 'LOGRADA' && (

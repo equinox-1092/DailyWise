@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Category } from '@/app/features/categories/domain/category';
-import { fitLimits, limitRows, maxLimit, totalLeft } from '@/app/features/categories/domain/limits';
+import { limitRows, maxLimit, totalLeft } from '@/app/features/categories/domain/limits';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer } from '@/app/main/session/container-context';
 import { monthOf } from '@/app/shared/domain/calendar';
@@ -83,6 +83,7 @@ type Money = {
   thisMonthCents: number;
   expectedCents: number;
   ownedCents: number;
+  salaryDue: boolean;
   parts: { balanceCents: number; savedCents: number; pendingSavingsCents: number; pendingPaymentsCents: number; cushionCents: number };
 };
 
@@ -96,7 +97,7 @@ const MoneySheet = ({ money: { maxCents, expectedCents, ownedCents, parts }, lef
         <AmountLine label={t('Tienes')} value={formatMoney(parts.balanceCents)} />
         {parts.savedCents > 0 && <AmountLine label={t('Ya ahorrado')} value={formatMoney(-parts.savedCents)} />}
         <AmountLine label={t('Ahorro por apartar')} value={formatMoney(-parts.pendingSavingsCents)} />
-        <AmountLine label={t('Pagos pendientes')} value={formatMoney(-parts.pendingPaymentsCents)} />
+        <AmountLine label={t('Pagos pendientes y por venir')} value={formatMoney(-parts.pendingPaymentsCents)} />
         <AmountLine label={t('Para imprevistos')} value={formatMoney(-parts.cushionCents)} />
         {/* Si ahora falta dinero, el sueldo lo cubre primero: así la suma siempre cuadra. */}
         {expectedCents > 0 && <AmountLine label={t('De tu sueldo por registrar')} value={formatMoney(maxCents - ownedCents)} />}
@@ -144,6 +145,11 @@ const MoneyCard = ({ money, leftCents, onFit }: { money: Money; leftCents: numbe
           </AppText>
         </View>
       </Row>
+      {money.salaryDue && (
+        <AppText variant="note" muted={over <= 0}>
+          {t('Tu sueldo está por registrar: contará cuando lo registres')}
+        </AppText>
+      )}
       {canFit && <Button kind="secondary" label={over > 0 ? t('Ajustar a lo que tengo') : t('Repartir')} onPress={() => onFit(over > 0 ? money.maxCents : money.thisMonthCents)} />}
       <Button kind="ghost" label={t('Ver la cuenta')} onPress={() => setOpen(true)} />
       <MoneySheet money={money} leftCents={leftCents} visible={open} onClose={() => setOpen(false)} />
@@ -229,12 +235,10 @@ export const CategoriesScreen = () => {
 
   const limits = data?.limits ?? [];
   const fit = async (targetCents: number) => {
-    const changes = fitLimits(limits, targetCents);
-    const before = limits.filter((row) => changes.some((x) => x.id === row.id));
     try {
-      await categoryCatalog.setLimits(userId, changes);
+      const { undo } = await categoryCatalog.fitLimits(userId, limits, targetCents);
       invalidate();
-      showToast({ message: t('Límites actualizados'), actionLabel: t('Deshacer'), onAction: () => categoryCatalog.setLimits(userId, before).then(invalidate) });
+      showToast({ message: t('Límites actualizados'), actionLabel: t('Deshacer'), onAction: () => undo().then(invalidate) });
     } catch (e) {
       showToast({ message: describeError(e), tone: 'bad' });
     }

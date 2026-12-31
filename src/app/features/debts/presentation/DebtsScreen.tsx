@@ -7,6 +7,7 @@ import { FirstTimeHint } from '@/app/main/session/shell-ui';
 import type { LocalDate } from '@/app/shared/domain/calendar';
 import { anyDate } from '@/app/shared/domain/date-wheel';
 import type { Payment } from '@/app/shared/domain/due';
+import { newRequestId } from '@/app/shared/domain/request-id';
 import { t } from '@/app/shared/i18n';
 import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
 import { EmptyState, ErrorText, LoadError, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
@@ -37,6 +38,7 @@ const DebtForm = ({ debt, onDone }: { debt: DebtView | undefined; onDone: () => 
     dueDate: (debt?.dueDate ?? null) as LocalDate | null,
     before: debt ? !debt.movesCash : false,
   });
+  const [requestId] = useState(newRequestId);
   const [error, setError] = useState<string | null>(null);
   const lent = form.direction === 'ME_DEBEN';
   return (
@@ -84,7 +86,7 @@ const DebtForm = ({ debt, onDone }: { debt: DebtView | undefined; onDone: () => 
             amountCents: form.amount ?? -1,
             dueDate: form.dueDate,
             movesCash: !form.before,
-          });
+          }, requestId);
           invalidate();
         }}
         onSaved={async () => {
@@ -321,7 +323,7 @@ export const DebtsScreen = () => {
             options={[{ label: t('Todo'), cents: open.pendingCents }]}
             hint={lent ? t('Entra a tu saldo. No cuenta como ingreso') : t('Sale de tu saldo. No cuenta como gasto')}
             label={(amount) => (lent ? t('Recibí {amount}', { amount }) : t('Pagar {amount}', { amount }))}
-            onPay={(cents) => debts.pay(userId, open.id, cents)}
+            onPay={(cents, requestId) => debts.pay(userId, open.id, cents, requestId)}
             onDone={() => {
               close();
               invalidate();

@@ -83,7 +83,7 @@ const CardFace = ({ card, today, onPress }: { card: CardView; today: string; onP
   const { width } = useWindowDimensions();
   const amount = formatMoney(card.next?.pendingCents ?? 0);
   const label = card.next ? t('Debes') : t('Al día');
-  const when = card.next ? dueText(card.next.dueDate, today) : t('No debes nada en esta tarjeta');
+  const when = card.next ? dueText(card.next.dueDate, today) : card.creditCents > 0 ? t('Tienes {amount} a tu favor', { amount: formatMoney(card.creditCents) }) : t('No debes nada en esta tarjeta');
   const late = card.next !== null && card.next.dueDate < today;
   return (
     <Press accessibilityLabel={[card.name, label, amount, when, t('Ver detalle')].join(', ')} onPress={onPress} style={[s.face, { backgroundColor: c.scene, borderColor: c.sceneEdge }]}>
@@ -137,7 +137,7 @@ const CardDetail = ({
           <Button label={t('Registrar pago')} icon="check" onPress={onPay} />
         </>
       ) : (
-        <Figure label={t('Al día')} text={formatMoney(0)} detail={t('No debes nada en esta tarjeta')} />
+        <Figure label={t('Al día')} text={formatMoney(0)} detail={card.creditCents > 0 ? t('Pagaste {amount} de más. Cubrirán tus próximas compras', { amount: formatMoney(card.creditCents) }) : t('No debes nada en esta tarjeta')} />
       )}
       {later.length > 0 && (
         <ListGroup title={t('Lo que viene')}>
@@ -266,7 +266,7 @@ export const CardsScreen = () => {
             ]}
             hint={t('Sale de tu saldo. No cuenta como gasto otra vez')}
             label={(amount) => t('Pagar {amount}', { amount })}
-            onPay={(cents) => cards.pay(userId, open.id, cents)}
+            onPay={(cents, requestId) => cards.pay(userId, open.id, cents, requestId)}
             onDone={() => {
               close();
               invalidate();
@@ -279,7 +279,7 @@ export const CardsScreen = () => {
               today={today}
               onPay={() => setSheet({ kind: 'pay', id: open.id })}
               onEdit={() => setSheet({ kind: 'form', id: open.id })}
-              onRemove={() => void run(() => cards.remove(userId, open.id), t('{name} eliminado.', { name: open.name }), () => cards.undoRemove(userId, open.id))}
+              onRemove={() => void run(() => cards.remove(userId, open.id), open.creditCents > 0 ? t('{name} eliminado. Si te devuelven los {amount} a favor, regístralos como ingreso.', { name: open.name, amount: formatMoney(open.creditCents) }) : t('{name} eliminado.', { name: open.name }), () => cards.undoRemove(userId, open.id))}
               onRemovePayment={(p) => void run(() => cards.removePayment(userId, p.id), t('Pago eliminado. Tu saldo se corrigió.'))}
             />
           )

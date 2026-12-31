@@ -73,13 +73,13 @@ describe('dinero que se puede repartir', () => {
     expect(await money()).toMatchObject({ maxCents: 310_000, thisMonthCents: Math.floor((310_000 * 2) / 31), expectedCents: 0 });
   });
 
-  it('el día de cobro cuenta el sueldo aunque falte registrarlo, sin sumarlo dos veces', async () => {
+  it('un sueldo por registrar no se reparte hasta que llega', async () => {
     const { app, id, money } = await start(plain);
     app.setDay('2026-12-30');
     const due = await money();
-    expect(due).toMatchObject({ maxCents: 310_000, expectedCents: 300_000 });
+    expect(due).toMatchObject({ maxCents: 10_000, expectedCents: 0, salaryDue: true });
     await app.movements.add(id, income(300_000, '2026-12-30'));
-    expect((await money()).maxCents).toBe(due.maxCents);
+    expect(await money()).toMatchObject({ maxCents: 310_000, salaryDue: false });
   });
 
   it('si falta dinero ahora, sale del próximo sueldo', async () => {
