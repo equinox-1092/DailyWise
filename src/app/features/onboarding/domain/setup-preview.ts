@@ -1,4 +1,5 @@
 import { dateInMonth, type LocalDate, monthOf } from '@/app/shared/domain/calendar';
+import { type Assignable, assignableMoney, payPeriodsLeft } from '@/app/features/budget/domain/assignable';
 import { budgetWindow } from '@/app/features/budget/domain/budget-window';
 import { computeDailyBudget, type DailyBudget } from '@/app/features/budget/domain/daily-budget';
 import { monthlySavingsTarget, pendingSavings } from '@/app/features/budget/domain/savings';
@@ -64,8 +65,24 @@ export interface SetupSuggestions {
   cushionExplanation: 'PORCENTAJE_SUELDO' | 'PORCENTAJE_PROMEDIO' | 'MONTO_BASE';
   /** Ingreso − pagos fijos − meta de ahorro, por mes. */
   freeMonthlyCents: Cents;
+  /** Lo que se puede repartir entre las categorías este mes. */
+  assignable: Assignable;
+  /** Lo que se repartió en `categoryBudgets`: el dinero de un mes normal, o menos si ahora no lo tiene. */
+  spreadCents: Cents;
   categoryBudgets: Record<string, Cents>;
 }
+
+const assignableFromDraft = (draft: SetupDraft, profile: FinancialProfile, today: LocalDate): Assignable =>
+  assignableMoney(profile, today, {
+    balanceCents: profile.openingBalanceCents,
+    savedCents: draft.alreadySavedCents ?? 0,
+    incomeThisMonthCents: openingIncomeIn(profile, monthOf(today)),
+    setAsideThisMonthCents: 0,
+    salaryDueCents: 0,
+    pendingUntil: [budgetWindow(profile, today).fixedPaymentsUntil, ...payPeriodsLeft(profile, today).map((p) => p.end)].map((until) =>
+      pendingFixedFromDraft(draft.fixedPayments ?? [], today, until),
+    ),
+  });
 
 export const setupSuggestions = (draft: SetupDraft, today: LocalDate): SetupSuggestions => {
   const income = referenceMonthlyIncome(draft, today);
@@ -79,11 +96,15 @@ export const setupSuggestions = (draft: SetupDraft, today: LocalDate): SetupSugg
     ? percentOf(income, isFixed ? FIXED_CUSHION_BP : VARIABLE_CUSHION_BP)
     : DEFAULT_CUSHION_CENTS;
 
+  const assignable = assignableFromDraft(draft, profile, today);
+  const spreadCents = Math.max(0, Math.min(freeMonthlyCents, assignable.maxCents));
   return {
     cushionCents,
     cushionExplanation: !hasReference ? 'MONTO_BASE' : isFixed ? 'PORCENTAJE_SUELDO' : 'PORCENTAJE_PROMEDIO',
     freeMonthlyCents,
-    categoryBudgets: suggestCategoryBudgets(freeMonthlyCents),
+    assignable,
+    spreadCents,
+    categoryBudgets: suggestCategoryBudgets(spreadCents),
   };
 };
 

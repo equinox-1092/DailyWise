@@ -236,6 +236,12 @@ Home screen. It always shows color + icon + text:
 - **Yellow** ("Excesivo", excessive): today's spending is between **80 % and 100 %** of the budget, or Unnecessary is between 10 % and 20 %.
 - **Green** ("Vas bien", you're doing fine): in every other case.
 
+### Category limits and real money
+Limits are a guide and never change the daily amount or the savings. They are compared with the money that exists (`budget/domain/assignable.ts`), using the same subtraction as the daily amount:
+- **Most that can be assigned** = balance − set aside − pending savings − pending payments and debts − cushion, with everything recorded so far. A fixed salary still to come this month adds only the share of its days that fall in this month. An estimated variable income adds nothing.
+- What is left in the limits (limit − spent, never below 0) must not exceed it. Raising a limit past it is blocked; lowering is always allowed. Overspending, saving more or a new payment can break the balance later: Categorías says by how much and "Ajustar a lo que tengo" scales the limits, with undo. "Ver la cuenta" shows the subtraction line by line. Savings come first: Ahorro del mes recalculates it while the goal moves and, if the limits no longer fit, offers to scale them when saving. Changing a limit never changes the savings goal.
+- Fixed payments do not use up a category's limit: they are already reserved.
+
 Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 %, red > 100 %.
 
 ### Streaks (Phase 2)
@@ -309,7 +315,7 @@ Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 
 9. If a category with movements is archived, they are kept. For new movements "Otros" (Other) is suggested. Deleting a category that has movements or fixed payments asks which active category they move to, and all of it happens in one transaction. One active category always remains.
 10. Suggested values and where they come from:
     - Cushion: 5 % of monthly income (fixed) or 10 % of the reference average (variable). With no average: S/ 50.
-    - Per-category budget: a split of the free money (income − fixed − savings): Food 35 %, Transport 15 %, Utilities 10 %, Health 8 %, Education 8 %, Clothing 7 %, Games 7 %, Other 10 %.
+    - Per-category budget: a split of the free money (income − fixed − savings, or what can be assigned this month if it is less): Food 35 %, Transport 15 %, Utilities 10 %, Health 8 %, Education 8 %, Clothing 7 %, Games 7 %, Other 10 %.
     - All of them can be edited.
 11. "No estoy seguro" (I'm not sure):
     - Income: "¿En los últimos 3 meses recibiste casi el mismo monto en la misma fecha?" (In the last 3 months, did you receive almost the same amount on the same date?)
@@ -428,7 +434,7 @@ Domain tests (jest):
 
 ### Weekly summary and tips (Resumen tab)
 - The week runs from Monday to today and is compared with **the same days** of last week (a Wednesday compares Mon–Wed with Mon–Wed). Comparing half a week with a full one is misleading.
-- What is compared is **day-to-day spending**: expenses that pay a fixed payment (rent, electricity) are shown separately and do not count toward "up"/"down", because they fall in one week and not the other. In a category's pace, the fixed payment already paid is added as is and only the rest is projected.
+- What is compared is **day-to-day spending**: expenses that pay a fixed payment (rent, electricity) are shown separately and do not count toward "up"/"down", because they fall in one week and not the other. A category's pace leaves them out too, as its limit does.
 - Tips (`insights/domain/advice.ts`): at most 3, in this fixed order, and each one quotes the user's figures. With no data, none.
   1. **A category's pace:** from day 7 of the month, if at the current pace a category with a budget will exceed it by S/ 20 or more (and has not exceeded it yet: its traffic light already shows that).
   2. **The week goes up:** at least S/ 20 and 25 % more than last week at the same point; quotes the category that rose most.

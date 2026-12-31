@@ -1,7 +1,8 @@
 import type { UnitOfWork } from '@/app/shared/application/ports';
 import { DomainError } from '@/app/shared/domain/errors';
+import { assertNonNegative } from '@/app/shared/domain/money';
 import { assertCategory } from '@/app/features/categories/application/assert-category';
-import { type CategoryDraft, validateCategory } from '@/app/features/categories/domain/category';
+import { type Category, type CategoryDraft, validateCategory } from '@/app/features/categories/domain/category';
 import type { CategoryRepository } from '@/app/features/categories/domain/category-repository';
 
 /** Categorías que el usuario mantiene, con su presupuesto mensual. */
@@ -16,6 +17,18 @@ export const makeCategories = ({ categories, uow }: { categories: CategoryReposi
         const valid = validateCategory(draft, all.filter((c) => c.id !== id).map((c) => c.name));
         if (id === null) await categories.create(userId, valid);
         else await categories.update(userId, id, valid);
+      }),
+
+    /** Cambia varios límites a la vez, o ninguno. */
+    setLimits: (userId: number, limits: readonly Pick<Category, 'id' | 'monthlyBudgetCents'>[]): Promise<void> =>
+      uow.run(async () => {
+        const all = await categories.list(userId, true);
+        for (const { id, monthlyBudgetCents } of limits) {
+          const category = all.find((c) => c.id === id);
+          if (!category) throw new DomainError('NO_ENCONTRADO');
+          assertNonNegative(monthlyBudgetCents, 'presupuesto');
+          await categories.update(userId, id, { ...category, monthlyBudgetCents });
+        }
       }),
 
     /** Archivar conserva el historial; la categoría deja de ofrecerse al registrar. Sin ninguna activa no se podrían registrar gastos. */

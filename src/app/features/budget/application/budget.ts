@@ -1,3 +1,4 @@
+import { type Assignable, type AssignableInputs, assignableMoney, payPeriodsLeft } from '@/app/features/budget/domain/assignable';
 import { budgetWindow } from '@/app/features/budget/domain/budget-window';
 import { canAfford, type Affordability } from '@/app/features/budget/domain/affordability';
 import { computeDailyBudget, type DailyBudget, type DailyBudgetInputs, remainingToday } from '@/app/features/budget/domain/daily-budget';
@@ -134,6 +135,31 @@ export const makeBudget = (deps: BudgetDeps) => {
     return received > 0 || early * 2 >= amountCents ? null : { date: lastPay, amountCents };
   };
 
+  /** Lo que hace falta para `assignableMoney`. No depende de la meta de ahorro: sirve para probar otra sin volver a leer. */
+  const assignableInputs = async (userId: number, profile: FinancialProfile): Promise<AssignableInputs> => {
+    const date = today();
+    const month = monthOf(date);
+    const before = addDays(date, 1);
+    const ends = [budgetWindow(profile, date).fixedPaymentsUntil, ...payPeriodsLeft(profile, date).map((p) => p.end)];
+    await ensureOccurrences(fixedPayments, userId, addMonths(month, -1), monthOf(ends[ends.length - 1]));
+    const [net, savedTotal, received, savedMonth, due, pendingUntil] = await Promise.all([
+      ledger.netBetween(userId, profile.openingDate, before),
+      savings.totalBefore(userId, before),
+      ledger.incomeBetween(userId, startOfMonth(month), before),
+      savings.monthlyBefore(userId, month, before),
+      salaryDue(userId, profile, date),
+      Promise.all(ends.map(async (end) => (await fixedPayments.pendingTotal(userId, end, before)) + (await owed(userId, end, before)))),
+    ]);
+    return {
+      balanceCents: profile.openingBalanceCents + net,
+      savedCents: savedTotal,
+      incomeThisMonthCents: received + openingIncomeIn(profile, month),
+      setAsideThisMonthCents: savedMonth,
+      salaryDueCents: due?.amountCents ?? 0,
+      pendingUntil,
+    };
+  };
+
   return {
     today,
     todayBudget,
@@ -198,6 +224,13 @@ export const makeBudget = (deps: BudgetDeps) => {
       ]);
       return canAfford(priceCents, remainingToday(budget, spent), tomorrow);
     },
+
+    /** Dinero para repartir entre las categorías este mes, con todo lo registrado hasta ahora. */
+    async assignable(userId: number, profile: FinancialProfile): Promise<Assignable> {
+      return assignableMoney(profile, today(), await assignableInputs(userId, profile));
+    },
+
+    assignableInputs,
 
     /** Tras cambiar el perfil: el presupuesto de hoy se recalcula con el perfil nuevo. */
     async recomputeToday(userId: number, profile: FinancialProfile): Promise<DailyBudget> {

@@ -84,7 +84,8 @@ export const monthReportHtml = ({ month, today, totals, movements, categoryNames
     .sort((a, b) => b.spentCents - a.spentCents)
     .map((x) => {
       const budget = categoryBudgets[x.categoryId] ?? 0;
-      const over = budget > 0 ? x.spentCents - budget : 0;
+      // Los pagos fijos no gastan el límite: se reservan aparte.
+      const over = budget > 0 ? x.spentCents - x.fixedCents - budget : 0;
       const limit = budget <= 0 ? t('Sin límite') : over > 0 ? t('Pasado por {amount}', { amount: formatMoney(over) }) : '';
       const percent = share(x.spentCents, spent);
       return (
