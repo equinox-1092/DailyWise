@@ -14,7 +14,7 @@ import { CentsInput, TextField } from '@/app/shared/presentation/components/inpu
 import { BigAmount, Figure } from '@/app/shared/presentation/components/day-ring';
 import { DayField } from '@/app/shared/presentation/components/date-wheel';
 import { PaymentForm, PaymentList } from '@/app/shared/presentation/components/payments';
-import { AppText, Button, Icon, IconButton, ListGroup, ListRow, Press, Row, Screen } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button, Icon, ListGroup, ListRow, Press, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
@@ -208,7 +208,8 @@ export const CardsScreen = () => {
 
   return (
     <Screen
-      header={<BackHeader title={t('Tarjetas')} right={list.length > 0 && <IconButton icon="plus" label={t('Agregar tarjeta')} onPress={() => setSheet({ kind: 'form', id: null })} />} />}
+      header={<BackHeader title={t('Tarjetas')} />}
+      add={list.length > 0 ? { label: t('Agregar tarjeta'), onPress: () => setSheet({ kind: 'form', id: null }) } : undefined}
       edges={['top', 'bottom']}
     >
       {error ? (

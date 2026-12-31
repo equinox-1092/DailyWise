@@ -35,7 +35,7 @@ export interface StreakRun {
   protectorsUsed: number;
 }
 
-/** Un día sin movimientos solo cuenta si el usuario tocó "Hoy no gasté". */
+/** Un día sin movimientos solo cuenta si el usuario dijo que no gastó, ese día o el siguiente. */
 export const dayOutcome = (f: DayFacts): DayOutcome => {
   if (!f.hasMovements) return f.confirmedNoSpend ? 'CUMPLIDO' : 'SIN_REGISTRO';
   if (f.budgetCents === null) return 'SIN_REGISTRO';

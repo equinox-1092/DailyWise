@@ -14,7 +14,7 @@ import { DayRing } from '@/app/shared/presentation/components/day-ring';
 import { ErrorText, LoadError, Notice, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
 import { DateField } from '@/app/shared/presentation/components/date-wheel';
-import { AppText, Button, Icon, IconButton, ListGroup, ListRow, Press, Row, Screen } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button, Icon, ListGroup, ListRow, Press, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
@@ -169,7 +169,7 @@ export const GoalsScreen = () => {
   const current = monthOf(today);
 
   return (
-    <Screen header={<TabHeader title={t('Metas')} right={items.length > 0 && <IconButton icon="plus" label={t('Crear meta')} onPress={() => newGoal()} />} />} fab="bar">
+    <Screen header={<TabHeader title={t('Metas')} />} fab="bar" add={items.length > 0 ? { label: t('Crear meta'), onPress: () => newGoal() } : undefined}>
       {loadError ? (
         <LoadError text={t('No pudimos cargar tus metas.')} onRetry={reload} />
       ) : !data ? (

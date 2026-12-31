@@ -17,7 +17,7 @@ import { DateField } from '@/app/shared/presentation/components/date-wheel';
 import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
 import { ToggleRow } from '@/app/shared/presentation/components/controls';
 import { PaymentForm, PaymentList } from '@/app/shared/presentation/components/payments';
-import { AppText, Button, Card, Icon, IconButton, ListGroup, ListRow, Row, Screen, SmallButton } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button, Card, Icon, ListGroup, ListRow, Row, Screen, SmallButton } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
@@ -244,7 +244,8 @@ export const DebtsScreen = () => {
 
   return (
     <Screen
-      header={<BackHeader title={t('Deudas')} right={data && data.length > 0 && <IconButton icon="plus" label={t('Agregar deuda')} onPress={() => setSheet({ kind: 'form', id: null })} />} />}
+      header={<BackHeader title={t('Deudas')} />}
+      add={data && data.length > 0 ? { label: t('Agregar deuda'), onPress: () => setSheet({ kind: 'form', id: null }) } : undefined}
       edges={['top', 'bottom']}
     >
       {error ? (

@@ -14,7 +14,7 @@ import { DateField, DayField } from '@/app/shared/presentation/components/date-w
 import { Figure } from '@/app/shared/presentation/components/day-ring';
 import { SegmentedControl } from '@/app/shared/presentation/components/segmented-control';
 import { ToggleRow } from '@/app/shared/presentation/components/controls';
-import { AppText, Button, Card, Icon, IconButton, ListGroup, ListRow, Row, Screen } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button, Card, Icon, ListGroup, ListRow, Row, Screen } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
@@ -123,7 +123,8 @@ export const FixedPaymentsScreen = () => {
 
   return (
     <Screen
-      header={<BackHeader title={t('Pagos fijos')} right={data && data.payments.length > 0 && <IconButton icon="plus" label={t('Agregar pago fijo')} onPress={() => open()} />} />}
+      header={<BackHeader title={t('Pagos fijos')} />}
+      add={data && data.payments.length > 0 ? { label: t('Agregar pago fijo'), onPress: () => open() } : undefined}
       edges={['top', 'bottom']}
     >
       {loadError ? (

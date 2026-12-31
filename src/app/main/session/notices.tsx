@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useMemo } from 'react';
 import { AppState } from 'react-native';
 import { useNoSpend } from '@/app/features/dashboard/presentation/use-no-spend';
 import { NO_SPEND_ACTION } from '@/app/features/onboarding/application/ports';
+import { addDays } from '@/app/shared/domain/calendar';
 import { t } from '@/app/shared/i18n';
 import { daysText } from '@/app/shared/presentation/format/format';
 import { setPrefs, usePrefs } from '@/app/shared/presentation/prefs';
@@ -93,8 +94,11 @@ export const SessionEffects = () => {
   const onOpen = useEffectEvent((key: string, action: string) => {
     if (action !== NO_SPEND_ACTION) return openNotice(key);
     goToTab('/');
-    // El aviso pudo quedar de otro día: "Hoy no gasté" solo vale para hoy.
-    if (key === `gastos-${budget.today()}`) void confirmNoSpend();
+    // El aviso pudo quedar de otro día: vale para el suyo, y solo si es hoy o ayer.
+    const today = budget.today();
+    const yesterday = addDays(today, -1);
+    if (key === `gastos-${today}`) void confirmNoSpend();
+    else if (key === `gastos-${yesterday}`) void confirmNoSpend(yesterday);
   });
   // Al abrir la app desde un aviso se espera a la sesión y a la intro; antes, los guardias descartarían la ruta.
   useEffect(() => (ready ? notifier.onOpen((key, action) => onOpen(key, action)) : undefined), [ready, notifier]);

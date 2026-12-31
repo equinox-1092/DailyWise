@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Category } from '@/app/features/categories/domain/category';
 import { limitRows, maxLimit, totalLeft } from '@/app/features/categories/domain/limits';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
@@ -12,12 +11,12 @@ import { BackHeader } from '@/app/shared/presentation/components/BackHeader';
 import { ErrorText, LoadError, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
 import { Figure } from '@/app/shared/presentation/components/day-ring';
 import { CentsInput, TextField } from '@/app/shared/presentation/components/inputs';
-import { AppText, Button, Card, Chip, Icon, ListGroup, ListRow, Press, Row, Screen, SmallButton, Wrap } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button, Card, Chip, Icon, ListGroup, ListRow, Row, Screen, SmallButton, Wrap } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatMoney } from '@/app/shared/presentation/format/format';
-import { layout, radius, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { CategoryChips } from './CategoryChips';
 import { categoryLabel } from './category-label';
 
@@ -160,7 +159,6 @@ const MoneyCard = ({ money, leftCents, onFit }: { money: Money; leftCents: numbe
 /** Categorías editables con presupuesto mensual y lo gastado este mes. Archivar conserva el historial; eliminar lo pasa a otra. */
 export const CategoriesScreen = () => {
   const c = useTheme();
-  const insets = useSafeAreaInsets();
   const userId = useUserId();
   const { budget, categoryCatalog, movements } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
@@ -258,126 +256,112 @@ export const CategoriesScreen = () => {
   const editMax = data?.money ? maxLimit(limits, editing?.id ?? null, data.money.maxCents) : undefined;
 
   return (
-    <View style={{ flex: 1 }}>
-      <Screen header={<BackHeader title={t('Categorías')} />} edges={['top', 'bottom']}>
-        {loadError ? (
-          <LoadError text={t('No pudimos cargar tus categorías.')} onRetry={reload} />
-        ) : !data ? (
-          <Skeleton parts={['figure', 'group', 'group']} />
-        ) : (
-          <>
-            {limit > 0 && (
-              <Figure
-                label={overspent ? t('Te pasaste de tus límites') : t('Te queda en tus límites')}
-                text={formatMoney(overspent ? spent - limit : left)}
-                detail={t('de {amount}', { amount: formatMoney(limit) })}
-                color={overspent ? c.bad : undefined}
-              />
-            )}
-            {data.money && <MoneyCard money={data.money} leftCents={left} onFit={(target) => void fit(target)} />}
-            <ListGroup>
-              {active.map(({ cat, spent: value }) => (
-                <BudgetRow key={cat.id} category={cat} spent={value} onPress={() => open(cat)} />
+    <Screen header={<BackHeader title={t('Categorías')} />} add={data && { label: t('Crear categoría'), onPress: () => open() }} edges={['top', 'bottom']}>
+      {loadError ? (
+        <LoadError text={t('No pudimos cargar tus categorías.')} onRetry={reload} />
+      ) : !data ? (
+        <Skeleton parts={['figure', 'group', 'group']} />
+      ) : (
+        <>
+          {limit > 0 && (
+            <Figure
+              label={overspent ? t('Te pasaste de tus límites') : t('Te queda en tus límites')}
+              text={formatMoney(overspent ? spent - limit : left)}
+              detail={t('de {amount}', { amount: formatMoney(limit) })}
+              color={overspent ? c.bad : undefined}
+            />
+          )}
+          {data.money && <MoneyCard money={data.money} leftCents={left} onFit={(target) => void fit(target)} />}
+          <ListGroup>
+            {active.map(({ cat, spent: value }) => (
+              <BudgetRow key={cat.id} category={cat} spent={value} onPress={() => open(cat)} />
+            ))}
+          </ListGroup>
+          {archived.length > 0 && (
+            <ListGroup title={t('Archivadas')}>
+              {archived.map(({ cat }) => (
+                <ListRow
+                  key={cat.id}
+                  icon={cat.icon}
+                  title={categoryLabel(cat.name)}
+                  right={<SmallButton label={t('Restaurar')} accessibilityLabel={t('Restaurar {name}', { name: categoryLabel(cat.name) })} onPress={() => void toggleArchive(cat)} />}
+                  arrow={false}
+                  onPress={() => open(cat)}
+                />
               ))}
             </ListGroup>
-            {archived.length > 0 && (
-              <ListGroup title={t('Archivadas')}>
-                {archived.map(({ cat }) => (
-                  <ListRow
-                    key={cat.id}
-                    icon={cat.icon}
-                    title={categoryLabel(cat.name)}
-                    right={<SmallButton label={t('Restaurar')} accessibilityLabel={t('Restaurar {name}', { name: categoryLabel(cat.name) })} onPress={() => void toggleArchive(cat)} />}
-                    arrow={false}
-                    onPress={() => open(cat)}
-                  />
-                ))}
-              </ListGroup>
+          )}
+        </>
+      )}
+      <Sheet
+        full
+        visible={editing !== null}
+        onClose={() => {
+          setError(null);
+          if (removing) setRemoving(null);
+          else setEditing(null);
+        }}
+        title={removing ? t('Eliminar categoría') : editing?.id ? t('Editar categoría') : t('Nueva categoría')}
+      >
+        {removing && current ? (
+          <>
+            <AppText variant="heading">{categoryLabel(current.name)}</AppText>
+            <AppText>{removing.inUse ? t('Tiene gastos o pagos fijos. Elige a qué categoría pasan. No se puede deshacer.') : t('No tiene gastos ni pagos fijos. No se puede deshacer.')}</AppText>
+            {removing.inUse && (
+              <CategoryChips categories={active.map((x) => x.cat).filter((x) => x.id !== current.id)} value={removing.to} onChange={(to) => setRemoving({ ...removing, to })} />
             )}
-            {/* La última fila se puede subir por encima del botón flotante. */}
-            <View style={{ height: layout.fab }} />
+            <ErrorText text={error} />
+            <Button label={t('Eliminar')} icon="trash-can-outline" kind="danger" onPress={() => void remove(current, removing.to)} />
+          </>
+        ) : editing && (
+          <>
+            <TextField icon="pencil-outline" label={t('Nombre')} value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} maxLength={24} />
+            <CentsInput
+              key={editing.id ?? 'nueva'}
+              label={t('Presupuesto al mes')}
+              cents={editing.budget}
+              onCents={(value) => setEditing({ ...editing, budget: value })}
+              max={editMax}
+              hint={editMax === undefined ? t('Con 0 no tiene límite') : t('Puedes asignar hasta {amount}. Con 0 no tiene límite', { amount: formatMoney(editMax) })}
+            />
+            <AppText variant="label">{t('Icono')}</AppText>
+            <Wrap>
+              {Object.entries(ICONS).map(([icon, label]) => (
+                <Chip key={icon} label="" icon={icon} accessibilityLabel={t(label)} selected={editing.icon === icon} onPress={() => setEditing({ ...editing, icon })} />
+              ))}
+            </Wrap>
+            <ErrorText text={error} />
+            <SaveButton
+              label={t('Guardar')}
+              icon="check"
+              save={async () => {
+                setError(null);
+                // Un nombre inicial sin tocar se guarda en su idioma original, no traducido.
+                const name = editing.name === categoryLabel(editing.original) ? editing.original : editing.name;
+                await categoryCatalog.saveCategory(userId, editing.id, { name, icon: editing.icon, monthlyBudgetCents: editing.budget ?? -1 });
+                invalidate();
+              }}
+              onSaved={() => setEditing(null)}
+              onError={(e) => setError(describeError(e))}
+            />
+            {current && (
+              <>
+                <Button
+                  label={current.archived ? t('Restaurar categoría') : t('Archivar, guarda su historial')}
+                  icon={current.archived ? 'archive-arrow-up-outline' : 'archive-arrow-down-outline'}
+                  kind="ghost"
+                  onPress={() => void toggleArchive(current)}
+                />
+                <Button label={t('Eliminar categoría')} kind="dangerGhost" onPress={() => void askRemove(current)} />
+              </>
+            )}
           </>
         )}
-        <Sheet
-          full
-          visible={editing !== null}
-          onClose={() => {
-            setError(null);
-            if (removing) setRemoving(null);
-            else setEditing(null);
-          }}
-          title={removing ? t('Eliminar categoría') : editing?.id ? t('Editar categoría') : t('Nueva categoría')}
-        >
-          {removing && current ? (
-            <>
-              <AppText variant="heading">{categoryLabel(current.name)}</AppText>
-              <AppText>{removing.inUse ? t('Tiene gastos o pagos fijos. Elige a qué categoría pasan. No se puede deshacer.') : t('No tiene gastos ni pagos fijos. No se puede deshacer.')}</AppText>
-              {removing.inUse && (
-                <CategoryChips categories={active.map((x) => x.cat).filter((x) => x.id !== current.id)} value={removing.to} onChange={(to) => setRemoving({ ...removing, to })} />
-              )}
-              <ErrorText text={error} />
-              <Button label={t('Eliminar')} icon="trash-can-outline" kind="danger" onPress={() => void remove(current, removing.to)} />
-            </>
-          ) : editing && (
-            <>
-              <TextField icon="pencil-outline" label={t('Nombre')} value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} maxLength={24} />
-              <CentsInput
-                key={editing.id ?? 'nueva'}
-                label={t('Presupuesto al mes')}
-                cents={editing.budget}
-                onCents={(value) => setEditing({ ...editing, budget: value })}
-                max={editMax}
-                hint={editMax === undefined ? t('Con 0 no tiene límite') : t('Puedes asignar hasta {amount}. Con 0 no tiene límite', { amount: formatMoney(editMax) })}
-              />
-              <AppText variant="label">{t('Icono')}</AppText>
-              <Wrap>
-                {Object.entries(ICONS).map(([icon, label]) => (
-                  <Chip key={icon} label="" icon={icon} accessibilityLabel={t(label)} selected={editing.icon === icon} onPress={() => setEditing({ ...editing, icon })} />
-                ))}
-              </Wrap>
-              <ErrorText text={error} />
-              <SaveButton
-                label={t('Guardar')}
-                icon="check"
-                save={async () => {
-                  setError(null);
-                  // Un nombre inicial sin tocar se guarda en su idioma original, no traducido.
-                  const name = editing.name === categoryLabel(editing.original) ? editing.original : editing.name;
-                  await categoryCatalog.saveCategory(userId, editing.id, { name, icon: editing.icon, monthlyBudgetCents: editing.budget ?? -1 });
-                  invalidate();
-                }}
-                onSaved={() => setEditing(null)}
-                onError={(e) => setError(describeError(e))}
-              />
-              {current && (
-                <>
-                  <Button
-                    label={current.archived ? t('Restaurar categoría') : t('Archivar, guarda su historial')}
-                    icon={current.archived ? 'archive-arrow-up-outline' : 'archive-arrow-down-outline'}
-                    kind="ghost"
-                    onPress={() => void toggleArchive(current)}
-                  />
-                  <Button label={t('Eliminar categoría')} kind="dangerGhost" onPress={() => void askRemove(current)} />
-                </>
-              )}
-            </>
-          )}
-        </Sheet>
-      </Screen>
-      {data && (
-        <Press
-          accessibilityLabel={t('Crear categoría')}
-          onPress={() => open()}
-          style={[s.add, { bottom: insets.bottom + space.lg, backgroundColor: c.primary, boxShadow: c.floatShadow }]}
-        >
-          <Icon name="plus" size={28} color={c.onPrimary} />
-        </Press>
-      )}
-    </View>
+      </Sheet>
+    </Screen>
   );
 };
 
 const s = StyleSheet.create({
-  add: { position: 'absolute', right: space.page, width: layout.fab, height: layout.fab, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   budget: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md },
 });
