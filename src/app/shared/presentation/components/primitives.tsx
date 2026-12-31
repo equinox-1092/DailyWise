@@ -148,6 +148,7 @@ export const Screen = ({
   footer,
   scroll = true,
   fab,
+  add,
   page,
   edges = ['top'],
 }: {
@@ -159,12 +160,15 @@ export const Screen = ({
   scroll?: boolean;
   /** Deja sitio para la barra y el botón "+" flotantes; 'bar', solo para la barra. */
   fab?: boolean | 'bar';
+  /** Botón "+" flotante, abajo a la derecha, donde llega el pulgar. */
+  add?: { label: string; onPress: () => void };
   /** Pantalla por pasos: al cambiar `id` solo cambia el contenido; la cabecera y el pie se quedan. */
   page?: { id: string | number; forward: boolean };
   edges?: ('top' | 'bottom')[];
 }) => {
   const c = useTheme();
-  const bottom = useTabBarSpace(fab !== 'bar');
+  const bottom = useTabBarSpace(fab !== 'bar' || add !== undefined);
+  const overBar = useTabBarSpace(false);
   const y = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => y.set(e.contentOffset.y));
   // Cada paso empieza arriba.
@@ -174,7 +178,7 @@ export const Screen = ({
     <Animated.ScrollView
       onScroll={onScroll}
       style={{ flex: 1 }}
-      contentContainerStyle={[styles.page, { flexGrow: 1, paddingBottom: fab ? bottom : space.xxl }]}
+      contentContainerStyle={[styles.page, { flexGrow: 1, paddingBottom: fab ? bottom : add ? layout.fab + 2 * space.lg : space.xxl }]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
@@ -189,6 +193,11 @@ export const Screen = ({
       <View style={{ flex: 1 }}>
         {page ? <Pager {...page}>{body}</Pager> : body}
         {header && scroll && <ScrollEdge y={y} />}
+        {add && (
+          <Press accessibilityLabel={add.label} onPress={add.onPress} style={[styles.add, { bottom: fab ? overBar : space.lg, backgroundColor: c.primary, boxShadow: c.floatShadow }]}>
+            <Icon name="plus" size={28} color={c.onPrimary} />
+          </Press>
+        )}
       </View>
       {footer && <View style={styles.footer}>{footer}</View>}
     </SafeAreaView>
@@ -574,6 +583,7 @@ export const styles = StyleSheet.create({
   tabular: { fontVariant: ['tabular-nums'] },
   page: { paddingHorizontal: space.page, paddingTop: space.xs, gap: space.lg },
   footer: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.lg, gap: space.sm },
+  add: { position: 'absolute', right: space.page, width: layout.fab, height: layout.fab, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   divider: { height: 1, marginHorizontal: space.lg },
   card: { borderRadius: radius.lg, borderWidth: 1, padding: space.lg, gap: space.md },
   group: { padding: 0, gap: 0, overflow: 'hidden' },

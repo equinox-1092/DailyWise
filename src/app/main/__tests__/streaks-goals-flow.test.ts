@@ -43,6 +43,46 @@ describe('rachas', () => {
     expect(s.best).toBe(3);
   });
 
+  it('al día siguiente se puede decir que ayer no se gastó; un día después, ya no', async () => {
+    const { app, userId, profile, foodId } = await start();
+    const summary = () => app.streaks.summary(userId, profile);
+    const confirm = (date: string) => app.streaks.confirmNoSpendYesterday(userId, profile, date);
+    // El día en que empezó no hay ayer.
+    expect((await summary()).yesterdayToConfirm).toBeNull();
+    await expect(confirm('2026-12-15')).rejects.toThrow('DIA_CERRADO');
+    await app.movements.add(userId, expense(1_000, foodId)); // 16: dentro del límite
+    app.setDay('2026-12-17');
+    expect((await summary()).yesterdayToConfirm).toBeNull(); // ayer ya tiene un gasto
+    await expect(confirm('2026-12-16')).rejects.toThrow('GASTO_REGISTRADO');
+
+    app.setDay('2026-12-18');
+    expect(await summary()).toMatchObject({ yesterdayToConfirm: '2026-12-17', current: 1, protectorsLeft: 1 });
+    await Promise.all([confirm('2026-12-17'), confirm('2026-12-17')]);
+    expect(await summary()).toMatchObject({ yesterdayToConfirm: null, current: 2, protectorsLeft: 2 });
+    await app.streaks.undoConfirm(userId, '2026-12-17');
+    expect(await summary()).toMatchObject({ yesterdayToConfirm: '2026-12-17', current: 1 });
+    // Si después anota un gasto de ese día, se juzga con el gasto.
+    await confirm('2026-12-17');
+    await app.movements.add(userId, expense(90_000, foodId, '2026-12-17'));
+    expect((await summary()).thisMonth.at(-1)?.outcome).toBe('EXCEDIDO');
+
+    app.setDay('2026-12-20');
+    await expect(confirm('2026-12-18')).rejects.toThrow('DIA_CERRADO');
+    expect((await summary()).yesterdayToConfirm).toBe('2026-12-19');
+  });
+
+  it('el 1 se puede confirmar el último día del mes anterior; con el reloj atrasado, nada', async () => {
+    const { app, userId, profile, foodId } = await start();
+    app.setDay('2026-12-30');
+    await app.movements.add(userId, expense(500, foodId, '2026-12-30'));
+    app.setDay('2027-01-01');
+    await app.streaks.confirmNoSpendYesterday(userId, profile, '2026-12-31');
+    expect((await app.streaks.summary(userId, profile)).current).toBe(2);
+    app.setDay('2026-12-29');
+    expect((await app.streaks.summary(userId, profile)).yesterdayToConfirm).toBeNull();
+    await expect(app.streaks.confirmNoSpendYesterday(userId, profile, '2026-12-28')).rejects.toThrow('FECHA_ATRASADA');
+  });
+
   it('un día en que no se abrió la app recibe su presupuesto al anotarlo al día siguiente; más tarde ya no lo rescata', async () => {
     const { app, userId, profile, foodId } = await start();
     app.setDay('2026-12-18');

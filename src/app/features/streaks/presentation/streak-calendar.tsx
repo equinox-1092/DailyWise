@@ -97,7 +97,7 @@ const RuleLine = ({ icon, text }: { icon: IconName; text: string }) => {
 export const StreakRules = () => (
   <View style={{ gap: space.md }}>
     <RuleLine icon="check" text={t('Suma un día si no pasas tu presupuesto.')} />
-    <RuleLine icon="wallet-outline" text={t('Un día sin registros no suma. ¿No gastaste? Toca "Hoy no gasté".')} />
+    <RuleLine icon="wallet-outline" text={t('Un día sin registros no suma. ¿No gastaste? Toca "No gasté" ese día o el siguiente.')} />
     <RuleLine icon="calendar-clock-outline" text={t('Anota tus gastos ese día o el siguiente. Después ya no rescatan el día.')} />
     <RuleLine icon="shield-check-outline" text={t('Tienes 2 protectores al mes. Cada uno conserva tu racha un día, sin sumarlo.')} />
     <RuleLine icon="piggy-bank-outline" text={t('Suma un mes si tu ahorro crece lo que pusiste de meta. Tienes hasta el día 2 para completarlo.')} />

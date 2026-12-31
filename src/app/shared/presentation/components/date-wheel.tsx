@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { memo, type ReactNode, useEffect, useRef, useState } from 'react';
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import { isValidLocalDate, type LocalDate } from '@/app/shared/domain/calendar';
 import { clampDate, type DateLimits, type DatePart, turnWheel, wheelColumns } from '@/app/shared/domain/date-wheel';
@@ -34,6 +34,9 @@ const WheelColumn = ({ name, items, labelOf, value, flex = 1, onChange }: { name
   const c = useTheme();
   const scroll = useRef<ScrollViewInstance>(null);
   const index = Math.max(0, items.indexOf(value));
+  const count = items.length;
+  // Una posición por fila y no `snapToInterval`: Android corta ese paso a píxeles enteros y el error crece fila a fila.
+  const stops = useMemo(() => Array.from({ length: count }, (_, i) => i * ROW), [count]);
   /** Fila que está pasando por el centro. */
   const live = useRef(index);
   const go = (i: number, animated: boolean) => scroll.current?.scrollTo({ y: i * ROW, animated });
@@ -71,7 +74,7 @@ const WheelColumn = ({ name, items, labelOf, value, flex = 1, onChange }: { name
         onLayout={() => go(live.current, false)}
         onScroll={onScroll}
         scrollEventThrottle={16}
-        snapToInterval={ROW}
+        snapToOffsets={stops}
         decelerationRate="fast"
         showsVerticalScrollIndicator={false}
         nestedScrollEnabled
