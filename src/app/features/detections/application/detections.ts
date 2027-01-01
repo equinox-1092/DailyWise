@@ -80,7 +80,7 @@ export const makeDetections = ({
     const payee = (p: PendingMovement) => (p.type === 'INGRESO' ? null : p.counterparty);
     const [cats, last] = await Promise.all([
       categories.list(userId),
-      movements.lastExpensesAs(userId, pending.map(payee).filter((name) => name !== null)),
+      movements.lastExpensesAt(userId, pending.map(payee).filter((name) => name !== null)),
     ]);
     const active = new Set(cats.map((c) => c.id));
     const now = clock.now();

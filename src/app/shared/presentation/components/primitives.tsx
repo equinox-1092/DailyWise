@@ -1,5 +1,5 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { type ComponentProps, type ReactNode, useEffect, useState } from 'react';
+import { type ComponentRef, type ComponentProps, type ReactNode, useEffect, useState, useRef } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -27,6 +27,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '@/app/shared/i18n';
 import { useReduceMotion, useTextScale } from '@/app/shared/presentation/prefs';
 import { easeOut, font, layout, motion, type Palette, radius, space, TOUCH, type, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { solidIcon } from './solid-icon';
 
 const EDGE = 20;
 
@@ -150,6 +151,7 @@ export const Screen = ({
   fab,
   add,
   page,
+  top,
   edges = ['top'],
 }: {
   children: ReactNode;
@@ -164,6 +166,8 @@ export const Screen = ({
   add?: { label: string; onPress: () => void };
   /** Pantalla por pasos: al cambiar `id` solo cambia el contenido; la cabecera y el pie se quedan. */
   page?: { id: string | number; forward: boolean };
+  /** Al cambiar, la pantalla vuelve arriba: lo elegido abajo se muestra ahí. */
+  top?: string | number;
   edges?: ('top' | 'bottom')[];
 }) => {
   const c = useTheme();
@@ -174,8 +178,14 @@ export const Screen = ({
   // Cada paso empieza arriba.
   const pageId = page?.id;
   useEffect(() => y.set(0), [pageId, y]);
+  const list = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
+  const reduce = useReduceMotion();
+  useEffect(() => {
+    if (top !== undefined) list.current?.scrollTo({ y: 0, animated: !reduce });
+  }, [reduce, top]);
   const body = scroll ? (
     <Animated.ScrollView
+      ref={list}
       onScroll={onScroll}
       style={{ flex: 1 }}
       contentContainerStyle={[styles.page, { flexGrow: 1, paddingBottom: fab ? bottom : add ? layout.fab + 2 * space.lg : space.xxl }]}
@@ -438,6 +448,9 @@ export const IconTile = ({
   );
 };
 
+/** Icono de una fila en su círculo: relleno y en color si ya tiene un dato; de contorno y gris si está vacío. */
+export const RowMark = ({ icon, on, tone = 'primary' }: { icon: string; on: boolean; tone?: Tone }) => <IconTile round icon={on ? solidIcon(icon) : icon} tone={on ? tone : 'neutral'} />;
+
 /** Fila de lista: icono, título, detalle y algo a la derecha. Con onPress lleva flecha. */
 export const ListRow = ({
   icon,
@@ -449,6 +462,7 @@ export const ListRow = ({
   right,
   checked,
   flush,
+  filled,
   arrow = true,
   label,
   onPress,
@@ -466,6 +480,8 @@ export const ListRow = ({
   checked?: boolean;
   /** Suelta en la pantalla, sin tarjeta alrededor. */
   flush?: boolean;
+  /** El icono va en un círculo (`RowMark`); dice si la fila ya tiene su dato. */
+  filled?: boolean;
   /** false: se toca, pero no lleva a otra pantalla. */
   arrow?: boolean;
   /** Para el lector de pantalla, si `right` dice algo que no está en los textos. */
@@ -476,7 +492,8 @@ export const ListRow = ({
   const [pressed, setPressed] = useState(false);
   const body = (
     <>
-      {icon && <Icon name={icon} size={24} color={iconColor ?? (tone && tone !== 'surface' && tone !== 'primary' && tone !== 'neutral' ? c[tone] : c.textMuted)} />}
+      {icon && filled !== undefined && <RowMark icon={icon} on={filled} tone={tone} />}
+      {icon && filled === undefined && <Icon name={icon} size={24} color={iconColor ?? (tone && tone !== 'surface' && tone !== 'primary' && tone !== 'neutral' ? c[tone] : c.textMuted)} />}
       {/* Un valor largo baja a la línea siguiente; con detalle ya hay dos líneas y se queda al lado. Nunca aplasta el título. */}
       <View style={[styles.listText, !detail && { flexWrap: 'wrap' }]}>
         <View style={detail ? { flex: 1, minWidth: '35%' } : { flexGrow: 1, flexShrink: 1 }}>
@@ -530,8 +547,8 @@ export const GroupTitle = ({ title, right }: { title: string; right?: ReactNode 
   </Row>
 );
 
-/** Grupo de filas en una sola tarjeta, con líneas entre ellas. */
-export const ListGroup = ({ title, children }: { title?: string; children: ReactNode }) => {
+/** Grupo de filas en una sola tarjeta, con líneas entre ellas. `marked`: sus iconos van en círculo y la línea empieza donde el texto. */
+export const ListGroup = ({ title, marked, children }: { title?: string; marked?: boolean; children: ReactNode }) => {
   const c = useTheme();
   const rows = (Array.isArray(children) ? (children as ReactNode[]).flat() : [children]).filter(Boolean);
   return (
@@ -540,7 +557,7 @@ export const ListGroup = ({ title, children }: { title?: string; children: React
       <Card style={styles.group}>
         {rows.map((row, i) => (
           <View key={i}>
-            {i > 0 && <View style={[styles.divider, { backgroundColor: c.border }]} />}
+            {i > 0 && <View style={[styles.divider, marked && styles.insetDivider, { backgroundColor: c.border }]} />}
             {row}
           </View>
         ))}
@@ -585,6 +602,7 @@ export const styles = StyleSheet.create({
   footer: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.lg, gap: space.sm },
   add: { position: 'absolute', right: space.page, width: layout.fab, height: layout.fab, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   divider: { height: 1, marginHorizontal: space.lg },
+  insetDivider: { marginLeft: space.lg + 40 + space.md, marginRight: 0 },
   card: { borderRadius: radius.lg, borderWidth: 1, padding: space.lg, gap: space.md },
   group: { padding: 0, gap: 0, overflow: 'hidden' },
   button: {

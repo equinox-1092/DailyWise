@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { Category } from '@/app/features/categories/domain/category';
 import { categoryLabel } from '@/app/features/categories/presentation/category-label';
-import type { Movement, Necessity } from '@/app/features/movements/domain/movement';
+import { type Movement, type Necessity, titleOf } from '@/app/features/movements/domain/movement';
 import { newRequestId } from '@/app/shared/domain/request-id';
 import { t } from '@/app/shared/i18n';
 import { useToday } from '@/app/main/session/container-context';
@@ -43,7 +43,7 @@ export const MovementRow = memo(({ movement, category, onPress, onDelete, onRepe
   // Se anotó con el reloj del teléfono adelantado.
   const future = movement.date > useToday();
   const name = isIncome ? t('Ingreso') : category ? categoryLabel(category.name) : t('Gasto');
-  const title = movement.description || name;
+  const title = titleOf(movement) || name;
   const amount = masked?.text ?? `${isIncome ? '+' : ''}${formatMoney(movement.amountCents)}`;
   const spoken = masked?.spoken ?? amount;
   const necessity = movement.necessity && t(NECESSITY_LABEL[movement.necessity]);

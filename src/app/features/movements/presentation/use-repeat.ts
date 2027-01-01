@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import type { Movement } from '@/app/features/movements/domain/movement';
+import { type Movement, titleOf } from '@/app/features/movements/domain/movement';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useContainer } from '@/app/main/session/container-context';
 import { t } from '@/app/shared/i18n';
@@ -19,7 +19,7 @@ export const useRepeat = () => {
         invalidate();
         showToast({
           message: t('Registrado otra vez, hoy'),
-          detail: [formatMoney(created.amountCents), created.description].filter(Boolean).join(', '),
+          detail: [formatMoney(created.amountCents), titleOf(created)].filter(Boolean).join(', '),
           actionLabel: t('Deshacer'),
           onAction: () => movements.remove(userId, created.id).then(invalidate),
         });

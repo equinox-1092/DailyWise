@@ -86,6 +86,8 @@ Each soft fill (`primarySoft`, `accentSoft`, `goodSoft`, `warnSoft`, `badSoft`) 
 - **Radii** 8 / 12 / 16 / 20 / 24 (`sm` / `md` / `control` / `lg` / `xl`), 28 for sheets, 32 for the sheet over the green scene (`hero`); pills only for status, the streak and the active tab. Spacing steps 4 / 8 / 12 / 16 / 20 / 24 / 32.
 - **Touch areas of at least 48 dp.**
 - **Numbers use the app's own pad**, never the phone's: amounts, percentages, counts and typed dates. `NumberField` looks like a field and opens it in a sheet; on a full screen, `KeypadPanel` can be hidden and `TypedAmount` brings it back. It hides by itself when the phone's keyboard appears, which is only for text.
+- **Details are rows, not boxes**: `MovementDetails` always shows what has a default (payment, date, necessity) and keeps the optional fields behind "Agregar detalles", open from the start when one has data. A value opens a sheet; what is typed uses `TextRow`, Android's filled field inside a row: on focus the name moves up and the row takes a fill and a full-width accent line. The whole receipt row responds: it opens a sheet with "Tomar foto" and "Elegir de la galería", or the photo.
+- **Expense or income is a pair of tabs** (`TypeSwitch`): two names and a line that slides under the chosen one. Boxed segments are for settings.
 - The tab bar floats: 64 dp high, 12 dp from the sides and bottom, with a `primarySoft` pill behind the active tab (`tabActive`). Tabs show only their icon; the active one also shows its name to the right, inside the pill. The active tab takes the width of its name and the other four share the rest (`tab-slots.ts`), at least 48 dp each on a 360 dp phone. The name does not grow with the system font size. TalkBack reads every name. It only shows on the five sections.
 - **The "+" button** floats over Movimientos and, as a circle, over Categorías. Inicio already has "Registrar", and the other sections have their own action.
 - **Inicio opens with a green scene** (`home-scene.tsx`): who you are, the figure of the day in its half ring, and the balance. The three most used actions overlap its edge. Once the figure scrolls away, a compact bar drops from the top with the same figure and "Registrar".
@@ -133,6 +135,7 @@ Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with 
 | Streak flame | Flares once in the streak notice and on opening Rachas | The streak went up |
 | Rachas | One thing after another (`streakIntro`): the days of the week are marked, the number rolls up from the day before, and then the medal. With reduced motion, all still | Shows what added up |
 | Medal of the month (`medal.tsx`) | The first time it is seen open: the grey face turns to gold, sparks fly, a light crosses it and the phone vibrates. After that it is simply gold | The savings goal of the month was met |
+| Metas: choosing another goal | Its name and figures rise 12 dp from the list (240 ms), the ring moves to its progress and the screen goes back to the top | The tapped goal is now the main one |
 | Goal reached | Coins stack up and a flag rises, in a sheet with undo | A goal got to its amount |
 
 - The number pad has no motion: it is used many times a day.
@@ -140,7 +143,7 @@ Values live in `motion` (`tokens.ts`). Interface motion stays under 300 ms with 
 
 ## Icons
 
-Material Community Icons in outline; the filled version marks the active tab.
+Material Community Icons in outline. The filled version marks what is active or already has a value: the current tab, the chosen category (`CategoryDiscs`) and the rows of a movement (`RowMark`, a circle that turns teal).
 
 ## Language
 

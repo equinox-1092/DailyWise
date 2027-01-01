@@ -13,7 +13,7 @@ const ratio = (a: string, b: string) => {
 type Pair = [keyof Palette, keyof Palette];
 const TEXT: Pair[] = [
   ['text', 'bg'], ['text', 'surface'], ['text', 'surfaceAlt'],
-  ['textMuted', 'bg'], ['textMuted', 'surface'], ['textMuted', 'surfaceAlt'],
+  ['textMuted', 'bg'], ['textMuted', 'surface'], ['textMuted', 'surfaceAlt'], ['primary', 'surfaceAlt'],
   ['primary', 'bg'], ['primary', 'surface'], ['onPrimary', 'primary'], ['onPrimarySoft', 'primarySoft'], ['tabActive', 'primarySoft'],
   ['text', 'sheet'], ['textMuted', 'sheet'], ['primary', 'sheet'], ['bad', 'sheet'],
   ['onAccent', 'accent'], ['onAccentSoft', 'accentSoft'], ['good', 'surface'], ['onGood', 'good'], ['onGoodSoft', 'goodSoft'],

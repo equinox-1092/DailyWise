@@ -1,7 +1,9 @@
+import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown, LayoutAnimationConfig } from 'react-native-reanimated';
 import type { GoalView } from '@/app/features/goals/application/goals';
-import { goalPlan } from '@/app/features/goals/domain/goal';
+import { goalPlan, mainGoal } from '@/app/features/goals/domain/goal';
 import { useAppStore, useProfile, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
 import { FirstTimeHint, TabHeader } from '@/app/main/session/shell-ui';
@@ -20,7 +22,8 @@ import { SegmentedControl } from '@/app/shared/presentation/components/segmented
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { formatDate, formatMoney, longDate, monthInText } from '@/app/shared/presentation/format/format';
-import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { setPrefs, usePrefs, useReduceMotion } from '@/app/shared/presentation/prefs';
+import { easeOut, motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
 
 /** Dos ideas para empezar: ponen el nombre, el resto lo decide la persona. */
 const IDEAS = [
@@ -55,13 +58,16 @@ const MainGoal = ({ goal, current, onContribute, onOpen }: { goal: GoalView; cur
   const done = goal.estimate.kind === 'LOGRADA';
   const headline = done ? t('Ya juntaste {amount}', { amount: formatMoney(goal.coveredCents) }) : t('Te faltan {amount}', { amount: formatMoney(leftOf(goal)) });
   const when = whenText(goal, current);
+  const reduce = useReduceMotion();
+  // Sube desde donde está la lista; el aro no se vuelve a montar y pasa solo de un avance al otro.
+  const rise = FadeInDown.duration(motion.enter).easing(easeOut).withInitialValues({ opacity: 0, transform: [{ translateY: motion.shift }] });
   return (
-    <>
-      <Press accessibilityLabel={`${goal.name}, ${Math.floor(goal.progress * 100)} %. ${headline}. ${when}. ${t('Ver opciones')}`} onPress={onOpen} style={s.main}>
+    <LayoutAnimationConfig skipEntering>
+      <Press accessibilityLiveRegion="polite" accessibilityLabel={`${goal.name}, ${Math.floor(goal.progress * 100)} %. ${headline}. ${when}. ${t('Ver opciones')}`} onPress={onOpen} style={s.main}>
         <DayRing size={260} ratio={goal.progress}>
           <CoinStack height={164} />
         </DayRing>
-        <View style={s.mainText}>
+        <Animated.View key={goal.id} entering={reduce ? FadeIn.duration(motion.fast) : rise} style={s.mainText}>
           <Row gap={space.xs}>
             <AppText variant="title" numberOfLines={2} style={s.center}>
               {goal.name}
@@ -74,10 +80,10 @@ const MainGoal = ({ goal, current, onContribute, onOpen }: { goal: GoalView; cur
           <AppText muted money style={s.center}>
             {when}
           </AppText>
-        </View>
+        </Animated.View>
       </Press>
       {!done && <Button label={t('Aportar')} icon="plus" onPress={onContribute} />}
-    </>
+    </LayoutAnimationConfig>
   );
 };
 
@@ -89,6 +95,11 @@ export const GoalsScreen = () => {
   const invalidate = useAppStore((st) => st.invalidate);
   const showToast = useAppStore((st) => st.showToast);
   const today = useToday();
+  const chosen = usePrefs((p) => p.mainGoal[userId]);
+  const choose = (id: number | undefined) => {
+    const { [userId]: _old, ...others } = usePrefs.getState().mainGoal;
+    setPrefs({ mainGoal: id === undefined ? others : { ...others, [userId]: id } });
+  };
   const [form, setForm] = useState<Form | null>(null);
   const [move, setMove] = useState<Move | null>(null);
   const [options, setOptions] = useState<GoalView | null>(null);
@@ -128,6 +139,7 @@ export const GoalsScreen = () => {
       (kind === 'APORTAR' ? goals.withdraw(userId, goal.id, amount) : goals.contribute(userId, profile, goal.id, amount)).then(invalidate);
     if (kind === 'APORTAR' && goal.savedCents < goal.targetCents && saved >= goal.targetCents) {
       setReached({ name: goal.name, savedCents: saved, undo });
+      choose(undefined); // ya se cumplió: sigue la próxima
       return;
     }
     showToast({
@@ -165,11 +177,11 @@ export const GoalsScreen = () => {
   const items = data?.items ?? [];
   /** Lo aportado que ya no está en el saldo. */
   const spent = items.reduce((sum, g) => sum + g.savedCents - g.coveredCents, 0);
-  const main = items.find((g) => g.estimate.kind !== 'LOGRADA') ?? items[0];
+  const main = mainGoal(items, chosen);
   const current = monthOf(today);
 
   return (
-    <Screen header={<TabHeader title={t('Metas')} />} fab="bar" add={items.length > 0 ? { label: t('Crear meta'), onPress: () => newGoal() } : undefined}>
+    <Screen header={<TabHeader title={t('Metas')} />} fab="bar" top={main?.id} add={items.length > 0 ? { label: t('Crear meta'), onPress: () => newGoal() } : undefined}>
       {loadError ? (
         <LoadError text={t('No pudimos cargar tus metas.')} onRetry={reload} />
       ) : !data ? (
@@ -198,28 +210,36 @@ export const GoalsScreen = () => {
           {spent > 0 && <Notice tone="warn" icon="alert-outline" text={t('Ya gastaste {amount} de tus metas. Corrígelo en Inicio, en Tu ahorro', { amount: formatMoney(spent) })} />}
           <FirstTimeHint hintKey="metas" text={t('Lo que aportas se aparta. Puedes retirarlo cuando quieras.')} />
           {items.length > 1 && (
-            <ListGroup>
-              {items
-                .filter((g) => g !== main)
-                .map((g) => {
-                  const done = g.estimate.kind === 'LOGRADA';
-                  return (
-                    <ListRow
-                      key={g.id}
-                      icon={done ? 'flag-checkered' : 'flag-outline'}
-                      tone={done ? 'good' : undefined}
-                      title={g.name}
-                      detail={done ? t('Meta lograda') : t('Faltan {amount}', { amount: formatMoney(leftOf(g)) })}
-                      right={
-                        <View style={s.mini}>
-                          <ProgressBar ratio={g.progress} color={done ? c.good : undefined} />
-                        </View>
-                      }
-                      onPress={() => setOptions(g)}
-                    />
-                  );
-                })}
-            </ListGroup>
+            <LayoutAnimationConfig skipEntering>
+              <ListGroup>
+                {items
+                  .filter((g) => g !== main)
+                  .map((g) => {
+                    const done = g.estimate.kind === 'LOGRADA';
+                    return (
+                      <Animated.View key={g.id} entering={FadeIn.duration(motion.enter)}>
+                        <ListRow
+                          icon={done ? 'flag-checkered' : 'flag-outline'}
+                          tone={done ? 'good' : undefined}
+                          title={g.name}
+                          detail={done ? t('Meta lograda') : t('Faltan {amount}', { amount: formatMoney(leftOf(g)) })}
+                          right={
+                            <View style={s.mini}>
+                              <ProgressBar ratio={g.progress} color={done ? c.good : undefined} />
+                            </View>
+                          }
+                          arrow={false}
+                          label={`${g.name}, ${done ? t('Meta lograda') : t('Faltan {amount}', { amount: formatMoney(leftOf(g)) })}. ${t('Ver como principal')}`}
+                          onPress={() => {
+                            choose(g.id);
+                            void Haptics.selectionAsync().catch(() => undefined);
+                          }}
+                        />
+                      </Animated.View>
+                    );
+                  })}
+              </ListGroup>
+            </LayoutAnimationConfig>
           )}
           <AppText variant="note" muted money style={s.center}>
             {items.length === 1

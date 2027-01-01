@@ -6,7 +6,7 @@ import Animated, { FadeIn, interpolateColor, LinearTransition, useAnimatedStyle,
 import { scheduleOnRN } from 'react-native-worklets';
 import { useReduceMotion } from '@/app/shared/presentation/prefs';
 import { easeOut, motion, radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
-import { AppText, Icon, type Tone } from './primitives';
+import { AppText, Icon, RowMark, type Tone } from './primitives';
 
 const TRACK = 52;
 const THUMB = 24;
@@ -41,6 +41,7 @@ export const ToggleRow = ({
   value,
   onChange,
   flush,
+  marked,
 }: {
   icon: string;
   tone?: Tone;
@@ -50,6 +51,8 @@ export const ToggleRow = ({
   onChange: (v: boolean) => void;
   /** Sin margen propio, cuando la tarjeta ya lo pone. */
   flush?: boolean;
+  /** Con el icono en su círculo, relleno cuando está encendido. */
+  marked?: boolean;
 }) => {
   const c = useTheme();
   return (
@@ -64,7 +67,7 @@ export const ToggleRow = ({
     }}
     style={[s.row, flush && { paddingHorizontal: 0, paddingVertical: 0 }]}
   >
-    <Icon name={icon} size={24} color={tone && tone !== 'surface' && tone !== 'primary' && tone !== 'neutral' ? c[tone] : c.textMuted} />
+    {marked ? <RowMark icon={icon} on={value} /> : <Icon name={icon} size={24} color={tone && tone !== 'surface' && tone !== 'primary' && tone !== 'neutral' ? c[tone] : c.textMuted} />}
     <View style={{ flex: 1 }}>
       <AppText variant="row">{title}</AppText>
       {detail && (

@@ -3,7 +3,7 @@
 Status: **approved. Phases 1, 2 and 3 implemented** (see sections 9, 10 and 11).
 
 Personal finance mobile app for Peru: soles (S/), dates as dd/mm/yyyy, time zone America/Lima.
-It works 100 % offline, stores everything in local SQLite, uses no AI and targets Android first.
+It works offline (only the optional map to choose a place uses the internet), stores everything in local SQLite, uses no AI and targets Android first.
 
 > The app's interface is in Spanish, with English as an option (section 12). Labels the user sees are quoted in Spanish with an English gloss, for example "Hoy no gasté" (I didn't spend today). Identifiers (tables, columns, enum values such as `INGRESO`, `FIJO`, `PORCENTAJE`) are kept exactly as they appear in the code.
 
@@ -122,6 +122,13 @@ Rules that apply to every table:
 | `help_seen` | PK(user_id, key), seen_at | Shows each contextual help only once |
 
 Migration 008 also adds to `movements`: `card_id` (NULL unless it is an expense paid with a tracked card), `installments` (1 to 60) and `receipt` (file name of the photo).
+
+**The place map** (`movements/presentation/place-map`): a full-screen page with MapLibre GL JS inside a WebView, drawn with the app's colors and Poppins over OpenFreeMap tiles (no key). `scripts/build-map.mjs` joins `map.html`, the library and the font in `map-page.json`, so the app never downloads code; run it after changing `map.html` or the version of `maplibre-gl`.
+- Its content policy only allows `tiles.openfreemap.org`. That server sees the area being looked at, and nothing about the expense. The app never asks for the phone's location: the map opens near the last place chosen, or in the center of Lima.
+- Tapping a shop takes its name and the nearest street from the map data; the tiles have no opening hours or house numbers. What the page sends is checked in `picked-place.ts`.
+- Without internet it says so, and the place can still be typed.
+
+Migration 014 adds `movements.place_lat` and `place_lng`, only for a place chosen on the map. Migration 013 adds `movements.place`: where it was spent, or who paid. Scans and detected payments fill it; the description is left for what was bought. Lists show the description or, without one, the place. Older rows keep the place in the description, and both are searched when suggesting the category of a known place.
 
 Migration 011 adds `movements.is_salary` (NULL: not asked, so it is deduced; 0: not the salary; 1: the salary, whatever the amount) and `debts.request_id`.
 

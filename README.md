@@ -8,7 +8,7 @@
   <a href="docs/diagram/">Diagrams (Spanish)</a>
 </p>
 
-DailyWise turns your balance, your fixed payments and your savings target into **one number a day**: how much you can spend today without falling short before your next payday. It is built for Peru (soles, dd/mm/yyyy, America/Lima), runs 100 % offline and keeps everything in SQLite on the phone. Android first. The app's interface is in Spanish or English, with a light and a dark theme.
+DailyWise turns your balance, your fixed payments and your savings target into **one number a day**: how much you can spend today without falling short before your next payday. It is built for Peru (soles, dd/mm/yyyy, America/Lima), runs offline (only the optional map to choose a place uses the internet) and keeps everything in SQLite on the phone. Android first. The app's interface is in Spanish or English, with a light and a dark theme.
 
 ## How today's number is made
 

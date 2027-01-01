@@ -55,8 +55,8 @@ export const sqliteBackupRepository = (db: Db): BackupRepository => ({
         'SELECT id, fixed_payment_id, due_date, amount_cents, paid_movement_id, paid_date FROM fixed_occurrences WHERE user_id = ? ORDER BY id',
       ),
       // Los eliminados (pendientes de deshacer) no se respaldan.
-      all<{ id: number; type: 'INGRESO' | 'GASTO'; amount_cents: number; local_date: string; category_id: number | null; description: string; payment_method: BackupData['movements'][number]['paymentMethod']; necessity: BackupData['movements'][number]['necessity']; notes: string; fixed_occurrence_id: number | null; created_at: number; card_id: number | null; installments: number; receipt: string | null; is_salary: number | null }>(
-        `SELECT id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, created_at, card_id, installments, receipt, is_salary
+      all<{ id: number; type: 'INGRESO' | 'GASTO'; amount_cents: number; local_date: string; category_id: number | null; description: string; payment_method: BackupData['movements'][number]['paymentMethod']; necessity: BackupData['movements'][number]['necessity']; notes: string; fixed_occurrence_id: number | null; created_at: number; card_id: number | null; installments: number; receipt: string | null; is_salary: number | null; place: string; place_lat: number | null; place_lng: number | null }>(
+        `SELECT id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, created_at, card_id, installments, receipt, is_salary, place, place_lat, place_lng
          FROM movements WHERE user_id = ? AND deleted_at IS NULL ORDER BY local_date, id`,
       ),
       all<{ id: number; name: string; target_cents: number; created_on: string; archived_at: number | null; deadline: string | null }>(
@@ -110,7 +110,8 @@ export const sqliteBackupRepository = (db: Db): BackupRepository => ({
       movements: movements.map((m) => ({
         id: m.id, type: m.type, amountCents: m.amount_cents, date: m.local_date, categoryId: m.category_id, description: m.description,
         paymentMethod: m.payment_method, necessity: m.necessity, notes: m.notes, fixedOccurrenceId: m.fixed_occurrence_id, createdAt: m.created_at,
-        cardId: m.card_id, installments: m.installments, receipt: m.receipt, isSalary: m.is_salary === null ? null : bool(m.is_salary),
+        cardId: m.card_id, installments: m.installments, receipt: m.receipt, isSalary: m.is_salary === null ? null : bool(m.is_salary), place: m.place,
+        placeAt: m.place_lat === null || m.place_lng === null ? null : { lat: m.place_lat, lng: m.place_lng },
       })),
       // Copias simples: las filas de SQLite no son objetos comunes.
       creditCards: cards.map((c) => ({ ...c, archived: bool(c.archived) })),
@@ -180,11 +181,11 @@ export const sqliteBackupRepository = (db: Db): BackupRepository => ({
     const movs = new Map<number, number>();
     for (const m of d.movements) {
       movs.set(m.id, await insert(
-        `INSERT INTO movements (user_id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, created_at, card_id, installments, receipt, is_salary)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO movements (user_id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, created_at, card_id, installments, receipt, is_salary, place, place_lat, place_lng)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         m.type, m.amountCents, m.date, m.categoryId === null ? null : mapped(cats, m.categoryId), m.description, m.paymentMethod,
         m.necessity, m.notes, m.fixedOccurrenceId === null ? null : mapped(occs, m.fixedOccurrenceId), m.createdAt,
-        m.cardId === null ? null : mapped(cards, m.cardId), m.installments, m.receipt, m.isSalary === null ? null : int(m.isSalary)));
+        m.cardId === null ? null : mapped(cards, m.cardId), m.installments, m.receipt, m.isSalary === null ? null : int(m.isSalary), m.place, m.placeAt?.lat ?? null, m.placeAt?.lng ?? null));
     }
     for (const o of d.fixedOccurrences) {
       if (o.paidDate === null) continue;

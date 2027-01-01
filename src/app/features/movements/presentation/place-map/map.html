@@ -1,0 +1,176 @@
+<!doctype html>
+<!-- El mapa para elegir un lugar. `node scripts/build-map.mjs` lo une con MapLibre y la fuente en map-page.json: la app no baja código. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Solo puede hablar con OpenFreeMap. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src https://tiles.openfreemap.org">
+<style>/*MAPLIBRE_CSS*/</style>
+<style>
+@font-face { font-family: Poppins; font-weight: 500; src: url(/*FONT*/) }
+html, body, #map { height: 100%; margin: 0 }
+body { overflow: hidden; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none }
+.pin { width: 56px; height: 68px; pointer-events: none }
+.pin-drop { width: 100%; height: 100%; transform-origin: 50% 100%; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .28)) }
+.pin-face { position: absolute; top: 0; left: 0; box-sizing: border-box; width: 56px; height: 56px; border-radius: 50%; border: 3px solid var(--ring); background: var(--primary) center / cover; display: grid; place-items: center; color: var(--on-primary) }
+.pin-tip { position: absolute; left: 20px; top: 50px; width: 16px; height: 16px; border-radius: 0 0 4px 0; background: var(--ring); transform: rotate(45deg) }
+.maplibregl-ctrl-attrib { font: 500 11px/1.5 Poppins, sans-serif; background: var(--surface) !important; color: var(--muted); padding: 2px 8px }
+.maplibregl-ctrl-attrib a { color: var(--text) }
+</style>
+</head>
+<body>
+<div id="map" role="application"></div>
+<script>/*MAPLIBRE_JS*/</script>
+<script>
+const CONFIG = /*CONFIG*/null;
+const { colors: c, start, pin, photo, texts, lang, reduce } = CONFIG;
+const send = (message) => window.ReactNativeWebView?.postMessage(JSON.stringify(message));
+const root = document.documentElement;
+root.lang = lang;
+for (const [name, value] of [['ring', c.ring], ['primary', c.primary], ['on-primary', c.onPrimary], ['surface', c.surface], ['muted', c.muted], ['text', c.text]]) root.style.setProperty(`--${name}`, value);
+document.getElementById('map').setAttribute('aria-label', texts.map);
+
+const NAME = ['coalesce', ['get', `name:${lang}`], ['get', 'name']];
+const FONT = ['Poppins'];
+const isClass = (...names) => ['match', ['get', 'class'], names, true, false];
+const grow = (...stops) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops];
+const road = (id, classes, color, width, minzoom) => ({ id, type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom, filter: isClass(...classes), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': width } });
+const MAJOR = ['primary', 'secondary', 'tertiary'];
+const FAST = ['motorway', 'trunk'];
+const text = (color, halo = c.land) => ({ 'text-color': color, 'text-halo-color': halo, 'text-halo-width': 1.5 });
+
+/** Sin `glyphs`: MapLibre dibuja las letras con la fuente de la página. */
+const style = {
+  version: 8,
+  sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
+  layers: [
+    { id: 'land', type: 'background', paint: { 'background-color': c.land } },
+    { id: 'green', type: 'fill', source: 'omt', 'source-layer': 'landcover', filter: isClass('grass', 'wood'), paint: { 'fill-color': c.park } },
+    { id: 'park', type: 'fill', source: 'omt', 'source-layer': 'park', paint: { 'fill-color': c.park } },
+    { id: 'pitch', type: 'fill', source: 'omt', 'source-layer': 'landuse', filter: isClass('pitch', 'cemetery', 'stadium'), paint: { 'fill-color': c.park } },
+    { id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water', paint: { 'fill-color': c.water } },
+    { id: 'river', type: 'line', source: 'omt', 'source-layer': 'waterway', paint: { 'line-color': c.water, 'line-width': grow(10, 0.6, 18, 6) } },
+    { id: 'building', type: 'fill', source: 'omt', 'source-layer': 'building', minzoom: 14.5, paint: { 'fill-color': c.building } },
+    road('path', ['path', 'pedestrian'], c.minor, grow(15, 0.8, 19, 4), 15),
+    road('minor', ['minor', 'service', 'track'], c.minor, grow(12, 0.5, 15, 3, 19, 16), 12),
+    road('major-edge', MAJOR, c.roadEdge, grow(8, 0.8, 14, 6, 19, 26), 8),
+    road('major', MAJOR, c.major, grow(8, 0.4, 14, 4.5, 19, 23), 8),
+    road('fast-edge', FAST, c.roadEdge, grow(5, 1, 14, 8, 19, 30), 5),
+    road('fast', FAST, c.fast, grow(5, 0.6, 14, 6, 19, 26), 5),
+    { id: 'rail', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 13, filter: isClass('rail', 'transit'), paint: { 'line-color': c.roadEdge, 'line-width': 1.5, 'line-dasharray': [3, 2] } },
+    { id: 'border', type: 'line', source: 'omt', 'source-layer': 'boundary', filter: ['<=', ['get', 'admin_level'], 4], paint: { 'line-color': c.muted, 'line-width': 1, 'line-opacity': 0.5, 'line-dasharray': [4, 3] } },
+    { id: 'sea', type: 'symbol', source: 'omt', 'source-layer': 'water_name', layout: { 'text-field': NAME, 'text-font': FONT, 'text-size': 12, 'text-max-width': 7 }, paint: text(c.waterText, c.water) },
+    { id: 'shop-dot', type: 'circle', source: 'omt', 'source-layer': 'poi', minzoom: 14.5, paint: { 'circle-color': c.primary, 'circle-radius': grow(14.5, 2.5, 18, 5), 'circle-stroke-color': c.land, 'circle-stroke-width': 1.5 } },
+    { id: 'shop', type: 'symbol', source: 'omt', 'source-layer': 'poi', minzoom: 15.5, layout: { 'text-field': NAME, 'text-font': FONT, 'text-size': 12, 'text-max-width': 8, 'text-anchor': 'top', 'text-offset': [0, 0.55], 'symbol-sort-key': ['get', 'rank'] }, paint: text(c.text) },
+    // Después de los locales: en MapLibre, lo de arriba elige sitio primero.
+    { id: 'street', type: 'symbol', source: 'omt', 'source-layer': 'transportation_name', minzoom: 13, filter: ['step', ['zoom'], isClass(...FAST, ...MAJOR), 15, true], layout: { 'symbol-placement': 'line', 'text-field': NAME, 'text-font': FONT, 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10.5, 18, 13] }, paint: text(c.muted) },
+    { id: 'zone', type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom: 10, maxzoom: 16, filter: isClass('suburb', 'quarter', 'neighbourhood', 'village', 'hamlet'), layout: { 'text-field': NAME, 'text-font': FONT, 'text-size': 13, 'text-max-width': 7, 'symbol-sort-key': ['get', 'rank'] }, paint: text(c.muted) },
+    { id: 'city', type: 'symbol', source: 'omt', 'source-layer': 'place', maxzoom: 13, filter: isClass('city', 'town', 'country', 'state'), layout: { 'text-field': NAME, 'text-font': FONT, 'text-size': ['interpolate', ['linear'], ['zoom'], 3, 12, 12, 20], 'text-max-width': 7, 'symbol-sort-key': ['get', 'rank'] }, paint: text(c.text) },
+  ],
+};
+// Sin paradas, entradas ni estacionamientos: ahí no se gasta, y taparían los locales.
+const NOT_A_SHOP = ['bus', 'entrance', 'gate', 'parking', 'bicycle_parking', 'toilets', 'swimming_pool', 'pitch', 'bollard', 'waste_basket', 'recycling'];
+for (const layer of style.layers) if (layer['source-layer'] === 'poi') layer.filter = ['all', ['has', 'name'], ['!', ['match', ['get', 'class'], NOT_A_SHOP, true, false]]];
+
+let map;
+let marker;
+const SHOP = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5.06 3C4.63 3 4.22 3.14 3.84 3.42C3.46 3.7 3.24 4.06 3.14 4.5L2.11 8.91C1.86 10 2.06 10.92 2.69 11.73C2.81 11.85 2.93 11.97 3.04 12.07C3.63 12.64 4.28 13 5.22 13C6.16 13 6.91 12.59 7.47 12.05C8.1 12.67 8.86 13 9.8 13C10.64 13 11.44 12.63 12 12.07C12.68 12.7 13.45 13 14.3 13C15.17 13 15.91 12.67 16.54 12.05C17.11 12.62 17.86 13 18.81 13C19.76 13 20.43 12.65 21 12.06C21.09 11.97 21.18 11.87 21.28 11.77C21.94 10.95 22.14 10 21.89 8.91L20.86 4.5C20.73 4.06 20.5 3.7 20.13 3.42C19.77 3.14 19.38 3 18.94 3ZM3 14.03V19C3 20.11 3.9 21 5 21H19C20.11 21 21 20.11 21 19V14.05C20.45 14.63 19.75 15 18.79 15C17.95 15 17.18 14.67 16.55 14.05C16 14.6 15.2 15 14.3 15C13.43 15 12.67 14.72 12.05 14.05C11.5 14.63 10.72 15 9.8 15C8.86 15 8.06 14.63 7.5 14.05C6.88 14.71 6.14 15 5.22 15C4.28 15 3.53 14.66 3 14.03Z"/></svg>';
+
+const drop = (at, animated) => {
+  marker?.remove();
+  const el = document.createElement('div');
+  el.className = 'pin';
+  el.innerHTML = `<div class="pin-drop"><div class="pin-tip"></div><div class="pin-face">${photo ? '' : SHOP}</div></div>`;
+  if (photo) el.querySelector('.pin-face').style.backgroundImage = `url("${photo}")`;
+  marker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(at).addTo(map);
+  if (!animated) return;
+  // Cae, se aplasta un poco al tocar el suelo y rebota una vez.
+  el.firstChild.animate(
+    reduce
+      ? [{ opacity: 0 }, { opacity: 1 }]
+      : [
+          { transform: 'translateY(-160px)', opacity: 0, easing: 'cubic-bezier(.55, 0, .9, .6)' },
+          { transform: 'none', opacity: 1, offset: 0.5, easing: 'ease-out' },
+          { transform: 'scale(1.12, .86)', offset: 0.6, easing: 'ease-out' },
+          { transform: 'translateY(-18px)', offset: 0.78, easing: 'ease-in' },
+          { transform: 'none' },
+        ],
+    { duration: reduce ? 160 : 620 },
+  );
+};
+
+const meters = (a, b) => new maplibregl.LngLat(...a).distanceTo(new maplibregl.LngLat(...b));
+/** La calle con nombre más cercana, hasta 80 m. Una ciclovía o un sendero no son una dirección. */
+const streetNear = ({ lng, lat }) => {
+  const k = Math.cos((lat * Math.PI) / 180);
+  let best = null;
+  let bestAt = Infinity;
+  for (const f of map.querySourceFeatures('omt', { sourceLayer: 'transportation_name' })) {
+    const name = f.properties[`name:${lang}`] ?? f.properties.name;
+    if (!name || f.properties.class === 'path') continue;
+    for (const line of f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []) {
+      for (let i = 1; i < line.length; i += 1) {
+        const [x, y] = [(line[i - 1][0] - lng) * k, line[i - 1][1] - lat];
+        const [dx, dy] = [(line[i][0] - line[i - 1][0]) * k, line[i][1] - line[i - 1][1]];
+        const u = Math.max(0, Math.min(1, -(x * dx + y * dy) / (dx * dx + dy * dy || 1)));
+        const d = Math.hypot(x + u * dx, y + u * dy);
+        if (d < bestAt) [best, bestAt] = [name, d];
+      }
+    }
+  }
+  return best && meters([lng, lat], [lng, lat + bestAt]) <= 80 ? best : '';
+};
+
+const choose = (at, name) => {
+  drop(at, true);
+  send({ type: 'place', name, street: streetNear(at), lng: at.lng, lat: at.lat });
+};
+
+/** Un dedo no acierta a un punto de 5 px: vale el local más cercano dentro de 24. */
+const REACH = 24;
+const onTap = ({ point, lngLat }) => {
+  const found = map.queryRenderedFeatures([[point.x - REACH, point.y - REACH], [point.x + REACH, point.y + REACH]], { layers: ['shop', 'shop-dot'] });
+  const away = (f) => {
+    const p = map.project(f.geometry.coordinates);
+    return Math.hypot(p.x - point.x, p.y - point.y);
+  };
+  const exact = map.queryRenderedFeatures(point, { layers: ['shop'] })[0];
+  const shop = exact ?? found.sort((a, b) => away(a) - away(b))[0];
+  if (!shop) return choose(lngLat, '');
+  const [lng, lat] = shop.geometry.coordinates;
+  choose(new maplibregl.LngLat(lng, lat), shop.properties[`name:${lang}`] ?? shop.properties.name);
+};
+
+const open = () => {
+  map = new maplibregl.Map({
+    container: 'map',
+    style,
+    center: [start.lng, start.lat],
+    zoom: start.zoom,
+    maxZoom: 19,
+    dragRotate: false,
+    pitchWithRotate: false,
+    touchPitch: false,
+    attributionControl: { compact: false },
+    fadeDuration: reduce ? 0 : 200,
+  });
+  map.touchZoomRotate.disableRotation();
+  let ready = false;
+  map.once('load', () => {
+    ready = true;
+    send({ type: 'ready' });
+    if (pin) drop(pin, false);
+  });
+  // Una parte que falla al moverse no tapa lo que ya se ve.
+  map.on('error', () => !ready && send({ type: 'error' }));
+  map.on('click', onTap);
+  // Al abrirse la tarjeta el mapa se acorta: el punto elegido sigue a la vista.
+  map.on('resize', () => marker && map.easeTo({ center: marker.getLngLat(), duration: reduce ? 0 : 240 }));
+};
+
+// Las letras se dibujan una vez: primero la fuente, o saldrían con otra.
+document.fonts.load('500 16px Poppins').then(open, open).catch(() => send({ type: 'error' }));
+</script>
+</body>
+</html>

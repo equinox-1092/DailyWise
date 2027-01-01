@@ -3,11 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Category } from '@/app/features/categories/domain/category';
-import { CategoryChips } from '@/app/features/categories/presentation/CategoryChips';
+import { CategoryDiscs } from '@/app/features/categories/presentation/CategoryDiscs';
 import type { PendingItem } from '@/app/features/detections/application/detections';
 import { missingFields, type PendingDraft } from '@/app/features/detections/domain/pending-movement';
 import type { Movement, MovementType } from '@/app/features/movements/domain/movement';
-import { MovementDetails, NecessityRow } from '@/app/features/movements/presentation/movement-details';
+import { hasExtras, MovementDetails, NecessityRow } from '@/app/features/movements/presentation/movement-details';
+import { TypeSwitch } from '@/app/features/movements/presentation/type-switch';
 import { SimilarSheet } from '@/app/features/movements/presentation/SimilarSheet';
 import { useUserId } from '@/app/main/session/app-store';
 import { useContainer, useToday } from '@/app/main/session/container-context';
@@ -19,7 +20,7 @@ import { CloseHeader } from '@/app/shared/presentation/components/BackHeader';
 import { BigAmount } from '@/app/shared/presentation/components/day-ring';
 import { ErrorText, Notice } from '@/app/shared/presentation/components/feedback';
 import { Choice } from '@/app/shared/presentation/components/inputs';
-import { AppText, Button, IconButton, ListRow, Press, Screen } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button, Press, Screen } from '@/app/shared/presentation/components/primitives';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
@@ -57,6 +58,7 @@ export const CompleteScreen = () => {
         if (!alive) return;
         setLoaded({ item, categories });
         setDraft(item.draft);
+        setShowDetails(hasExtras(item.draft));
       },
       // Pudo confirmarse o descartarse desde otra pantalla, o el aviso ya era viejo.
       (e: unknown) => alive && setError({ message: describeError(e) }),
@@ -119,7 +121,6 @@ export const CompleteScreen = () => {
     setAsking(false);
     const field = isDomainError(e) ? e.field : undefined;
     setError({ field, message: describeError(e) });
-    if (field === 'fecha' || field === 'cuotas') setShowDetails(true);
   };
   const drop = async () => {
     if (busy.current) return;
@@ -142,15 +143,6 @@ export const CompleteScreen = () => {
         <CloseHeader
           title={day === today ? `${source}, ${time}` : `${source}, ${longDate(day, today, 'short')}, ${time}`}
           onClose={goBack}
-          right={
-            draft.type && (
-              <IconButton
-                icon={isIncome ? 'cash-minus' : 'cash-plus'}
-                label={isIncome ? t('Cambiar a gasto') : t('Cambiar a ingreso')}
-                onPress={() => patch({ type: isIncome ? 'GASTO' : 'INGRESO' })}
-              />
-            )
-          }
         />
       }
       edges={['top', 'bottom']}
@@ -185,6 +177,7 @@ export const CompleteScreen = () => {
         </AppText>
       </Press>
       <ErrorText text={error?.field === 'monto' ? error.message : undefined} />
+      {draft.type && <TypeSwitch value={draft.type} onChange={(type) => patch({ type })} />}
       {pending.possibleDuplicate && <Notice tone="warn" icon="content-copy" text={t('Hay otro del mismo monto con pocos minutos de diferencia. Revisa que no sea el mismo.')} />}
       {draft.type === null && (
         <View style={{ gap: space.sm }}>
@@ -202,14 +195,20 @@ export const CompleteScreen = () => {
       {!isIncome && (
         <Animated.View entering={FadeIn.duration(motion.base)} style={{ gap: space.md }}>
           <AppText variant="title">{t('¿En qué lo gastaste?')}</AppText>
-          <CategoryChips categories={loaded.categories} value={draft.categoryId} onChange={(categoryId) => patch({ categoryId })} />
-          <NecessityRow value={draft.necessity} onChange={(necessity) => patch({ necessity })} />
+          <CategoryDiscs categories={loaded.categories} value={draft.categoryId} onChange={(categoryId) => patch({ categoryId })} />
         </Animated.View>
       )}
-      <ListRow flush icon={showDetails ? 'chevron-up' : 'chevron-down'} title={showDetails ? t('Menos detalles') : t('Más detalles')} arrow={false} onPress={() => setShowDetails(!showDetails)} />
-      {showDetails && (
-        <MovementDetails value={draft} onChange={patch} today={today} amountCents={draft.amountCents} isExpense={!isIncome} dateError={error?.field === 'fecha' ? error.message : undefined} />
-      )}
+      <MovementDetails
+        value={draft}
+        onChange={patch}
+        today={today}
+        amountCents={draft.amountCents}
+        isExpense={!isIncome}
+        dateError={error?.field === 'fecha' ? error.message : undefined}
+        necessity={!isIncome && <NecessityRow marked value={draft.necessity} onChange={(necessity) => patch({ necessity })} />}
+        open={showDetails}
+        onOpen={() => setShowDetails(true)}
+      />
 
       <AmountSheet
         visible={typing}
