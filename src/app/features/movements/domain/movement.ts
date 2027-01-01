@@ -10,6 +10,14 @@ export type Necessity = 'NECESARIO' | 'OPCIONAL' | 'INNECESARIO';
 export const PAYMENT_METHODS: readonly PaymentMethod[] = ['EFECTIVO', 'YAPE_PLIN', 'DEBITO', 'CREDITO'];
 export const NECESSITIES: readonly Necessity[] = ['NECESARIO', 'OPCIONAL', 'INNECESARIO'];
 
+export interface GeoPoint {
+  lat: number;
+  lng: number;
+}
+
+export const isGeoPoint = (p: { lat: unknown; lng: unknown }): p is GeoPoint =>
+  typeof p.lat === 'number' && typeof p.lng === 'number' && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
+
 export interface Movement {
   id: number;
   userId: number;
@@ -18,7 +26,12 @@ export interface Movement {
   date: LocalDate;
   /** Obligatoria en gastos; opcional en ingresos. */
   categoryId: number | null;
+  /** Qué fue. La escribe el usuario. */
   description: string;
+  /** Dónde se gastó o quién pagó. Lo llenan el escaneo y los pagos detectados. */
+  place: string;
+  /** Dónde queda, si se eligió en el mapa. Solo gastos. */
+  placeAt: GeoPoint | null;
   paymentMethod: PaymentMethod;
   /** Solo gastos. */
   necessity: Necessity | null;
@@ -36,9 +49,12 @@ export interface Movement {
   createdAt: number;
 }
 
-type Optional = 'cardId' | 'installments' | 'receipt' | 'isSalary';
+type Optional = 'place' | 'placeAt' | 'cardId' | 'installments' | 'receipt' | 'isSalary';
 /** Sin los opcionales es un gasto sin tarjeta y sin foto. */
 export type MovementDraft = Omit<Movement, 'id' | 'userId' | 'createdAt' | Optional> & Partial<Pick<Movement, Optional>>;
+
+/** Cómo se nombra en una lista; vacío si solo queda su categoría. */
+export const titleOf = (m: Pick<Movement, 'description' | 'place'>): string => m.description || m.place;
 
 export const DESCRIPTION_MAX = 80;
 export const NOTES_MAX = 500;
@@ -56,11 +72,15 @@ export const validateMovement = (draft: MovementDraft, today: LocalDate): Moveme
 
   const description = draft.description.trim();
   const notes = draft.notes.trim();
+  const place = (draft.place ?? '').trim();
   if (description.length > DESCRIPTION_MAX) throw new DomainError('TEXTO_MUY_LARGO', 'descripcion');
+  const placeAt = place === '' ? null : (draft.placeAt ?? null);
+  if (placeAt && !isGeoPoint(placeAt)) throw new DomainError('OPCION_INVALIDA', 'lugar');
+  if (place.length > DESCRIPTION_MAX) throw new DomainError('TEXTO_MUY_LARGO', 'lugar');
   if (notes.length > NOTES_MAX) throw new DomainError('TEXTO_MUY_LARGO', 'notas');
 
   if (draft.type === 'INGRESO') {
-    return { ...draft, description, notes, necessity: null, fixedOccurrenceId: null, cardId: null, installments: 1, receipt: null, isSalary: draft.isSalary ?? null };
+    return { ...draft, description, place, placeAt: null, notes, necessity: null, fixedOccurrenceId: null, cardId: null, installments: 1, receipt: null, isSalary: draft.isSalary ?? null };
   }
   if (draft.categoryId === null) throw new DomainError('CATEGORIA_REQUERIDA', 'categoria');
   if (draft.necessity === null) throw new DomainError('NECESIDAD_REQUERIDA', 'necesidad');
@@ -71,5 +91,5 @@ export const validateMovement = (draft: MovementDraft, today: LocalDate): Moveme
   if (!Number.isInteger(installments) || installments < 1 || installments > INSTALLMENTS_MAX || installments > draft.amountCents) {
     throw new DomainError('CUOTAS_INVALIDAS', 'cuotas');
   }
-  return { ...draft, description, notes, cardId, installments, receipt: draft.receipt ?? null, isSalary: null };
+  return { ...draft, description, place, placeAt, notes, cardId, installments, receipt: draft.receipt ?? null, isSalary: null };
 };

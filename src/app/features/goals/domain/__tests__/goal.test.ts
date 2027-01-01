@@ -1,6 +1,19 @@
-import { estimateGoal, goalProgress, validateGoal } from '../goal';
+import { estimateGoal, goalProgress, mainGoal, validateGoal } from '../goal';
 
 describe('metas', () => {
+  it('la principal es la elegida; si no hay o se eliminó, la primera por cumplir', () => {
+    const done = { id: 1, estimate: { kind: 'LOGRADA' } } as const;
+    const laptop = { id: 2, estimate: { kind: 'SIN_RITMO' } } as const;
+    const trip = { id: 3, estimate: { kind: 'SIN_RITMO' } } as const;
+    const all = [done, laptop, trip];
+    expect(mainGoal(all, 3)).toBe(trip);
+    expect(mainGoal(all, 1)).toBe(done);
+    expect(mainGoal(all, undefined)).toBe(laptop);
+    expect(mainGoal(all, 99)).toBe(laptop);
+    expect(mainGoal([done], undefined)).toBe(done);
+    expect(mainGoal([], 3)).toBeUndefined();
+  });
+
   it('valida nombre y monto, sin duplicados', () => {
     expect(validateGoal({ name: '  Laptop ', targetCents: 250_000 }, [])).toEqual({ name: 'Laptop', targetCents: 250_000 });
     expect(() => validateGoal({ name: ' ', targetCents: 1 }, [])).toThrow('NOMBRE_REQUERIDO');

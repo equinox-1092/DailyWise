@@ -1,6 +1,6 @@
 import type { LocalDate, MonthKey } from '@/app/shared/domain/calendar';
 import type { Cents } from '@/app/shared/domain/money';
-import type { Movement, MovementDraft, MovementType, Necessity, PaymentMethod } from './movement';
+import type { GeoPoint, Movement, MovementDraft, MovementType, Necessity, PaymentMethod } from './movement';
 import type { MovementSearch } from './movement-search';
 
 export interface MovementCursor {
@@ -70,8 +70,10 @@ export interface MovementRepository {
   /** Gasto del día a día (sin pagos fijos) por fecha, solo días con gasto. */
   dailySpendBetween(userId: number, from: LocalDate, to: LocalDate): Promise<{ date: LocalDate; cents: Cents }[]>;
   lastExpenseDefaults(userId: number): Promise<{ categoryId: number; paymentMethod: PaymentMethod; cardId: number | null } | null>;
-  /** Lo elegido en el último gasto con cada descripción. Sin entrada si no hay ninguno. */
-  lastExpensesAs(userId: number, descriptions: readonly string[]): Promise<Map<string, LastExpense>>;
+  /** El último punto elegido en el mapa. */
+  lastPlaceAt(userId: number): Promise<GeoPoint | null>;
+  /** Lo elegido en el último gasto de cada lugar. Sin entrada si no hay ninguno. */
+  lastExpensesAt(userId: number, places: readonly string[]): Promise<Map<string, LastExpense>>;
   /** El último con el mismo tipo, monto y fecha. */
   findSimilar(userId: number, type: MovementType, amountCents: Cents, date: LocalDate): Promise<Movement | null>;
   hasAny(userId: number): Promise<boolean>;

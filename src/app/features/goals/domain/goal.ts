@@ -61,6 +61,10 @@ export const goalProgress = (g: Pick<Goal, 'savedCents' | 'targetCents'>): numbe
 
 export type GoalEstimate = { kind: 'LOGRADA' } | { kind: 'SIN_RITMO' } | { kind: 'MUY_LEJOS' } | { kind: 'FECHA'; date: LocalDate };
 
+/** La meta que va arriba: la que eligió la persona o, si no eligió o ya no está, la primera por cumplir. */
+export const mainGoal = <T extends { id: number; estimate: GoalEstimate }>(goals: readonly T[], chosenId: number | undefined): T | undefined =>
+  goals.find((g) => g.id === chosenId) ?? goals.find((g) => g.estimate.kind !== 'LOGRADA') ?? goals[0];
+
 /** Ritmo medido sobre los últimos 90 días de aportes, y nunca sobre menos de 30 (un solo aporte no es un ritmo). */
 const PACE_WINDOW_DAYS = 90;
 const MIN_PACE_DAYS = 30;

@@ -48,7 +48,7 @@ export const makeScan = ({ clock, reader, receipts, movements, categories, defau
       const [usual, cats, seen] = await Promise.all([
         defaults(userId),
         categories.list(userId),
-        isExpense && data.place ? movements.lastExpensesAs(userId, [data.place]) : new Map(),
+        isExpense && data.place ? movements.lastExpensesAt(userId, [data.place]) : new Map(),
       ]);
       const last = data.place ? seen.get(data.place) : undefined;
       const active = (id: number | null | undefined) => id != null && cats.some((x) => x.id === id);
@@ -70,7 +70,8 @@ export const makeScan = ({ clock, reader, receipts, movements, categories, defau
             amountCents: data.amountCents ?? 0,
             date: data.date ?? today,
             categoryId: known ? last.categoryId : active(usual.categoryId) ? usual.categoryId : (cats[0]?.id ?? null),
-            description: data.place ?? '',
+            description: '',
+            place: data.place ?? '',
             paymentMethod,
             cardId: await cardFor(userId, paymentMethod, last?.cardId ?? usual.cardId),
             installments: 1,

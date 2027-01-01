@@ -6,7 +6,7 @@ import { Choice } from '@/app/shared/presentation/components/inputs';
 import { AppText } from '@/app/shared/presentation/components/primitives';
 import { METHOD_LABEL } from './labels';
 
-const METHOD_ICON: Record<PaymentMethod, string> = {
+export const METHOD_ICON: Record<PaymentMethod, string> = {
   EFECTIVO: 'cash',
   YAPE_PLIN: 'cellphone',
   DEBITO: 'credit-card-outline',
