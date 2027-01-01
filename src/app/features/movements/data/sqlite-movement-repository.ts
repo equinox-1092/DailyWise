@@ -12,6 +12,9 @@ interface MovementRow {
   local_date: string;
   category_id: number | null;
   description: string;
+  place: string;
+  place_lat: number | null;
+  place_lng: number | null;
   payment_method: PaymentMethod;
   necessity: Necessity | null;
   notes: string;
@@ -24,7 +27,7 @@ interface MovementRow {
 }
 
 const COLUMNS =
-  'id, user_id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, card_id, installments, receipt, is_salary, created_at';
+  'id, user_id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, card_id, installments, receipt, is_salary, place, place_lat, place_lng, created_at';
 
 /** Igual que `foldText`: sin tildes y en minúsculas. */
 const folded = (column: string) =>
@@ -38,6 +41,8 @@ const toMovement = (r: MovementRow): Movement => ({
   date: r.local_date,
   categoryId: r.category_id,
   description: r.description,
+  place: r.place,
+  placeAt: r.place_lat === null || r.place_lng === null ? null : { lat: r.place_lat, lng: r.place_lng },
   paymentMethod: r.payment_method,
   necessity: r.necessity,
   notes: r.notes,
@@ -50,14 +55,20 @@ const toMovement = (r: MovementRow): Movement => ({
 });
 
 const draftParams = (d: MovementDraft) =>
-  [d.type, d.amountCents, d.date, d.categoryId, d.description, d.paymentMethod, d.necessity, d.notes, d.cardId ?? null, d.installments ?? 1, d.receipt ?? null, d.isSalary == null ? null : Number(d.isSalary)] as const;
+  [d.type, d.amountCents, d.date, d.categoryId, d.description, d.paymentMethod, d.necessity, d.notes, d.cardId ?? null, d.installments ?? 1, d.receipt ?? null, d.isSalary == null ? null : Number(d.isSalary), d.place ?? '', d.placeAt?.lat ?? null, d.placeAt?.lng ?? null] as const;
+
+/** El último gasto con ese nombre en `column`. Los de antes de tener lugar lo llevan en la descripción. */
+const lastNamed = (column: 'place' | 'description') =>
+  `SELECT * FROM (SELECT id, local_date FROM movements
+     WHERE user_id = ? AND type = 'GASTO' AND deleted_at IS NULL AND fixed_occurrence_id IS NULL AND ${column} = n.value COLLATE NOCASE
+     ORDER BY local_date DESC, id DESC LIMIT 1)`;
 
 export const sqliteMovementRepository = (db: Db): MovementRepository => ({
   async add(userId, draft, createdAt, requestId) {
     const result = await db.runAsync(
       `INSERT INTO movements (user_id, type, amount_cents, local_date, category_id, description, payment_method,
-         necessity, notes, card_id, installments, receipt, is_salary, fixed_occurrence_id, created_at, request_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+         necessity, notes, card_id, installments, receipt, is_salary, place, place_lat, place_lng, fixed_occurrence_id, created_at, request_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
       userId,
       ...draftParams(draft),
       draft.fixedOccurrenceId,
@@ -69,13 +80,13 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
       if (!saved) throw new Error('movimiento no guardado');
       return toMovement(saved);
     }
-    return { ...draft, cardId: draft.cardId ?? null, installments: draft.installments ?? 1, receipt: draft.receipt ?? null, isSalary: draft.isSalary ?? null, id: result.lastInsertRowId, userId, createdAt };
+    return { ...draft, place: draft.place ?? '', placeAt: draft.placeAt ?? null, cardId: draft.cardId ?? null, installments: draft.installments ?? 1, receipt: draft.receipt ?? null, isSalary: draft.isSalary ?? null, id: result.lastInsertRowId, userId, createdAt };
   },
 
   async update(userId, id, draft) {
     await db.runAsync(
       `UPDATE movements SET type = ?, amount_cents = ?, local_date = ?, category_id = ?, description = ?,
-         payment_method = ?, necessity = ?, notes = ?, card_id = ?, installments = ?, receipt = ?, is_salary = ?
+         payment_method = ?, necessity = ?, notes = ?, card_id = ?, installments = ?, receipt = ?, is_salary = ?, place = ?, place_lat = ?, place_lng = ?
        WHERE id = ? AND user_id = ?`,
       ...draftParams(draft),
       id,
@@ -123,8 +134,8 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
     }
     if (search) {
       const { text, categoryIds, amount } = search;
-      const matches = [`instr(${folded('description')}, ?) > 0`, `(notes <> '' AND instr(${folded('notes')}, ?) > 0)`];
-      params.push(text, text);
+      const matches = [`instr(${folded('description')}, ?) > 0`, `(place <> '' AND instr(${folded('place')}, ?) > 0)`, `(notes <> '' AND instr(${folded('notes')}, ?) > 0)`];
+      params.push(text, text, text);
       if (categoryIds.length) {
         matches.push(`category_id IN (${categoryIds.map(() => '?').join(', ')})`);
         params.push(...categoryIds);
@@ -214,16 +225,23 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
     return row ? { categoryId: row.category_id, paymentMethod: row.payment_method, cardId: row.card_id } : null;
   },
 
-  // Una sola consulta: cada descripción busca su último gasto por ix_mov_as.
-  async lastExpensesAs(userId, descriptions) {
-    if (descriptions.length === 0) return new Map();
+  async lastPlaceAt(userId) {
+    const row = await db.getFirstAsync<{ lat: number; lng: number }>(
+      'SELECT place_lat AS lat, place_lng AS lng FROM movements WHERE user_id = ? AND deleted_at IS NULL AND place_lat IS NOT NULL ORDER BY local_date DESC, id DESC LIMIT 1',
+      userId,
+    );
+    return row ?? null;
+  },
+
+  // Una sola consulta. Por separado y no con OR: así cada parte usa su índice (ix_mov_place, ix_mov_as) y no recorre todo.
+  async lastExpensesAt(userId, places) {
+    if (places.length === 0) return new Map();
     const rows = await db.getAllAsync<{ name: string; category_id: number; payment_method: PaymentMethod; card_id: number | null; necessity: Necessity }>(
       `SELECT n.value AS name, m.category_id, m.payment_method, m.card_id, m.necessity
        FROM json_each(?) n JOIN movements m ON m.id = (
-         SELECT id FROM movements
-         WHERE user_id = ? AND type = 'GASTO' AND deleted_at IS NULL AND fixed_occurrence_id IS NULL AND description = n.value COLLATE NOCASE
-         ORDER BY local_date DESC, id DESC LIMIT 1)`,
-      JSON.stringify([...new Set(descriptions)]),
+         SELECT id FROM (${lastNamed('place')} UNION ALL ${lastNamed('description')}) ORDER BY local_date DESC, id DESC LIMIT 1)`,
+      JSON.stringify([...new Set(places)]),
+      userId,
       userId,
     );
     return new Map(rows.map((r) => [r.name, { categoryId: r.category_id, paymentMethod: r.payment_method, cardId: r.card_id, necessity: r.necessity }]));

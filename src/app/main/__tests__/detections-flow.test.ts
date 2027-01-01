@@ -148,7 +148,7 @@ describe('confirmar y descartar', () => {
 
     const [{ pending, draft }] = await list();
     const { movement, undo } = await app.detections.confirm(ana.id, pending.id, { ...draft, categoryId: food.id, necessity: 'OPCIONAL' });
-    expect(movement).toMatchObject({ type: 'GASTO', amountCents: 1_500, description: 'Bodega Rosa', paymentMethod: 'YAPE_PLIN' });
+    expect(movement).toMatchObject({ type: 'GASTO', amountCents: 1_500, description: '', place: 'Bodega Rosa', paymentMethod: 'YAPE_PLIN' });
     expect((await app.movements.monthTotals(ana.id, '2026-12')).expenseCents).toBe(before.month.expenseCents + 1_500);
     expect(await list()).toEqual([]);
     expect(await app.db.getAllAsync('SELECT counterparty, reason, status FROM pending_movements')).toEqual([{ counterparty: null, reason: null, status: 'CONFIRMADO' }]);

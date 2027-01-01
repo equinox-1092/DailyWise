@@ -111,6 +111,10 @@ export const backupSchema = z.strictObject({
       receipt: photoName.nullable().default(null),
       // Desde la migración 011.
       isSalary: z.boolean().nullable().default(null),
+      // Desde la migración 013.
+      place: z.string().max(DESCRIPTION_MAX).default(''),
+      // Desde la migración 014.
+      placeAt: z.strictObject({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable().default(null),
     }),
   ),
   creditCards: rows(

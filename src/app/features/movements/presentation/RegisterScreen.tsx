@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, ScrollView, useWindowDimensions, View } from 'rea
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Category } from '@/app/features/categories/domain/category';
-import { CategoryChips } from '@/app/features/categories/presentation/CategoryChips';
+import { CategoryDiscs } from '@/app/features/categories/presentation/CategoryDiscs';
 import type { MovementType, Necessity } from '@/app/features/movements/domain/movement';
 import { t } from '@/app/shared/i18n';
 import { isDomainError } from '@/app/shared/domain/errors';
@@ -13,17 +13,18 @@ import { newRequestId } from '@/app/shared/domain/request-id';
 import { applyKey, KeypadPanel, TypedAmount, useKeypad } from '@/app/shared/presentation/components/amount-keypad';
 import { FirstTimeHint } from '@/app/main/session/shell-ui';
 import { CloseHeader } from '@/app/shared/presentation/components/BackHeader';
-import { AppText, Button, IconButton, ListRow, Row } from '@/app/shared/presentation/components/primitives';
+import { AppText, IconButton, ListGroup, ListRow, Press, RowMark } from '@/app/shared/presentation/components/primitives';
 import { ErrorText } from '@/app/shared/presentation/components/feedback';
-import { Checkbox } from '@/app/shared/presentation/components/inputs';
+import { ToggleRow } from '@/app/shared/presentation/components/controls';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { centsToInput } from '@/app/shared/presentation/format/format';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useContainer, useToday } from '@/app/main/session/container-context';
-import { motion, space, useTheme } from '@/app/shared/presentation/theme/tokens';
+import { motion, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/tokens';
 import { useGoBack } from '@/app/shared/presentation/use-go-back';
-import { type Details, MovementDetails, NecessityRow } from './movement-details';
+import { type Details, hasExtras, MovementDetails, NecessityRow } from './movement-details';
+import { TypeSwitch } from './type-switch';
 import { useAddMovement } from './use-add-movement';
 import { useDayNote } from './use-day-note';
 import { useRepeat } from './use-repeat';
@@ -55,13 +56,13 @@ export const RegisterScreen = () => {
   const [amount, setAmount] = useState(monto && parseAmountInput(monto) !== null ? monto : '');
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [necessity, setNecessity] = useState<Necessity>('NECESARIO');
-  const [details, setDetails] = useState<Details>({ date: today, paymentMethod: 'EFECTIVO', description: '', notes: '', cardId: null, installments: 1, receipt: recibo ?? null });
-  const [showDetails, setShowDetails] = useState(false);
+  const [details, setDetails] = useState<Details>({ date: today, paymentMethod: 'EFECTIVO', description: '', place: '', notes: '', cardId: null, installments: 1, receipt: recibo ?? null });
+  const [showDetails, setShowDetails] = useState(recibo !== undefined);
   const keypad = useKeypad();
-  const toggleDetails = () => {
+  const openDetails = () => {
     // Con el monto puesto, el teclado les deja el sitio.
-    if (!showDetails && amount) keypad.set(false);
-    setShowDetails(!showDetails);
+    if (amount) keypad.set(false);
+    setShowDetails(true);
   };
   // Si pasó la medianoche con la pantalla abierta, la fecha por defecto avanza; una elegida a mano se respeta.
   const [openedOn, setOpenedOn] = useState(today);
@@ -89,7 +90,8 @@ export const RegisterScreen = () => {
         setCategoryId(m.categoryId);
         setNecessity(m.necessity ?? 'NECESARIO');
         setIsSalary(m.isSalary);
-        setDetails({ date: m.date, paymentMethod: m.paymentMethod, description: m.description, notes: m.notes, cardId: m.cardId, installments: m.installments, receipt: m.receipt });
+        setShowDetails(hasExtras(m));
+        setDetails({ date: m.date, paymentMethod: m.paymentMethod, description: m.description, place: m.place, placeAt: m.placeAt, notes: m.notes, cardId: m.cardId, installments: m.installments, receipt: m.receipt });
       }
       setReady(true);
     };
@@ -120,7 +122,6 @@ export const RegisterScreen = () => {
 
   const fail = (e: unknown) => {
     setError({ field: isDomainError(e) ? e.field : undefined, message: describeError(e) });
-    if (isDomainError(e) && (e.field === 'fecha' || e.field === 'cuotas')) setShowDetails(true);
     if (isDomainError(e) && e.field === 'monto') keypad.set(true);
   };
 
@@ -143,36 +144,31 @@ export const RegisterScreen = () => {
 
   const isExpense = type === 'GASTO';
   const over = editingId === null && note.over;
-  const title = editingId ? t('Editar') : isExpense ? t('Gasto') : t('Ingreso');
-  const switchType = (
-    <IconButton
-      icon={isExpense ? 'cash-plus' : 'cash-minus'}
-      label={isExpense ? t('Cambiar a ingreso') : t('Cambiar a gasto')}
-      onPress={() => {
-        setType(isExpense ? 'INGRESO' : 'GASTO');
-        setError(null);
-      }}
-    />
-  );
-
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior="padding">
       <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1 }}>
         <CloseHeader
-          title={title}
+          title={
+            <TypeSwitch
+              value={type}
+              onChange={(next) => {
+                setType(next);
+                setError(null);
+              }}
+            />
+          }
           onClose={close}
           right={
-            editingId ? (
-              <Row gap={0}>
-                {switchType}
-                <IconButton icon="trash-can-outline" label={t('Eliminar')} color={c.bad} onPress={remove} />
-              </Row>
+            editingId === null ? (
+              <Press accessibilityLabel={t('Escanear boleta o captura')} onPress={() => router.replace('/escanear')} style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+                <RowMark on icon="line-scan" />
+              </Press>
             ) : (
-              switchType
+              <IconButton icon="trash-can-outline" label={t('Eliminar')} color={c.bad} onPress={remove} />
             )
           }
         />
-        <ScrollView contentContainerStyle={{ paddingHorizontal: space.page, paddingBottom: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={{ paddingHorizontal: space.page, paddingBottom: space.xl, gap: space.md }} keyboardShouldPersistTaps="handled">
           <View style={{ alignItems: 'center', paddingVertical: space.sm, gap: space.xs }}>
             <TypedAmount typed={amount} width={width - 2 * space.page} keypad={keypad} />
             {/* Siempre ocupa su línea: al llegar el dato nada salta. Al editar no se dice: el monto anterior ya está descontado. */}
@@ -184,16 +180,10 @@ export const RegisterScreen = () => {
           {ready && isExpense && (
             <Animated.View entering={FadeIn.duration(motion.base)} style={{ gap: space.sm }}>
               <FirstTimeHint hintKey="registrar" text={t('Usamos tu última categoría. Escribe el monto y guarda.')} />
-              <CategoryChips categories={categories} value={categoryId} onChange={setCategoryId} short />
+              <CategoryDiscs categories={categories} value={categoryId} onChange={setCategoryId} />
             </Animated.View>
           )}
-          {askSalary && <Checkbox label={t('Es mi sueldo')} checked={salaryChecked} onChange={setIsSalary} />}
-          <View>
-            {editingId === null && <ListRow flush icon="line-scan" title={t('Escanear boleta o captura')} onPress={() => router.replace('/escanear')} />}
-            {ready && isExpense && <NecessityRow value={necessity} onChange={setNecessity} />}
-            <ListRow flush icon={showDetails ? 'chevron-up' : 'chevron-down'} title={showDetails ? t('Menos detalles') : t('Más detalles')} arrow={false} onPress={toggleDetails} />
-          </View>
-          {showDetails && (
+          {ready && (
             <MovementDetails
               value={details}
               onChange={(p) => setDetails((d) => ({ ...d, ...p }))}
@@ -201,24 +191,33 @@ export const RegisterScreen = () => {
               amountCents={cents}
               isExpense={isExpense}
               dateError={error?.field === 'fecha' ? error.message : undefined}
+              lead={askSalary && <ToggleRow marked icon="briefcase-outline" title={t('Es mi sueldo')} value={salaryChecked} onChange={setIsSalary} />}
+              necessity={isExpense && <NecessityRow marked value={necessity} onChange={setNecessity} />}
+              open={showDetails}
+              onOpen={openDetails}
             />
           )}
+          {canRepeat && editingId !== null && (
+            <ListGroup marked>
+              <ListRow filled icon="repeat" title={t('Repetir hoy')} arrow={false} onPress={() => void repeat(editingId, requestId).then((done) => done && close())} />
+            </ListGroup>
+          )}
         </ScrollView>
+        {/* Lo que sigue debajo se disuelve en vez de cortarse. */}
+        <View pointerEvents="none" style={{ height: space.xl, marginTop: -space.xl, backgroundImage: `linear-gradient(to top, ${c.bg} 0%, ${c.bg}00 100%)` }} />
         <View style={{ paddingHorizontal: space.page, paddingVertical: space.sm, gap: space.md }}>
           {error?.field !== 'monto' && <ErrorText text={error?.message} />}
-          <KeypadPanel
-            keypad={keypad}
-            onKey={(k) => {
-              setAmount((a) => applyKey(a, k));
-              setError(null);
-            }}
-          />
-          <View style={{ gap: space.xs }}>
-            <SaveButton label={editingId ? t('Guardar cambios') : t('Guardar')} icon="check" disabled={!ready} save={save} onSaved={close} onError={fail} />
-            {canRepeat && editingId !== null && (
-              <Button label={t('Repetir hoy')} icon="repeat" kind="ghost" onPress={() => void repeat(editingId, requestId).then((done) => done && close())} />
-            )}
-          </View>
+          {/* Con los detalles abiertos abajo queda solo Guardar; tocar el monto devuelve el teclado. */}
+          {(keypad.open || !showDetails) && (
+            <KeypadPanel
+              keypad={keypad}
+              onKey={(k) => {
+                setAmount((a) => applyKey(a, k));
+                setError(null);
+              }}
+            />
+          )}
+          <SaveButton label={editingId ? t('Guardar cambios') : t('Guardar')} icon="check" disabled={!ready} save={save} onSaved={close} onError={fail} />
         </View>
       </SafeAreaView>
     </KeyboardAvoidingView>

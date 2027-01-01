@@ -12,6 +12,7 @@ import { DESCRIPTION_MAX, type Movement, type MovementDraft } from '@/app/featur
 import { METHOD_LABEL } from '@/app/features/movements/presentation/labels';
 import { MethodPicker } from '@/app/features/movements/presentation/method-picker';
 import { NecessityRow } from '@/app/features/movements/presentation/movement-details';
+import { PlaceField } from '@/app/features/movements/presentation/place-field';
 import { SimilarSheet } from '@/app/features/movements/presentation/SimilarSheet';
 import { useAddMovement } from '@/app/features/movements/presentation/use-add-movement';
 import { useDayNote } from '@/app/features/movements/presentation/use-day-note';
@@ -40,7 +41,7 @@ import { useGoBack } from '@/app/shared/presentation/use-go-back';
 import { ReceiptPhoto, SamplePaper, Viewfinder } from './scan-art';
 
 type Step = 'inicio' | 'leyendo' | 'elegir' | 'revisar' | 'falla';
-type Editing = 'monto' | Doubt | null;
+type Editing = 'monto' | 'descripcion' | Doubt | null;
 
 const KIND: Record<AmountKind, string> = { TOTAL: 'Total', SUBTOTAL: 'Subtotal', IGV: msg('IGV'), OTRO: msg('Otro monto') };
 /** Lo que se ven los datos cayendo en su fila antes de pasar a revisar. */
@@ -270,7 +271,15 @@ export const ScanScreen = () => {
 
       <AmountSheet visible={editing === 'monto'} value={draft?.amountCents || null} onClose={() => setEditing(null)} onPick={setAmount} />
       <Sheet visible={editing === 'lugar'} onClose={() => setEditing(null)} title={isExpense ? t('¿Dónde fue?') : t('¿Quién te pagó?')}>
-        <TextField label={isExpense ? t('Lugar') : t('Nombre')} value={draft?.description ?? ''} onChangeText={(description) => patch({ description }, 'lugar')} maxLength={DESCRIPTION_MAX} autoFocus />
+        {isExpense ? (
+          <PlaceField label={t('Lugar')} place={draft?.place ?? ''} at={draft?.placeAt ?? null} receipt={draft?.receipt} onChange={(p) => patch(p, 'lugar')} autoFocus />
+        ) : (
+          <TextField label={t('Nombre')} value={draft?.place ?? ''} onChangeText={(place) => patch({ place }, 'lugar')} maxLength={DESCRIPTION_MAX} autoFocus />
+        )}
+        <Button label={t('Listo')} onPress={() => setEditing(null)} />
+      </Sheet>
+      <Sheet visible={editing === 'descripcion'} onClose={() => setEditing(null)} title={t('¿Qué compraste?')}>
+        <TextField label={t('Descripción (opcional)')} value={draft?.description ?? ''} onChangeText={(description) => patch({ description })} maxLength={DESCRIPTION_MAX} autoFocus />
         <Button label={t('Listo')} onPress={() => setEditing(null)} />
       </Sheet>
       <Sheet visible={editing === 'categoria'} onClose={() => setEditing(null)} title={t('¿En qué lo gastaste?')}>
@@ -334,7 +343,7 @@ const Reading = ({ draft, scan, categories, today }: { draft: MovementDraft | nu
   const none = t('No sale');
   const category = categoryOf(categories, draft?.categoryId ?? null);
   const rows: [string, string][] = [
-    [t('Lugar'), draft?.description || none],
+    [t('Lugar'), draft?.place || none],
     [t('Fecha'), scan?.data.date ? dayText(scan.data.date, today) : none],
     [t('Total'), draft ? formatMoney(draft.amountCents) : ''],
     ...(draft?.type === 'INGRESO' ? [] : [[t('Categoría'), category ? categoryLabel(category.name) : none] as [string, string]]),
@@ -417,12 +426,23 @@ const Review = ({
         {row(
           'lugar',
           isExpense ? 'storefront-outline' : 'account-outline',
-          draft.description || t('Sin nombre'),
+          draft.place || t('Sin nombre'),
           isExpense ? t('Lugar') : source ? t('Te pagó por {app}', { app: t(SOURCE[source].label) }) : t('Quién te pagó'),
           t('No sale en la foto, puedes escribirlo'),
         )}
+        {isExpense && (
+          <ListRow
+            icon="text-short"
+            title={draft.description || t('¿Qué compraste?')}
+            detail={draft.description ? t('Descripción') : t('Opcional')}
+            label={[draft.description || t('¿Qué compraste?'), t('Opcional'), t('Toca para cambiarlo')].join(', ')}
+            right={<Icon name="pencil-outline" size={20} color={c.textMuted} />}
+            arrow={false}
+            onPress={() => onEdit('descripcion')}
+          />
+        )}
         {isExpense && row('categoria', category?.icon ?? 'shape-outline', category ? categoryLabel(category.name) : t('Categoría'), scan?.known ? t('La misma de la última vez') : t('Categoría'), t('Es la última que usaste, confírmala'))}
-        {isExpense && <NecessityRow boxed value={draft.necessity} onChange={onNecessity} />}
+        {isExpense && <NecessityRow value={draft.necessity} onChange={onNecessity} />}
         {row('fecha', 'calendar-blank-outline', dayText(draft.date, today), t('Fecha'), t('No sale en la foto, confírmala'))}
         {row('metodo', 'cash', t(METHOD_LABEL[draft.paymentMethod]), isExpense ? t('Cómo pagaste') : t('Cómo lo recibiste'), t('No sale en la foto, confírmalo'))}
       </ListGroup>

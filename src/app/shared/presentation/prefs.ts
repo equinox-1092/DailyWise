@@ -30,6 +30,8 @@ export interface Prefs {
   bioLock: Record<number, boolean>;
   /** Foto de perfil por usuario: nombre del archivo. */
   photo: Record<number, string>;
+  /** Meta que eligió ver arriba en Metas, por usuario. */
+  mainGoal: Record<number, number>;
   /** Inicio muestra puntos en lugar de los montos. */
   hideAmounts: boolean;
 }
@@ -49,6 +51,7 @@ const DEFAULTS: Prefs = {
   medalSeen: {},
   bioLock: {},
   photo: {},
+  mainGoal: {},
   hideAmounts: false,
 };
 
@@ -82,8 +85,8 @@ export const setPrefs = (patch: Partial<Prefs>) => {
 /** Olvida lo de una cuenta borrada. SQLite puede dar su número a la siguiente, que heredaría sus avisos leídos y su racha. */
 export const forgetUser = (userId: number) => {
   const without = <T,>({ [userId]: _removed, ...rest }: Record<number, T>): Record<number, T> => rest;
-  const { lastBackup, readNotices, streakSeen, medalSeen, bioLock, photo } = usePrefs.getState();
-  setPrefs({ lastBackup: without(lastBackup), readNotices: without(readNotices), streakSeen: without(streakSeen), medalSeen: without(medalSeen), bioLock: without(bioLock), photo: without(photo), hasAccount: false });
+  const { lastBackup, readNotices, streakSeen, medalSeen, bioLock, photo, mainGoal } = usePrefs.getState();
+  setPrefs({ lastBackup: without(lastBackup), readNotices: without(readNotices), streakSeen: without(streakSeen), medalSeen: without(medalSeen), bioLock: without(bioLock), photo: without(photo), mainGoal: without(mainGoal), hasAccount: false });
 };
 
 /** El ajuste de la app o el del sistema. El hook de Reanimated solo conoce el del sistema. */

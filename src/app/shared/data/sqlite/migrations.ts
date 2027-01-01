@@ -343,4 +343,16 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE savings_carry ADD COLUMN waived_cents INTEGER NOT NULL DEFAULT 0 CHECK (waived_cents >= 0);
   ALTER TABLE savings_carry ADD COLUMN last_target_cents INTEGER;
   `,
+  // 013: el lugar tiene su propio dato. Antes, lo escaneado y lo detectado lo ponían en la descripción. Lo ya guardado no se
+  // mueve: no se sabe si lo escribió el usuario.
+  `
+  ALTER TABLE movements ADD COLUMN place TEXT NOT NULL DEFAULT '';
+  CREATE INDEX ix_mov_place ON movements (user_id, place COLLATE NOCASE, local_date DESC, id DESC)
+    WHERE type = 'GASTO' AND deleted_at IS NULL AND fixed_occurrence_id IS NULL;
+  `,
+  // 014: el punto del mapa donde se gastó. Solo si el usuario lo marcó.
+  `
+  ALTER TABLE movements ADD COLUMN place_lat REAL;
+  ALTER TABLE movements ADD COLUMN place_lng REAL;
+  `,
 ];

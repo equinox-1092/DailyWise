@@ -78,6 +78,9 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, car
     sweepReceipts,
 
     /** Valores por defecto para registrar en pocos toques: hoy y lo último usado. */
+    /** Dónde abrir el mapa: cerca de lo último que se marcó. */
+    lastPlaceAt: (userId: number) => movements.lastPlaceAt(userId),
+
     async defaults(userId: number): Promise<MovementDefaults> {
       const last = await movements.lastExpenseDefaults(userId);
       const paymentMethod = last?.paymentMethod ?? 'EFECTIVO';

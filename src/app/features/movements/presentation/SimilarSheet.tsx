@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Category } from '@/app/features/categories/domain/category';
 import { categoryLabel } from '@/app/features/categories/presentation/category-label';
-import type { Movement } from '@/app/features/movements/domain/movement';
+import { type Movement, titleOf } from '@/app/features/movements/domain/movement';
 import { t } from '@/app/shared/i18n';
 import { Sheet } from '@/app/shared/presentation/components/feedback';
 import { AppText, Button, ListGroup, ListRow } from '@/app/shared/presentation/components/primitives';
@@ -37,7 +37,7 @@ export const SimilarSheet = ({
         <ListGroup>
           <ListRow
             icon={similar.type === 'INGRESO' ? 'arrow-down' : (category?.icon ?? 'shape-outline')}
-            title={similar.description || (category ? categoryLabel(category.name) : similar.type === 'INGRESO' ? t('Ingreso') : t('Gasto'))}
+            title={titleOf(similar) || (category ? categoryLabel(category.name) : similar.type === 'INGRESO' ? t('Ingreso') : t('Gasto'))}
             detail={timeLabel(similar.createdAt)}
             value={formatMoney(similar.amountCents)}
           />

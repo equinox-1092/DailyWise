@@ -3,19 +3,19 @@ import { type MonthReport, monthReportHtml, movementsCsv } from '@/app/features/
 
 const m = (over: Partial<Movement>): Movement => ({
   id: 1, userId: 1, type: 'GASTO', amountCents: 123_450, date: '2026-12-05', categoryId: 1, description: '', paymentMethod: 'YAPE_PLIN',
-  necessity: 'OPCIONAL', notes: '', fixedOccurrenceId: null, cardId: null, installments: 1, receipt: null, isSalary: null, createdAt: 0, ...over,
+  necessity: 'OPCIONAL', notes: '', fixedOccurrenceId: null, cardId: null, installments: 1, receipt: null, isSalary: null, place: '', placeAt: null, createdAt: 0, ...over,
 });
 
 describe('CSV', () => {
   it('BOM, dd/mm/aaaa, monto sin miles, comillas dobladas y fórmulas neutralizadas', () => {
     const csv = movementsCsv(
-      [m({ description: 'Menú "ejecutivo", año', notes: '=HYPERLINK("x")' }), m({ id: 2, type: 'INGRESO', amountCents: 5, categoryId: null, necessity: null })],
+      [m({ description: 'Menú "ejecutivo", año', place: 'La Lucha', notes: '=HYPERLINK("x")' }), m({ id: 2, type: 'INGRESO', amountCents: 5, categoryId: null, necessity: null })],
       { 1: 'Comida' },
     );
     expect(csv.startsWith('﻿"Fecha"')).toBe(true);
     const [, first, second] = csv.slice(1).split('\r\n');
-    expect(first).toBe('05/12/2026,Gasto,1234.50,"Comida","Menú ""ejecutivo"", año","Yape/Plin","Opcional","\'=HYPERLINK(""x"")"');
-    expect(second).toBe('05/12/2026,Ingreso,0.05,"","","Yape/Plin","",""');
+    expect(first).toBe('05/12/2026,Gasto,1234.50,"Comida","Menú ""ejecutivo"", año","La Lucha","Yape/Plin","Opcional","\'=HYPERLINK(""x"")"');
+    expect(second).toBe('05/12/2026,Ingreso,0.05,"","","","Yape/Plin","",""');
   });
 });
 

@@ -1,6 +1,6 @@
 import { type LocalDate, type MonthKey, monthOf } from '@/app/shared/domain/calendar';
 import type { Cents } from '@/app/shared/domain/money';
-import type { Movement } from '@/app/features/movements/domain/movement';
+import { type Movement, titleOf } from '@/app/features/movements/domain/movement';
 import type { MonthTotals } from '@/app/features/movements/domain/movement-repository';
 import { METHOD_LABEL, NECESSITY_LABEL } from '@/app/features/movements/presentation/labels';
 import { getLang, t } from '@/app/shared/i18n';
@@ -14,7 +14,7 @@ const plainAmount = (cents: Cents) => `${cents < 0 ? '-' : ''}${Math.floor(Math.
 /** Texto entre comillas; una celda que empieza con = + - @ se neutraliza para que no se ejecute como fórmula. */
 const cell = (text: string) => `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
 
-const csvHeader = () => [t('Fecha'), t('Tipo'), t('Monto (S/)'), t('Categoría'), t('Descripción'), t('Método de pago'), t('Necesidad'), t('Notas')];
+const csvHeader = () => [t('Fecha'), t('Tipo'), t('Monto (S/)'), t('Categoría'), t('Descripción'), t('Lugar'), t('Método de pago'), t('Necesidad'), t('Notas')];
 
 /** CSV con BOM UTF-8 (para que Excel muestre ñ y tildes) y fin de línea CRLF. */
 export const movementsCsv = (movements: readonly Movement[], categoryNames: Record<number, string>): string => {
@@ -25,6 +25,7 @@ export const movementsCsv = (movements: readonly Movement[], categoryNames: Reco
       plainAmount(m.amountCents),
       cell(m.categoryId === null ? '' : (categoryNames[m.categoryId] ?? '')),
       cell(m.description),
+      cell(m.place),
       cell(t(METHOD_LABEL[m.paymentMethod])),
       cell(m.necessity ? t(NECESSITY_LABEL[m.necessity]) : ''),
       cell(m.notes),
@@ -102,7 +103,7 @@ export const monthReportHtml = ({ month, today, totals, movements, categoryNames
     const income = m.type === 'INGRESO';
     const category = income ? t('Ingreso') : name(m.categoryId);
     // Sin descripción, la categoría dice qué fue: una celda vacía parecería un error.
-    const title = m.description.trim() ? escapeHtml(m.description) : category;
+    const title = titleOf(m) ? escapeHtml(titleOf(m)) : category;
     const notes = m.notes.trim() ? `<div class="small muted">${escapeHtml(m.notes)}</div>` : '';
     return (
       `<tr><td class="words">${title}${notes}</td><td>${category}</td><td>${t(METHOD_LABEL[m.paymentMethod])}</td><td>${m.necessity ? t(NECESSITY_LABEL[m.necessity]) : ''}</td>` +

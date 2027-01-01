@@ -17,12 +17,17 @@ export const BackHeader = ({ title, right }: { title: string; right?: ReactNode 
 );
 
 /** Cabecera de lo que se abre encima para una sola tarea: cerrar, título al centro y, si hace falta, otra acción. */
-export const CloseHeader = ({ title, right, color, onClose }: { title: string; right?: ReactNode; color?: string; onClose: () => void }) => (
+/** `title`: texto, o un control que dice lo mismo (Gasto o Ingreso). */
+export const CloseHeader = ({ title, right, color, onClose }: { title: ReactNode; right?: ReactNode; color?: string; onClose: () => void }) => (
   <Row gap={space.xs} style={{ paddingHorizontal: space.sm, minHeight: 56 }}>
     <IconButton icon="close" label={t('Cerrar')} color={color} onPress={onClose} />
-    <AppText variant="title" color={color} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, textAlign: 'center' }}>
-      {title}
-    </AppText>
+    {typeof title === 'string' ? (
+      <AppText variant="title" color={color} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, textAlign: 'center' }}>
+        {title}
+      </AppText>
+    ) : (
+      <View style={{ flex: 1 }}>{title}</View>
+    )}
     {right ?? <View style={{ width: TOUCH }} />}
   </Row>
 );
