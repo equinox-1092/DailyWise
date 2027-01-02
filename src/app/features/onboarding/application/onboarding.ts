@@ -98,10 +98,11 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
   const today = () => limaToday(clock.now());
 
   const createCategoriesAndPayments = async (userId: number, draft: SetupDraft, date: LocalDate) => {
-    const suggested = setupSuggestions(draft, date).categoryBudgets;
+    const { categoryBudgets: suggested, assignable } = setupSuggestions(draft, date);
     if ((await categories.list(userId, true)).length === 0) {
-      for (const c of DEFAULT_CATEGORIES) {
-        const budget = draft.categoryEstimates?.[c.name] ?? suggested[c.name] ?? 0;
+      const budgets = DEFAULT_CATEGORIES.map((c) => ({ ...c, budget: draft.categoryEstimates?.[c.name] ?? suggested[c.name] ?? 0 }));
+      if (budgets.reduce((sum, c) => sum + c.budget, 0) > assignable.maxCents) throw new DomainError('PRESUPUESTO_EXCEDIDO', 'estimados');
+      for (const { budget, ...c } of budgets) {
         await categories.create(userId, { name: c.name, icon: c.icon, monthlyBudgetCents: budget });
       }
     }

@@ -32,7 +32,7 @@ import { makeInsights } from '@/app/features/insights/application/insights';
 import { makeBackup } from '@/app/features/backup/application/backup';
 import type { BackupCipher, FileSharer } from '@/app/features/backup/application/ports';
 import type { BackupRepository } from '@/app/features/backup/domain/backup-repository';
-import { addDays, limaToday, type LocalDate } from '@/app/shared/domain/calendar';
+import { addDays, limaToday, type LocalDate, monthOf } from '@/app/shared/domain/calendar';
 import { MIGRATIONS } from '@/app/shared/data/sqlite/migrations';
 import { makeStreaks } from '@/app/features/streaks/application/streaks';
 import type { StreakRepository } from '@/app/features/streaks/domain/streak-repository';
@@ -119,7 +119,15 @@ export const createServices = (deps: AppDeps) => {
     movements,
     detections,
     scan: makeScan({ ...deps, reader: deps.textReader, defaults: movements.defaults, cardFor: movements.cardFor }),
-    categoryCatalog: makeCategories(deps),
+    categoryCatalog: makeCategories({
+      ...deps,
+      budgetMoney: async (userId) => {
+        const { profile } = await deps.profiles.get(userId);
+        if (!profile) return null;
+        const [{ maxCents }, { byCategory }] = await Promise.all([budget.assignable(userId, profile), movements.monthTotals(userId, monthOf(budget.today()))]);
+        return { maxCents, byCategory };
+      },
+    }),
     fixedPayments: makeFixedPayments(deps),
     savings,
     // Rachas y metas usan el presupuesto y el saldo de budget a través de funciones, no de sus repositorios.

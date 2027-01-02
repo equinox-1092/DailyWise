@@ -41,7 +41,7 @@ describe('lo más que puede ser la meta', () => {
     const inputs = await c.app.budget.assignableInputs(c.id, c.profile);
     const lower = { ...c.profile, savings: { mode: 'MONTO' as const, value: 85_000 } };
     expect((await limit(c))! - 85_000).toBe(24_780);
-    expect(assignableMoney(lower, c.app.budget.today(), inputs).ownedCents).toBe(24_780);
+    expect(assignableMoney(lower, c.app.budget.today(), inputs).availableCents).toBe(24_780);
   });
 
   it('apartar no cambia el tope, y lo ahorrado de antes que se cuenta lo sube', async () => {
@@ -80,7 +80,7 @@ describe('dinero que se puede repartir', () => {
       fixedPayments: [],
       cushionCents: 0,
     });
-    expect(await money()).toMatchObject({ maxCents: 10_000, thisMonthCents: 10_000, expectedCents: 0 });
+    expect(await money()).toMatchObject({ maxCents: 10_000, availableCents: 10_000 });
     // Lo sugerido al empezar cabe en lo que hay, aunque el promedio al mes sea mayor.
     const limits = (await app.categoryCatalog.listCategories(id)).reduce((sum, c) => sum + c.monthlyBudgetCents, 0);
     expect(limits).toBe(10_000);
@@ -93,7 +93,7 @@ describe('dinero que se puede repartir', () => {
     const { app, id, profile, money } = await start({ ...draftA, fixedIncome: { ...draftA.fixedIncome, payDays: [1], nextPayDate: '2027-01-01' } });
     const { budget } = await app.budget.home(id, profile);
     const now = await money();
-    expect(now).toMatchObject({ maxCents: budget.freeCents, thisMonthCents: budget.freeCents, expectedCents: 0 });
+    expect(now).toMatchObject({ maxCents: budget.freeCents });
 
     // Pagar lo reservado y apartar el ahorro que toca no cambian lo repartible; ahorrar de más, sí.
     await app.movements.add(id, income(300_000, '2026-12-16'));
@@ -110,39 +110,30 @@ describe('dinero que se puede repartir', () => {
     expect(byCategory.map((x) => x.spentCents - x.fixedCents)).toEqual([0]);
   });
 
-  it('de un sueldo que llega el 30 solo cuentan sus 2 días de este mes', async () => {
+  it('un sueldo se reparte cuando llega, entero y no antes', async () => {
     const { app, id, money } = await start(plain);
-    // Del 30 de diciembre al 29 de enero hay 31 días.
-    const share = Math.floor((300_000 * 2) / 31);
-    expect(await money()).toMatchObject({ maxCents: 10_000 + share, thisMonthCents: 10_000 + share, expectedCents: share });
-    // Ya cobrado, todo existe, pero para este mes solo toca lo de sus días.
+    expect((await money()).maxCents).toBe(10_000);
     app.setDay('2026-12-30');
     await app.movements.add(id, income(300_000, '2026-12-30'));
-    expect(await money()).toMatchObject({ maxCents: 310_000, thisMonthCents: Math.floor((310_000 * 2) / 31), expectedCents: 0 });
+    expect((await money()).maxCents).toBe(310_000);
   });
 
   it('un sueldo por registrar no se reparte hasta que llega', async () => {
     const { app, id, money } = await start(plain);
     app.setDay('2026-12-30');
     const due = await money();
-    expect(due).toMatchObject({ maxCents: 10_000, expectedCents: 0, salaryDue: true });
+    expect(due).toMatchObject({ maxCents: 10_000, salaryDue: true });
     await app.movements.add(id, income(300_000, '2026-12-30'));
     expect(await money()).toMatchObject({ maxCents: 310_000, salaryDue: false });
   });
 
-  it('si falta dinero ahora, sale del próximo sueldo', async () => {
-    const { money } = await start({ ...plain, cushionCents: 40_000 });
-    expect(await money()).toMatchObject({ maxCents: Math.floor((270_000 * 2) / 31), thisMonthCents: Math.floor((270_000 * 2) / 31), expectedCents: Math.floor((270_000 * 2) / 31) });
-  });
-
-  it('la cuenta que se muestra siempre suma lo repartible, también si falta dinero', async () => {
+  it('la cuenta que se muestra siempre suma lo disponible, también si falta dinero', async () => {
     for (const cushionCents of [0, 5_000, 40_000]) {
       const { money } = await start({ ...plain, openingBalanceCents: 30_000, alreadySavedCents: 4_000, cushionCents });
-      const { parts: p, ownedCents, maxCents, expectedCents } = await money();
+      const { parts: p, availableCents, maxCents } = await money();
       expect(p).toMatchObject({ balanceCents: 30_000, savedCents: 4_000, cushionCents });
-      expect(p.balanceCents - p.savedCents - p.pendingSavingsCents - p.pendingPaymentsCents - p.cushionCents).toBe(ownedCents);
-      expect(expectedCents).toBeGreaterThan(0);
-      if (ownedCents >= 0) expect(ownedCents + expectedCents).toBe(maxCents);
+      expect(p.balanceCents - p.savedCents - p.pendingSavingsCents - p.pendingPaymentsCents - p.cushionCents).toBe(availableCents);
+      expect(maxCents).toBe(Math.max(0, availableCents));
     }
   });
 

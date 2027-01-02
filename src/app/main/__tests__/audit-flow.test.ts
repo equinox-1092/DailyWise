@@ -196,7 +196,7 @@ describe('ahorro', () => {
     const { app, id, profile, earn } = await start({ ...plain, openingBalanceCents: 0 });
     app.setDay('2026-12-28');
     await earn(300_000, '2026-12-28');
-    expect(await app.budget.assignable(id, profile)).toMatchObject({ maxCents: 300_000, expectedCents: 0 });
+    expect(await app.budget.assignable(id, profile)).toMatchObject({ maxCents: 300_000 });
   });
 });
 

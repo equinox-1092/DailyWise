@@ -1,4 +1,4 @@
-import { addDays, diffDays, endOfMonth, type LocalDate, monthOf } from '@/app/shared/domain/calendar';
+import { addDays, endOfMonth, type LocalDate, monthOf } from '@/app/shared/domain/calendar';
 import type { Cents } from '@/app/shared/domain/money';
 import { budgetWindow } from './budget-window';
 import { type FinancialProfile, nextPayDateAfter, payDatesBetween } from './financial-profile';
@@ -44,70 +44,43 @@ export interface AssignableInputs {
   pendingUntil: readonly Cents[];
 }
 
-/** La resta, línea por línea, para mostrarla: sin `expectedCents`, su resultado es lo que ya se tiene libre. */
+/** Cada monto de la resta, para mostrarla línea por línea. */
 export interface AssignableParts {
+  /** Saldo actual: ya sin lo gastado. */
   balanceCents: Cents;
+  /** Ahorro reservado = lo apartado + lo que falta apartar. */
   savedCents: Cents;
   pendingSavingsCents: Cents;
+  /** Pagos reservados: pagos fijos, tarjetas y deudas. */
   pendingPaymentsCents: Cents;
   cushionCents: Cents;
 }
 
 export interface Assignable {
-  /** Lo más que pueden sumar los límites: pasar de aquí es repartir dinero que no existe. */
+  /** Dinero disponible para el presupuesto. Negativo si lo reservado pasa del saldo. */
+  availableCents: Cents;
+  /** Lo mismo, sin bajar de 0: lo más que puede quedar por gastar entre todos los límites. */
   maxCents: Cents;
-  /** Lo que se puede gastar de aquí a fin de mes sin tocar los días del mes siguiente. */
-  thisMonthCents: Cents;
-  /** Parte de `maxCents` que todavía no se cobra. */
-  expectedCents: Cents;
-  /** Lo libre con lo que ya se tiene. Negativo si falta. */
-  ownedCents: Cents;
   /** Hay un sueldo por registrar: hasta entonces no se cuenta. */
   salaryDue: boolean;
   parts: AssignableParts;
 }
 
 /**
- * Dinero que se puede repartir entre las categorías este mes, con la misma resta que el monto del día:
- * disponible − ahorro − pagos fijos y deudas − colchón. De un sueldo que falta cobrar solo cuentan sus días de este mes.
+ * Dinero disponible para el presupuesto: saldo − ahorro − pagos − colchón, la misma resta que el monto del día. Solo cuenta
+ * lo que ya se tiene: un sueldo que falta cobrar se reparte cuando llega.
  */
-export const assignableMoney = (profile: FinancialProfile, today: LocalDate, inputs: AssignableInputs): Assignable => {
-  const { salary } = inputs;
-  const monthEnd = endOfMonth(monthOf(today));
-  const inMonth = (free: Cents, start: LocalDate, end: LocalDate): Cents => {
-    const days = Math.max(1, diffDays(start, end) + 1);
-    return Math.floor((Math.max(0, free) * Math.min(days, diffDays(start, monthEnd) + 1)) / days);
+export const assignableMoney = (profile: FinancialProfile, today: LocalDate, { balanceCents, savedCents, month, salary, pendingUntil }: AssignableInputs): Assignable => {
+  const pendingPaymentsCents = pendingUntil[0] ?? 0;
+  const beforeSavings = balanceCents - savedCents - pendingPaymentsCents - profile.cushionCents;
+  const pendingSavingsCents = reservable(settleMonth(profile, monthOf(today), month).pendingCents, beforeSavings);
+  const availableCents = beforeSavings - pendingSavingsCents;
+  return {
+    availableCents,
+    maxCents: Math.max(0, availableCents),
+    salaryDue: salary.dueOn !== null,
+    parts: { balanceCents, savedCents, pendingSavingsCents, pendingPaymentsCents, cushionCents: profile.cushionCents },
   };
-  const savingsAt = (incomeCents: Cents) => settleMonth(profile, monthOf(today), { ...inputs.month, incomeCents }).pendingCents;
-  const pay = profile.fixedIncome?.amountCents ?? 0;
-
-  let income = inputs.month.incomeCents;
-  const pendingNow = inputs.pendingUntil[0] ?? 0;
-  const availableCents = inputs.balanceCents - inputs.savedCents;
-  const beforeSavings = availableCents - pendingNow - profile.cushionCents;
-  const parts: AssignableParts = {
-    balanceCents: inputs.balanceCents,
-    savedCents: inputs.savedCents,
-    pendingSavingsCents: reservable(savingsAt(income), beforeSavings),
-    pendingPaymentsCents: pendingNow,
-    cushionCents: profile.cushionCents,
-  };
-  const ownedCents = beforeSavings - parts.pendingSavingsCents;
-  // El ahorro que ahora no se puede apartar saldrá del próximo sueldo.
-  let free = beforeSavings - savingsAt(income);
-  let maxCents = Math.max(0, ownedCents);
-  let thisMonthCents = inMonth(ownedCents, today, budgetWindow(profile, today, { ...salary, dueOn: null }).endDate);
-
-  payPeriodsLeft(profile, today, salary).forEach(({ start, end }, i) => {
-    const pending = (inputs.pendingUntil[i + 1] ?? 0) - (inputs.pendingUntil[i] ?? 0);
-    // Lo que falte ahora sale del próximo sueldo.
-    free = Math.min(0, free) + pay - (savingsAt(income + pay) - savingsAt(income)) - pending;
-    income += pay;
-    const share = inMonth(free, start, end);
-    maxCents += share;
-    thisMonthCents += share;
-  });
-  return { maxCents, thisMonthCents, expectedCents: Math.max(0, maxCents - Math.max(0, ownedCents)), ownedCents, salaryDue: salary.dueOn !== null, parts };
 };
 
 /**

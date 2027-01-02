@@ -153,9 +153,9 @@ describe('una sola cifra de ahorro por apartar', () => {
     app.setDay('2026-12-29');
     await spend(290_000, '2026-12-29');
     app.setDay('2027-01-02');
-    const { parts, ownedCents, maxCents } = await app.budget.assignable(id, profile);
+    const { parts, availableCents, maxCents } = await app.budget.assignable(id, profile);
     expect(parts.pendingSavingsCents).toBe((await home()).savings.pendingNowCents);
-    expect([ownedCents, maxCents]).toEqual([0, 0]);
+    expect([availableCents, maxCents]).toEqual([0, 0]);
   });
 });
 

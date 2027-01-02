@@ -138,13 +138,13 @@ describe('monto del día', () => {
   it('021: con el sueldo por registrar, los límites no reparten más de lo que hay', async () => {
     const { app, id, profile, home } = await start({ ...plain, openingBalanceCents: 300_000 }, '2026-12-30');
     const money = async () => app.budget.assignable(id, profile);
-    // La víspera, los días de enero del sueldo que viene se muestran aparte, como dinero por cobrar.
+    // La víspera, el sueldo que viene todavía no se reparte.
     app.setDay('2027-01-29');
-    expect(await money()).toMatchObject({ maxCents: 320_689, ownedCents: 300_000, expectedCents: 20_689, salaryDue: false });
+    expect(await money()).toMatchObject({ maxCents: 300_000, availableCents: 300_000, salaryDue: false });
     for (const day of ['2027-01-30', '2027-01-31', '2027-02-10']) {
       app.setDay(day);
       await home();
-      expect(await money()).toMatchObject({ maxCents: 300_000, expectedCents: 0, salaryDue: true });
+      expect(await money()).toMatchObject({ maxCents: 300_000, salaryDue: true });
     }
   });
 
