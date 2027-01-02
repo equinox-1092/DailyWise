@@ -30,6 +30,7 @@ const MESSAGES: Record<DomainErrorCode, string> = {
   AHORRO_MAYOR_INGRESO: msg('Es más que tu ingreso'),
   DIA_INVALIDO: msg('Elige un día válido.'),
   NO_ENCONTRADO: msg('No encontramos ese registro.'),
+  PRESUPUESTO_EXCEDIDO: msg('Tus límites pasarían del dinero que tienes disponible. Elige un monto menor o baja otro límite.'),
   SALDO_INSUFICIENTE: msg('No tienes ese monto. Prueba uno menor.'),
   GASTO_REGISTRADO: msg('Ya registraste un movimiento ese día.'),
   DIA_CERRADO: msg('Ese día ya cerró. Solo se puede marcar hoy o ayer.'),

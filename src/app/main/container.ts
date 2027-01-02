@@ -3,6 +3,7 @@ import { openDatabase } from '@/app/shared/data/sqlite/open-device-database';
 import { androidNotificationReader, sha256 } from '@/app/features/detections/data/android-notification-reader';
 import { sqliteDetectionRepository } from '@/app/features/detections/data/sqlite-detection-repository';
 import { argon2PasswordHasher } from '@/app/features/auth/data/argon2-password-hasher';
+import { sqliteAccountRepository } from '@/app/features/accounts/data/sqlite-account-repository';
 import { expoProfilePhotoStore } from '@/app/features/auth/data/expo-profile-photo-store';
 import { expoBiometrics } from '@/app/features/auth/data/expo-biometrics';
 import { secureAttemptStore } from '@/app/features/auth/data/secure-attempt-store';
@@ -56,6 +57,7 @@ const createContainer = async () => {
     fixedPayments: sqliteFixedPaymentRepository(db),
     cards: sqliteCardRepository(db),
     debts: sqliteDebtRepository(db),
+    accounts: sqliteAccountRepository(db),
     receipts: expoReceiptStore,
     profilePhotos: expoProfilePhotoStore,
     widget: androidDailyWidget,

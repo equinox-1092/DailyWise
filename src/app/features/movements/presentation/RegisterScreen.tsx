@@ -81,7 +81,7 @@ export const RegisterScreen = () => {
       if (editingId === null) {
         const d = await movements.defaults(userId);
         setCategoryId(d.categoryId && cats.some((x) => x.id === d.categoryId) ? d.categoryId : (cats[0]?.id ?? null));
-        setDetails((x) => ({ ...x, paymentMethod: d.paymentMethod, cardId: d.cardId }));
+        setDetails((x) => ({ ...x, paymentMethod: d.paymentMethod, cardId: d.cardId, accountId: d.accountId }));
       } else {
         const m = await movements.get(userId, editingId);
         setCanRepeat(m.fixedOccurrenceId === null);
@@ -91,7 +91,7 @@ export const RegisterScreen = () => {
         setNecessity(m.necessity ?? 'NECESARIO');
         setIsSalary(m.isSalary);
         setShowDetails(hasExtras(m));
-        setDetails({ date: m.date, paymentMethod: m.paymentMethod, description: m.description, place: m.place, placeAt: m.placeAt, notes: m.notes, cardId: m.cardId, installments: m.installments, receipt: m.receipt });
+        setDetails({ date: m.date, paymentMethod: m.paymentMethod, description: m.description, place: m.place, placeAt: m.placeAt, notes: m.notes, cardId: m.cardId, accountId: m.accountId, installments: m.installments, receipt: m.receipt });
       }
       setReady(true);
     };

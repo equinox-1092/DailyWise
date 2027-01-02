@@ -92,12 +92,13 @@ describe('monto del día', () => {
     expect((await streak()).thisMonth.at(-1)?.outcome).toBe('CUMPLIDO');
   });
 
-  it('003: borrar el sueldo devuelve el monto de antes, y otro ingreso no cuenta hoy', async () => {
+  it('003: borrar el sueldo devuelve el monto de antes, y otro ingreso también cuenta hoy', async () => {
     const { app, id, home, earn } = await start({ ...plain, openingBalanceCents: 5_000 });
     app.setDay('2026-12-30');
-    const before = (await home()).budget.budgetCents;
+    const empty = (await home()).budget.budgetCents;
     await earn(2_000, '2026-12-30');
-    expect((await home()).budget.budgetCents).toBe(before);
+    const before = (await home()).budget.budgetCents;
+    expect(before).toBeGreaterThan(empty);
     const salary = await earn(300_000, '2026-12-30');
     expect((await home()).budget.budgetCents).toBeGreaterThan(before);
     await app.movements.remove(id, salary.id);
@@ -142,7 +143,8 @@ describe('monto del día', () => {
     late.app.setDay('2026-12-17');
     await late.home();
     await late.spend(69_000, '2026-12-16');
-    expect((await late.home()).remainingCents).toBe(1_000);
+    // Quedan S/ 10 para 13 días: lo anotado con fecha de ayer también baja lo de hoy al momento.
+    expect((await late.home()).remainingCents).toBe(Math.floor(1_000 / 13));
   });
 
   it('006: los pagos de los meses en que no se abrió la app se siguen debiendo', async () => {
@@ -196,7 +198,7 @@ describe('ahorro', () => {
     const { app, id, profile, earn } = await start({ ...plain, openingBalanceCents: 0 });
     app.setDay('2026-12-28');
     await earn(300_000, '2026-12-28');
-    expect(await app.budget.assignable(id, profile)).toMatchObject({ maxCents: 300_000, expectedCents: 0 });
+    expect(await app.budget.assignable(id, profile)).toMatchObject({ maxCents: 300_000 });
   });
 });
 

@@ -2,6 +2,8 @@ import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
 import { endOfMonth, limaToday, startOfMonth } from '@/app/shared/domain/calendar';
 import { DomainError } from '@/app/shared/domain/errors';
 import { assertAmount, type Cents } from '@/app/shared/domain/money';
+import { assertAccount } from '@/app/features/accounts/application/assert-account';
+import type { AccountRepository } from '@/app/features/accounts/domain/account-repository';
 import { assertCategory } from '@/app/features/categories/application/assert-category';
 import { assertCard, pickCard } from '@/app/features/cards/application/pick-card';
 import type { CardRepository } from '@/app/features/cards/domain/card-repository';
@@ -22,6 +24,7 @@ export interface MovementDefaults {
   categoryId: number | null;
   paymentMethod: PaymentMethod;
   cardId: number | null;
+  accountId: number | null;
 }
 
 export interface MovementsDeps {
@@ -32,9 +35,14 @@ export interface MovementsDeps {
   fixedPayments: FixedPaymentRepository;
   cards: CardRepository;
   receipts: ReceiptStore;
+  accounts: AccountRepository;
+  /** Aparta el ahorro de un ingreso ya guardado. Lo provee el contexto budget. */
+  saveFrom: (userId: number, income: Movement) => Promise<unknown>;
+  /** El ingreso se borró o cambió: lo que se apartó de él vuelve. Dentro de `uow.run`. */
+  giveBack: (userId: number, incomeId: number) => Promise<void>;
 }
 
-export const makeMovements = ({ clock, movements, categories, fixedPayments, cards, receipts, uow }: MovementsDeps) => {
+export const makeMovements = ({ clock, movements, categories, fixedPayments, cards, receipts, accounts, saveFrom, giveBack, uow }: MovementsDeps) => {
   const today = () => limaToday(clock.now());
 
   const getOwned = async (userId: number, id: number): Promise<Movement> => {
@@ -43,26 +51,35 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, car
     return found;
   };
 
+  /** El ingreso ya quedó guardado: si esto falla, lo suyo sigue reservado y se aparta al abrir la app. */
+  const savingsOf = async (userId: number, m: Movement) => void (m.type === 'INGRESO' && (await saveFrom(userId, m).catch(() => undefined)));
+
   /**
    * `requestId` identifica el intento: repetirlo devuelve el mismo movimiento. `knownAt`: cuándo lo supo la app, si fue antes
    * de guardarlo (un pago detectado): con esa hora se decide si se anotó a tiempo para la racha.
    */
   const add = async (userId: number, draft: MovementDraft, requestId?: string, knownAt = Infinity): Promise<Movement> => {
     const valid = validateMovement(draft, today());
-    return uow.run(async () => {
+    const created = await uow.run(async () => {
       // Dentro de la transacción: la categoría o la tarjeta se pudo eliminar en otra pantalla.
       await assertCategory(categories, userId, valid.categoryId);
       await assertCard(cards, userId, valid.cardId);
-      const created = await movements.add(userId, valid, Math.min(clock.now(), knownAt), requestId);
-      if (valid.fixedOccurrenceId !== null && !(await fixedPayments.markPaidIfPending(userId, valid.fixedOccurrenceId, valid.date, created.id))) {
+      await assertAccount(accounts, userId, valid.accountId);
+      const saved = await movements.add(userId, valid, Math.min(clock.now(), knownAt), requestId);
+      if (valid.fixedOccurrenceId !== null && !(await fixedPayments.markPaidIfPending(userId, valid.fixedOccurrenceId, valid.date, saved.id))) {
         throw new DomainError('NO_ENCONTRADO');
       }
-      return created;
+      return saved;
     });
+    await savingsOf(userId, created);
+    return created;
   };
 
   /** Tarjeta para un gasto con ese método: la preferida, o la primera. null si no es crédito o no hay tarjetas. */
   const cardFor = async (userId: number, method: PaymentMethod, preferred?: number | null) => (method === 'CREDITO' ? pickCard(cards, userId, preferred) : null);
+
+  /** Esa cuenta si sigue activa; si no, la principal. */
+  const activeAccount = async (userId: number, id: number | null | undefined) => ((await accounts.list(userId)).some((a) => a.id === id && !a.archived) ? id! : null);
 
   /** Borra las fotos que ya no usa ningún movimiento. Es limpieza: si falla, se repite al abrir la app. */
   const sweepReceipts = async (minAgeMs = RECEIPT_GRACE_MS): Promise<void> => {
@@ -84,7 +101,7 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, car
     async defaults(userId: number): Promise<MovementDefaults> {
       const last = await movements.lastExpenseDefaults(userId);
       const paymentMethod = last?.paymentMethod ?? 'EFECTIVO';
-      return { date: today(), categoryId: last?.categoryId ?? null, paymentMethod, cardId: await cardFor(userId, paymentMethod, last?.cardId) };
+      return { date: today(), categoryId: last?.categoryId ?? null, paymentMethod, cardId: await cardFor(userId, paymentMethod, last?.cardId), accountId: await activeAccount(userId, last?.accountId) };
     },
 
     add,
@@ -93,12 +110,12 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, car
     async repeat(userId: number, id: number, requestId: string): Promise<Movement> {
       const { id: _id, userId: _user, createdAt: _at, ...draft } = await getOwned(userId, id);
       if (draft.fixedOccurrenceId !== null) throw new DomainError('OPCION_INVALIDA');
-      return add(userId, { ...draft, date: today(), cardId: await cardFor(userId, draft.paymentMethod, draft.cardId), receipt: null, isSalary: null }, requestId);
+      return add(userId, { ...draft, date: today(), cardId: await cardFor(userId, draft.paymentMethod, draft.cardId), accountId: await activeAccount(userId, draft.accountId), receipt: null, isSalary: null }, requestId);
     },
 
     async update(userId: number, id: number, draft: MovementDraft): Promise<void> {
       // Se lee dentro de la transacción: pudo eliminarse en otra pantalla.
-      await uow.run(async () => {
+      const income = await uow.run(async () => {
         const existing = await getOwned(userId, id);
         // Como ingreso, el vencimiento seguiría pagado y además sumaría dinero.
         if (existing.fixedOccurrenceId !== null && draft.type !== 'GASTO') throw new DomainError('PAGO_FIJO_ES_GASTO', 'tipo');
@@ -106,17 +123,23 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, car
         const valid = validateMovement({ ...draft, fixedOccurrenceId: existing.fixedOccurrenceId }, today());
         await assertCategory(categories, userId, valid.categoryId, existing.categoryId);
         await assertCard(cards, userId, valid.cardId, existing.cardId);
+        await assertAccount(accounts, userId, valid.accountId, existing.accountId);
+        const moves = (['type', 'amountCents', 'date', 'isSalary', 'accountId'] as const).some((k) => existing[k] !== valid[k]);
+        if (moves && existing.type === 'INGRESO') await giveBack(userId, id);
         await movements.update(userId, id, valid);
         if (valid.fixedOccurrenceId !== null) {
           await fixedPayments.markPaid(userId, valid.fixedOccurrenceId, valid.date, id);
         }
+        return moves ? getOwned(userId, id) : null;
       });
+      if (income) await savingsOf(userId, income);
     },
 
     /** Borrado lógico; devuelve el movimiento para poder deshacer. */
     remove: (userId: number, id: number): Promise<Movement> =>
       uow.run(async () => {
         const existing = await getOwned(userId, id);
+        if (existing.type === 'INGRESO') await giveBack(userId, id);
         await movements.softDelete(userId, id, clock.now());
         if (existing.fixedOccurrenceId !== null) await fixedPayments.markUnpaid(userId, existing.fixedOccurrenceId);
         return existing;
@@ -130,6 +153,7 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, car
           throw new DomainError('PAGO_FIJO_CAMBIO');
         }
       });
+      await savingsOf(userId, movement);
     },
 
     async purgeDeleted(): Promise<void> {
@@ -149,6 +173,7 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, car
       amountCents: Cents,
       paymentMethod: PaymentMethod,
       cardId: number | null = null,
+      accountId: number | null = null,
     ): Promise<Movement> {
       assertAmount(amountCents);
       if (occurrence.paidDate) throw new DomainError('NO_ENCONTRADO');
@@ -157,6 +182,7 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, car
         const stored = (await fixedPayments.list(userId)).find((p) => p.id === occurrence.fixedPaymentId);
         await assertCategory(categories, userId, payment.categoryId, stored?.categoryId);
         await assertCard(cards, userId, cardId);
+        await assertAccount(accounts, userId, accountId);
         const movement = await movements.add(
           userId,
           {
@@ -170,6 +196,7 @@ export const makeMovements = ({ clock, movements, categories, fixedPayments, car
             notes: '',
             fixedOccurrenceId: occurrence.id,
             cardId: paymentMethod === 'CREDITO' ? cardId : null,
+            accountId: paymentMethod === 'CREDITO' && cardId !== null ? null : accountId,
           },
           clock.now(),
         );

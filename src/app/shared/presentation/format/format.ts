@@ -94,6 +94,9 @@ export const longDate = (date: LocalDate, today: LocalDate, style: 'full' | 'sho
 /** Inicial del día de la semana. */
 export const weekdayShort = (date: LocalDate): string => weekdayOf(date).slice(0, 1);
 
+/** "jueves", o "Thursday" en inglés. */
+export const weekdayName = (date: LocalDate): string => (getLang() === 'en' ? weekdayOf(date) : weekdayOf(date).toLowerCase());
+
 /** "Jueves 24": para una lista que ya dice de qué mes es. */
 export const weekdayDate = (date: LocalDate): string => `${weekdayOf(date)} ${Number(date.slice(8))}`;
 

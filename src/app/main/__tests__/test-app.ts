@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { sqliteDetectionRepository } from '@/app/features/detections/data/sqlite-detection-repository';
 import type { RawNotification } from '@/app/features/detections/domain/notification-reader';
+import { sqliteAccountRepository } from '@/app/features/accounts/data/sqlite-account-repository';
 import { sqliteUserRepository } from '@/app/features/auth/data/sqlite-user-repository';
 import { sqliteLedgerRepository, sqliteSavingsRepository } from '@/app/features/budget/data/sqlite-budget-repositories';
 import { sqliteProfileRepository } from '@/app/features/budget/data/sqlite-profile-repository';
@@ -9,6 +10,7 @@ import { sqliteCategoryRepository } from '@/app/features/categories/data/sqlite-
 import { sqliteCardRepository } from '@/app/features/cards/data/sqlite-card-repository';
 import { sqliteDebtRepository } from '@/app/features/debts/data/sqlite-debt-repository';
 import { sqliteFixedPaymentRepository } from '@/app/features/fixed-payments/data/sqlite-fixed-payment-repository';
+import type { SavingsPlan } from '@/app/features/budget/domain/financial-profile';
 import type { MovementDraft } from '@/app/features/movements/domain/movement';
 import { sqliteMovementRepository } from '@/app/features/movements/data/sqlite-movement-repository';
 import type { Reminder, ReminderChoices } from '@/app/features/onboarding/application/ports';
@@ -28,7 +30,8 @@ export const limaNoon = (date: string) => {
   return Date.UTC(y, m - 1, d, 17);
 };
 
-export const setupApp = () => {
+/** Las pruebas apartan el ahorro a mano, salvo que pidan otro plan. */
+export const setupApp = ({ plan = { kind: 'MANUAL' } }: { plan?: SavingsPlan } = {}) => {
   const db = createTestDb();
   let now = limaNoon('2026-12-16');
   const reminders: Reminder[][] = [];
@@ -107,6 +110,7 @@ export const setupApp = () => {
     fixedPayments: sqliteFixedPaymentRepository(db),
     cards: sqliteCardRepository(db),
     debts: sqliteDebtRepository(db),
+    accounts: sqliteAccountRepository(db),
     streaks: sqliteStreakRepository(db),
     goals: sqliteGoalRepository(db),
     backups: sqliteBackupRepository(db),
@@ -124,6 +128,9 @@ export const setupApp = () => {
       },
     },
   };
+  const services = createServices(deps);
+  const { completeSetup } = services.onboarding;
+  services.onboarding.completeSetup = async (userId, draft) => services.budget.setSavingsPlan(userId, await completeSetup(userId, draft), plan);
   return {
     db,
     phone,
@@ -145,7 +152,7 @@ export const setupApp = () => {
     },
     /** Cierra la app a la fuerza y la abre otra vez: queda lo guardado, no lo que había en memoria. */
     reopen: () => createServices(deps),
-    ...createServices(deps),
+    ...services,
   };
 };
 

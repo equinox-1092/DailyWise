@@ -2,7 +2,7 @@ import { type MonthFacts, monthlySavingsTarget, reservable, savingsDueSoFar, set
 import { categoryLight, dayStatus } from '@/app/features/budget/domain/traffic-light';
 import { fixedProfile, variableProfile } from './fixtures';
 
-const facts = (over: Partial<MonthFacts>): MonthFacts => ({ carriedCents: 0, advanceCents: 0, waivedCents: 0, incomeCents: 0, lateIncomeCents: 0, nextIncomeCents: 0, graceIncomeCents: 0, setAsideCents: 0, ...over });
+const facts = (over: Partial<MonthFacts>): MonthFacts => ({ carriedCents: 0, advanceCents: 0, waivedCents: 0, countedCents: 0, incomeCents: 0, lateIncomeCents: 0, nextIncomeCents: 0, graceIncomeCents: 0, setAsideCents: 0, ...over });
 
 describe('meta de ahorro', () => {
   const pendingSavings = (p: Parameters<typeof settleMonth>[0], incomeCents: number, setAsideCents: number) => settleMonth(p, '2026-12', facts({ incomeCents, setAsideCents })).pendingCents;

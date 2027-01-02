@@ -7,14 +7,14 @@ import type { Cents } from '@/app/shared/domain/money';
 
 /** Para saber a qué cobro pertenece un ingreso hay que ver también los del cobro anterior. */
 const LOOK_BACK_DAYS = 45;
-const EMPTY: MonthStart = { carriedCents: 0, advanceCents: 0, waivedCents: 0 };
+const EMPTY: MonthStart = { carriedCents: 0, advanceCents: 0, waivedCents: 0, countedCents: 0 };
 
 /** Cómo va el ahorro de un mes. */
 export interface SavingsMonth {
   start: MonthStart;
   facts: MonthFacts;
   settled: SettledMonth;
-  /** Meta del mes: la que tenía al terminar, si después cambió. */
+  /** Meta del mes, sin lo ahorrado antes que se decidió contar: la que tenía al terminar, si después cambió. */
   targetCents: Cents;
   /** Cuánto creció el ahorro para este mes: sin lo que pagó meses anteriores y con lo que se adelantó. */
   savedCents: Cents;
@@ -60,7 +60,7 @@ export const makeSavingsState = ({ ledger, savings }: { ledger: LedgerRepository
       setAsideCents,
     });
     const byMonth = new Map(moves.map((x) => [x.month, x]));
-    let start: MonthStart = { carriedCents: mark.carriedCents, advanceCents: mark.advanceCents, waivedCents: mark.waivedCents };
+    let start: MonthStart = { carriedCents: mark.carriedCents, advanceCents: mark.advanceCents, waivedCents: mark.waivedCents, countedCents: mark.countedCents };
     let older = olderCents;
     for (let m = mark.month; m < month; m = addMonths(m, 1)) {
       const { inCents, outCents } = byMonth.get(m) ?? { inCents: 0, outCents: 0 };
@@ -74,7 +74,7 @@ export const makeSavingsState = ({ ledger, savings }: { ledger: LedgerRepository
       start,
       facts,
       settled,
-      targetCents: own ?? monthlySavingsTarget(profile, facts.incomeCents, month),
+      targetCents: own ?? Math.max(0, monthlySavingsTarget(profile, facts.incomeCents, month) - settled.countedOwnCents),
       savedCents: now.inCents - now.outCents - settled.elsewhereCents,
       toLastMonthCents: Math.min(settled.pendingCents, settled.arrearsCents + Math.max(0, savingsDueSoFar(profile, total(month, true, addDays(startOfMonth(month), GRACE_DAYS - 1)), month) - start.waivedCents)),
       olderCents: Math.max(0, now.previousCents - now.outCents),

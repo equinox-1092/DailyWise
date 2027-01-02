@@ -144,7 +144,7 @@ export const GoalsScreen = () => {
     }
     showToast({
       ...(kind === 'APORTAR'
-        ? { message: t('Apartaste {amount} para {name}', vars), detail: t('Cuenta desde mañana') }
+        ? { message: t('Apartaste {amount} para {name}', vars) }
         : { message: t('Retiraste {amount} de {name}.', vars) }),
       actionLabel: t('Deshacer'),
       onAction: undo,

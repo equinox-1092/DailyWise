@@ -13,7 +13,7 @@ export const openPending = (id: number) => router.push({ pathname: '/completar',
 /** Confirmar y descartar, con su aviso y "Deshacer". */
 export const usePendingActions = () => {
   const userId = useUserId();
-  const { categoryCatalog, detections } = useContainer();
+  const { categoryCatalog, detections, savings } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
   const showToast = useAppStore((s) => s.showToast);
 
@@ -22,10 +22,11 @@ export const usePendingActions = () => {
     const { movement, undo } = await detections.confirm(userId, id, draft);
     const category = (await categoryCatalog.listCategories(userId)).find((c) => c.id === movement.categoryId);
     const amount = formatMoney(movement.amountCents);
+    const saved = movement.type === 'INGRESO' ? await savings.savedFrom(userId, movement.id).catch(() => 0) : 0;
     invalidate();
     showToast({
       ...(movement.type === 'INGRESO'
-        ? { message: t('Ingreso registrado'), detail: t('+ {amount}. Cuenta desde mañana.', { amount }), tone: 'primary' as const }
+        ? { message: t('Ingreso registrado'), detail: saved > 0 ? t('+ {amount}. Apartamos {saved}.', { amount, saved: formatMoney(saved) }) : t('+ {amount}. Cuenta desde hoy.', { amount }), tone: 'primary' as const }
         : savedExpenseToast(movement.amountCents, category, null)),
       actionLabel: t('Deshacer'),
       onAction: () => undo().then(invalidate),

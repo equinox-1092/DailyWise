@@ -20,6 +20,7 @@ interface MovementRow {
   notes: string;
   fixed_occurrence_id: number | null;
   card_id: number | null;
+  account_id: number | null;
   installments: number;
   receipt: string | null;
   is_salary: number | null;
@@ -27,7 +28,7 @@ interface MovementRow {
 }
 
 const COLUMNS =
-  'id, user_id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, card_id, installments, receipt, is_salary, place, place_lat, place_lng, created_at';
+  'id, user_id, type, amount_cents, local_date, category_id, description, payment_method, necessity, notes, fixed_occurrence_id, card_id, installments, receipt, is_salary, place, place_lat, place_lng, account_id, created_at';
 
 /** Igual que `foldText`: sin tildes y en minúsculas. */
 const folded = (column: string) =>
@@ -48,6 +49,7 @@ const toMovement = (r: MovementRow): Movement => ({
   notes: r.notes,
   fixedOccurrenceId: r.fixed_occurrence_id,
   cardId: r.card_id,
+  accountId: r.account_id,
   installments: r.installments,
   receipt: r.receipt,
   isSalary: r.is_salary === null ? null : r.is_salary === 1,
@@ -55,7 +57,7 @@ const toMovement = (r: MovementRow): Movement => ({
 });
 
 const draftParams = (d: MovementDraft) =>
-  [d.type, d.amountCents, d.date, d.categoryId, d.description, d.paymentMethod, d.necessity, d.notes, d.cardId ?? null, d.installments ?? 1, d.receipt ?? null, d.isSalary == null ? null : Number(d.isSalary), d.place ?? '', d.placeAt?.lat ?? null, d.placeAt?.lng ?? null] as const;
+  [d.type, d.amountCents, d.date, d.categoryId, d.description, d.paymentMethod, d.necessity, d.notes, d.cardId ?? null, d.installments ?? 1, d.receipt ?? null, d.isSalary == null ? null : Number(d.isSalary), d.place ?? '', d.placeAt?.lat ?? null, d.placeAt?.lng ?? null, d.accountId ?? null] as const;
 
 /** El último gasto con ese nombre en `column`. Los de antes de tener lugar lo llevan en la descripción. */
 const lastNamed = (column: 'place' | 'description') =>
@@ -67,8 +69,8 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
   async add(userId, draft, createdAt, requestId) {
     const result = await db.runAsync(
       `INSERT INTO movements (user_id, type, amount_cents, local_date, category_id, description, payment_method,
-         necessity, notes, card_id, installments, receipt, is_salary, place, place_lat, place_lng, fixed_occurrence_id, created_at, request_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+         necessity, notes, card_id, installments, receipt, is_salary, place, place_lat, place_lng, account_id, fixed_occurrence_id, created_at, request_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
       userId,
       ...draftParams(draft),
       draft.fixedOccurrenceId,
@@ -80,13 +82,13 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
       if (!saved) throw new Error('movimiento no guardado');
       return toMovement(saved);
     }
-    return { ...draft, place: draft.place ?? '', placeAt: draft.placeAt ?? null, cardId: draft.cardId ?? null, installments: draft.installments ?? 1, receipt: draft.receipt ?? null, isSalary: draft.isSalary ?? null, id: result.lastInsertRowId, userId, createdAt };
+    return { ...draft, place: draft.place ?? '', placeAt: draft.placeAt ?? null, cardId: draft.cardId ?? null, accountId: draft.accountId ?? null, installments: draft.installments ?? 1, receipt: draft.receipt ?? null, isSalary: draft.isSalary ?? null, id: result.lastInsertRowId, userId, createdAt };
   },
 
   async update(userId, id, draft) {
     await db.runAsync(
       `UPDATE movements SET type = ?, amount_cents = ?, local_date = ?, category_id = ?, description = ?,
-         payment_method = ?, necessity = ?, notes = ?, card_id = ?, installments = ?, receipt = ?, is_salary = ?, place = ?, place_lat = ?, place_lng = ?
+         payment_method = ?, necessity = ?, notes = ?, card_id = ?, installments = ?, receipt = ?, is_salary = ?, place = ?, place_lat = ?, place_lng = ?, account_id = ?
        WHERE id = ? AND user_id = ?`,
       ...draftParams(draft),
       id,
@@ -216,13 +218,13 @@ export const sqliteMovementRepository = (db: Db): MovementRepository => ({
   },
 
   async lastExpenseDefaults(userId) {
-    const row = await db.getFirstAsync<{ category_id: number; payment_method: PaymentMethod; card_id: number | null }>(
-      `SELECT category_id, payment_method, card_id FROM movements
+    const row = await db.getFirstAsync<{ category_id: number; payment_method: PaymentMethod; card_id: number | null; account_id: number | null }>(
+      `SELECT category_id, payment_method, card_id, account_id FROM movements
        WHERE user_id = ? AND type = 'GASTO' AND deleted_at IS NULL AND fixed_occurrence_id IS NULL
        ORDER BY local_date DESC, id DESC LIMIT 1`,
       userId,
     );
-    return row ? { categoryId: row.category_id, paymentMethod: row.payment_method, cardId: row.card_id } : null;
+    return row ? { categoryId: row.category_id, paymentMethod: row.payment_method, cardId: row.card_id, accountId: row.account_id } : null;
   },
 
   async lastPlaceAt(userId) {

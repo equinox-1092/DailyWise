@@ -40,6 +40,8 @@ export interface Movement {
   fixedOccurrenceId: number | null;
   /** Gasto con tarjeta de crédito: no baja el saldo, lo baja el pago de la tarjeta. Solo con método CREDITO. */
   cardId: number | null;
+  /** De qué cuenta salió o a cuál entró. null: la principal. Un gasto con tarjeta no tiene: la tiene el pago de la tarjeta. */
+  accountId: number | null;
   /** 1 = se paga completo en el siguiente estado de cuenta. */
   installments: number;
   /** Archivo con la foto del recibo. Solo gastos. */
@@ -49,7 +51,7 @@ export interface Movement {
   createdAt: number;
 }
 
-type Optional = 'place' | 'placeAt' | 'cardId' | 'installments' | 'receipt' | 'isSalary';
+type Optional = 'accountId' | 'place' | 'placeAt' | 'cardId' | 'installments' | 'receipt' | 'isSalary';
 /** Sin los opcionales es un gasto sin tarjeta y sin foto. */
 export type MovementDraft = Omit<Movement, 'id' | 'userId' | 'createdAt' | Optional> & Partial<Pick<Movement, Optional>>;
 
@@ -80,7 +82,7 @@ export const validateMovement = (draft: MovementDraft, today: LocalDate): Moveme
   if (notes.length > NOTES_MAX) throw new DomainError('TEXTO_MUY_LARGO', 'notas');
 
   if (draft.type === 'INGRESO') {
-    return { ...draft, description, place, placeAt: null, notes, necessity: null, fixedOccurrenceId: null, cardId: null, installments: 1, receipt: null, isSalary: draft.isSalary ?? null };
+    return { ...draft, description, place, placeAt: null, notes, necessity: null, fixedOccurrenceId: null, cardId: null, accountId: draft.accountId ?? null, installments: 1, receipt: null, isSalary: draft.isSalary ?? null };
   }
   if (draft.categoryId === null) throw new DomainError('CATEGORIA_REQUERIDA', 'categoria');
   if (draft.necessity === null) throw new DomainError('NECESIDAD_REQUERIDA', 'necesidad');
@@ -91,5 +93,5 @@ export const validateMovement = (draft: MovementDraft, today: LocalDate): Moveme
   if (!Number.isInteger(installments) || installments < 1 || installments > INSTALLMENTS_MAX || installments > draft.amountCents) {
     throw new DomainError('CUOTAS_INVALIDAS', 'cuotas');
   }
-  return { ...draft, description, place, placeAt, notes, cardId, installments, receipt: draft.receipt ?? null, isSalary: null };
+  return { ...draft, description, place, placeAt, notes, cardId, accountId: cardId === null ? (draft.accountId ?? null) : null, installments, receipt: draft.receipt ?? null, isSalary: null };
 };

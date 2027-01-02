@@ -1,4 +1,5 @@
-import { addDays, addMonths, dateInMonth, diffDays, type LocalDate, monthOf } from '@/app/shared/domain/calendar';
+import { addDays, addMonths, dateInMonth, diffDays, isValidLocalDate, type LocalDate, type MonthKey, monthOf } from '@/app/shared/domain/calendar';
+import { DomainError } from '@/app/shared/domain/errors';
 import type { BasisPoints, Cents } from '@/app/shared/domain/money';
 
 export type IncomeType = 'FIJO' | 'VARIABLE';
@@ -33,6 +34,13 @@ export interface SavingsGoal {
   value: number;
 }
 
+/** INGRESO: al registrar cada uno. FECHA: esos días, lo de los ingresos que hayan llegado. MANUAL: lo aparta la persona. */
+export type SavingsPlan = { kind: 'INGRESO' } | { kind: 'FECHA'; schedule: PaySchedule } | { kind: 'MANUAL' };
+
+export interface SavingsRule extends SavingsGoal {
+  from: MonthKey;
+}
+
 export interface FinancialProfile {
   incomeType: IncomeType;
   expenseStyle: ExpenseStyle;
@@ -47,7 +55,23 @@ export interface FinancialProfile {
   openingIncomeCents?: Cents;
   /** Si abrió la cuenta días antes de cobrar: ese sueldo ya era el del próximo cobro. Sin dato, se deduce por el monto. */
   openingIsNextPay?: boolean;
+  /** Cuánto quiere llegar a tener ahorrado en total. Solo se muestra el avance: no reserva dinero. */
+  savingsTotalCents?: Cents;
+  /** Cuándo se aparta el ahorro. Sin dato: al registrar cada ingreso. */
+  savingsPlan?: SavingsPlan;
+  /** La meta que tuvo cada mes, desde `from` hasta la siguiente. Sin dato: nunca cambió desde que se guarda. */
+  savingsLog?: SavingsRule[];
+  /** Cómo llama a su cuenta principal. */
+  mainAccountName?: string;
 }
+
+/** Los días de un calendario: uno al mes, dos por quincena, ninguno por semana (lo dice `anchorDate`). */
+export const assertSchedule = ({ frequency, payDays, anchorDate }: PaySchedule): void => {
+  const expected = { MENSUAL: 1, QUINCENAL: 2, SEMANAL: 0 }[frequency];
+  if (payDays.length !== expected || new Set(payDays).size !== expected || !payDays.every((d) => Number.isInteger(d) && d >= 1 && d <= 31) || !isValidLocalDate(anchorDate)) {
+    throw new DomainError('DIA_INVALIDO', 'dias');
+  }
+};
 
 const sortedPayDays = (schedule: PaySchedule): number[] =>
   [...schedule.payDays].sort((a, b) => a - b);

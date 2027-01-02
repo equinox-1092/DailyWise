@@ -26,7 +26,7 @@ export const ProfileScreen = () => {
   const profile = useProfile();
   const username = useAppStore((s) => s.user?.username) ?? '';
   const showToast = useAppStore((s) => s.showToast);
-  const { auth, budget, cards, categoryCatalog, debts, detections, fixedPayments, notifier } = useContainer();
+  const { accounts, auth, budget, cards, categoryCatalog, debts, detections, fixedPayments, notifier } = useContainer();
   const { end, leave } = useSignOut();
   const theme = usePrefs((p) => p.theme);
   const lang = usePrefs((p) => p.lang);
@@ -38,17 +38,19 @@ export const ProfileScreen = () => {
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const { data } = useAsync(async () => {
-    const [categories, payments, detection, cardList, debtList, notify] = await Promise.all([
+    const [categories, payments, detection, cardList, debtList, notify, accountList] = await Promise.all([
       categoryCatalog.listCategories(userId),
       fixedPayments.listFixedPayments(userId),
       detections.status(userId),
       cards.list(userId),
       debts.list(userId),
       notifier.granted(),
+      accounts.list(userId),
     ]);
     const active = payments.filter((p) => p.active);
     return {
       notify,
+      accounts: accountList.length,
       cards: cardList.length,
       cardDebt: cardList.reduce((sum, x) => sum + x.debtCents, 0),
       debts: debtList.filter((d) => d.pendingCents > 0).length,
@@ -105,6 +107,7 @@ export const ProfileScreen = () => {
           value={data && (data.cardDebt > 0 ? t('Debes {amount}', { amount: formatMoney(data.cardDebt) }) : data.cards > 0 ? String(data.cards) : t('Ninguna'))}
           onPress={() => router.push('/tarjetas')}
         />
+        <ListRow icon="bank-outline" title={t('Cuentas')} value={data && String(data.accounts)} onPress={() => router.push('/cuentas')} />
         <ListRow icon="hand-coin-outline" title={t('Deudas')} value={data && (data.debts > 0 ? String(data.debts) : t('Ninguna'))} onPress={() => router.push('/deudas')} />
         <ListRow icon="shape-outline" title={t('Categorías')} value={data && String(data.categories)} onPress={() => router.push('/categorias')} />
         {detections.available() && (

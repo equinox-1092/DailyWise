@@ -10,6 +10,7 @@ import {
   setupSteps,
   validateStep,
 } from '@/app/features/onboarding/domain/setup-draft';
+import { logSavings } from '@/app/features/budget/domain/savings';
 import { draftToProfile, setupSuggestions } from '@/app/features/onboarding/domain/setup-preview';
 import { newOccurrence } from '@/app/features/fixed-payments/domain/fixed-payment';
 import { ensureOccurrences } from '@/app/features/fixed-payments/application/fixed-occurrences';
@@ -98,10 +99,11 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
   const today = () => limaToday(clock.now());
 
   const createCategoriesAndPayments = async (userId: number, draft: SetupDraft, date: LocalDate) => {
-    const suggested = setupSuggestions(draft, date).categoryBudgets;
+    const { categoryBudgets: suggested, assignable } = setupSuggestions(draft, date);
     if ((await categories.list(userId, true)).length === 0) {
-      for (const c of DEFAULT_CATEGORIES) {
-        const budget = draft.categoryEstimates?.[c.name] ?? suggested[c.name] ?? 0;
+      const budgets = DEFAULT_CATEGORIES.map((c) => ({ ...c, budget: draft.categoryEstimates?.[c.name] ?? suggested[c.name] ?? 0 }));
+      if (budgets.reduce((sum, c) => sum + c.budget, 0) > assignable.maxCents) throw new DomainError('PRESUPUESTO_EXCEDIDO', 'estimados');
+      for (const { budget, ...c } of budgets) {
         await categories.create(userId, { name: c.name, icon: c.icon, monthlyBudgetCents: budget });
       }
     }
@@ -248,12 +250,17 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
     async changeProfile(userId: number, current: FinancialProfile, draft: SetupDraft): Promise<FinancialProfile> {
       const date = today();
       assertSteps(profileEditSteps(draft), draft, date);
+      const changed = draftToProfile(draft, date);
       const profile: FinancialProfile = {
-        ...draftToProfile(draft, date),
+        ...changed,
         openingBalanceCents: current.openingBalanceCents,
         openingDate: current.openingDate,
         openingIncomeCents: current.openingIncomeCents,
         openingIsNextPay: current.openingIsNextPay,
+        savingsTotalCents: current.savingsTotalCents,
+        savingsPlan: current.savingsPlan,
+        savingsLog: logSavings(current, changed.savings, monthOf(date)),
+        mainAccountName: current.mainAccountName,
       };
       await uow.run(async () => {
         await rememberGoal(userId, current);
