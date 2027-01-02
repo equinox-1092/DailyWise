@@ -10,6 +10,7 @@ import {
   setupSteps,
   validateStep,
 } from '@/app/features/onboarding/domain/setup-draft';
+import { logSavings } from '@/app/features/budget/domain/savings';
 import { draftToProfile, setupSuggestions } from '@/app/features/onboarding/domain/setup-preview';
 import { newOccurrence } from '@/app/features/fixed-payments/domain/fixed-payment';
 import { ensureOccurrences } from '@/app/features/fixed-payments/application/fixed-occurrences';
@@ -249,12 +250,17 @@ export const makeOnboarding = (deps: OnboardingDeps) => {
     async changeProfile(userId: number, current: FinancialProfile, draft: SetupDraft): Promise<FinancialProfile> {
       const date = today();
       assertSteps(profileEditSteps(draft), draft, date);
+      const changed = draftToProfile(draft, date);
       const profile: FinancialProfile = {
-        ...draftToProfile(draft, date),
+        ...changed,
         openingBalanceCents: current.openingBalanceCents,
         openingDate: current.openingDate,
         openingIncomeCents: current.openingIncomeCents,
         openingIsNextPay: current.openingIsNextPay,
+        savingsTotalCents: current.savingsTotalCents,
+        savingsPlan: current.savingsPlan,
+        savingsLog: logSavings(current, changed.savings, monthOf(date)),
+        mainAccountName: current.mainAccountName,
       };
       await uow.run(async () => {
         await rememberGoal(userId, current);

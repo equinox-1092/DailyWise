@@ -56,7 +56,7 @@ describe('apartar y retirar', () => {
   /** Lo que dice "Tienes" en el desglose del monto del día. */
   const have = async ({ app, id, profile }: Awaited<ReturnType<typeof start>>) => {
     const { budget, savings, balanceCents } = await app.budget.home(id, profile);
-    return { have: budget.availableCents + savings.savedBeforeTodayCents, balance: balanceCents, saved: savings.totalSavedCents };
+    return { have: budget.availableCents + savings.totalSavedCents, balance: balanceCents, saved: savings.totalSavedCents };
   };
 
   it.each(['2026-12-31', '2027-01-01', '2027-01-02', '2027-01-05'])('el %s no cambian lo que se tiene', async (day) => {

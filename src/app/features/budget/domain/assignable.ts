@@ -3,7 +3,7 @@ import type { Cents } from '@/app/shared/domain/money';
 import { budgetWindow } from './budget-window';
 import { type FinancialProfile, nextPayDateAfter, payDatesBetween } from './financial-profile';
 import { NO_SALARY, type SalaryStatus } from './salary';
-import { expectedIncome, type MonthFacts, reservable, settleMonth } from './savings';
+import { expectedIncome, type MonthFacts, reservable, savingsBase, settleMonth } from './savings';
 
 /** Días que cubre un cobro: desde que llega hasta la víspera del siguiente. */
 export interface PayPeriod {
@@ -97,7 +97,7 @@ export const maxGoalCents = (profile: FinancialProfile, today: LocalDate, inputs
   const pays = Math.max(0, Math.min(payPeriodsLeft(profile, today, inputs.salary).length, Math.round((expected - incomeCents) / pay), Math.round(expected / pay) - 1));
   const money = inputs.balanceCents - inputs.savedCents - profile.cushionCents - (inputs.pendingUntil[pays] ?? 0) + pays * pay;
   const fits = (value: Cents) => settleMonth({ ...profile, savings: { mode: 'MONTO', value } }, month, { ...inputs.month, incomeCents: Math.max(expected, incomeCents + pays * pay) }).pendingCents <= money;
-  let [low, high] = [0, expected];
+  let [low, high] = [0, savingsBase(profile, incomeCents, month)];
   while (low < high) {
     const middle = Math.ceil((low + high) / 2);
     if (fits(middle)) low = middle;

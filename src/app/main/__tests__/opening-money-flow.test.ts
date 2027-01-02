@@ -28,7 +28,7 @@ it('separa lo ahorrado y reserva el ahorro del último sueldo desde el primer d�
   const { budget, balanceCents, savings } = await home();
   expect(budget).toMatchObject({ availableCents: 123_000, pendingSavingsCents: 12_300, freeCents: 104_550, daysToCover: 31, budgetCents: 3_372 });
   expect(balanceCents).toBe(153_000);
-  expect(savings).toMatchObject({ savedBeforeTodayCents: 30_000, totalSavedCents: 30_000, pendingNowCents: 12_300 });
+  expect(savings).toMatchObject({ totalSavedCents: 30_000, pendingNowCents: 12_300 });
   // Lo que ya tenía no cumple la meta de este mes.
   expect(savings.setAsideThisMonthCents).toBe(0);
 });

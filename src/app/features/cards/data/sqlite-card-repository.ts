@@ -41,12 +41,13 @@ export const sqliteCardRepository = (db: Db): CardRepository => ({
     await db.runAsync('UPDATE credit_cards SET archived = ? WHERE id = ? AND user_id = ?', archived ? 1 : 0, id, userId);
   },
 
-  purchasesBefore: (userId, before) =>
+  purchasesBefore: (userId, before, without) =>
     db.getAllAsync<CardPurchase>(
       `SELECT card_id AS cardId, local_date AS date, amount_cents AS amountCents, installments
-       FROM movements WHERE user_id = ? AND card_id IS NOT NULL AND deleted_at IS NULL AND local_date < ?`,
+       FROM movements WHERE user_id = ? AND card_id IS NOT NULL AND deleted_at IS NULL AND local_date < ? AND (local_date <> ? OR fixed_occurrence_id IS NOT NULL)`,
       userId,
       before,
+      without ?? '',
     ),
 
   paymentsBefore: (userId, before) =>
@@ -61,10 +62,10 @@ export const sqliteCardRepository = (db: Db): CardRepository => ({
     return (await db.getFirstAsync<{ id: number }>('SELECT id FROM card_payments WHERE user_id = ? AND request_id = ?', userId, requestId))?.id ?? null;
   },
 
-  async addPayment(userId, cardId, date, amountCents, createdAt, requestId) {
+  async addPayment(userId, cardId, date, amountCents, createdAt, requestId, accountId) {
     const r = await db.runAsync(
-      'INSERT INTO card_payments (user_id, card_id, local_date, amount_cents, created_at, request_id) VALUES (?, ?, ?, ?, ?, ?)',
-      userId, cardId, date, amountCents, createdAt, requestId ?? null,
+      'INSERT INTO card_payments (user_id, card_id, local_date, amount_cents, created_at, request_id, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      userId, cardId, date, amountCents, createdAt, requestId ?? null, accountId ?? null,
     );
     return r.lastInsertRowId;
   },

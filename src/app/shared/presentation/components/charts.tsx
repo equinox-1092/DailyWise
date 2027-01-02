@@ -7,7 +7,8 @@ import { AppText } from './primitives';
 export interface BarPair {
   label: string;
   current: number;
-  previous: number;
+  /** Sin esto, una sola barra. */
+  previous?: number;
   /** Lectura completa del día para lector de pantalla. */
   description: string;
 }
@@ -29,14 +30,14 @@ const Bar = ({ ratio, color, delay, max }: { ratio: number; color: string; delay
 /** Dos barras por fecha, lo actual y su comparación. Crecen desde abajo una sola vez. `before`: la comparación va primero. */
 export const BarChart = ({ data, height = 120, before }: { data: BarPair[]; height?: number; before?: boolean }) => {
   const c = useTheme();
-  const max = Math.max(1, ...data.flatMap((d) => [d.current, d.previous]));
+  const max = Math.max(1, ...data.flatMap((d) => [d.current, d.previous ?? 0]));
   return (
     <View style={s.chart}>
       {data.map((d, i) => (
         <View key={i} accessible accessibilityLabel={d.description} style={s.day}>
           <View style={[s.pair, { height, flexDirection: before ? 'row-reverse' : 'row', borderBottomColor: c.border }]}>
             <Bar ratio={d.current / max} color={c.primary} delay={i * 30} max={height} />
-            <Bar ratio={d.previous / max} color={c.track} delay={i * 30 + 30} max={height} />
+            {d.previous !== undefined && <Bar ratio={d.previous / max} color={c.track} delay={i * 30 + 30} max={height} />}
           </View>
           <AppText variant="caption" muted>
             {d.label}

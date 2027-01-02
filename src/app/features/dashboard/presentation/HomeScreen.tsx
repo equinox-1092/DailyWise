@@ -13,7 +13,6 @@ import { LoadError } from '@/app/shared/presentation/components/feedback';
 import { ListGroup, SmallButton, TextLink, useTabBarSpace } from '@/app/shared/presentation/components/primitives';
 import type { RobotMood } from '@/app/shared/presentation/components/robot';
 import { Skeleton } from '@/app/shared/presentation/components/skeleton';
-import { describeError } from '@/app/shared/presentation/format/error-messages';
 import { longDate, together } from '@/app/shared/presentation/format/format';
 import { reportHomeReady } from '@/app/shared/presentation/perf';
 import { space, useTheme } from '@/app/shared/presentation/theme/tokens';
@@ -22,6 +21,8 @@ import { HomeRow, PaySheet, RobotBanner, SavingsCard, TodayExpenses, UpcomingPay
 import { CompactBar, HomeActions, HomeScene, OVERLAP, SceneStatusBar } from './home-scene';
 import { homeReaction } from './robot-mood';
 import { useNoSpend } from './use-no-spend';
+import { useRun } from './use-run';
+import { useSavingsMoves } from './use-savings-moves';
 
 /** Menos de S/ 10 no vale un aviso. */
 const MIN_SURPLUS_CENTS = 1_000;
@@ -35,7 +36,6 @@ export const HomeScreen = () => {
   const profile = useProfile();
   const { budget, categoryCatalog, detections, dues, fixedPayments, movements, savings } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
-  const showToast = useAppStore((s) => s.showToast);
   const streak = useAppStore((s) => s.streak);
   const confirmNoSpend = useNoSpend();
   const c = useTheme();
@@ -79,17 +79,8 @@ export const HomeScreen = () => {
     if (data) reportHomeReady();
   }, [data]);
 
-  const run = async (action: () => Promise<unknown>, message: string, undo?: () => Promise<unknown>) => {
-    try {
-      await action();
-      invalidate();
-      showToast({ message, ...(undo && { actionLabel: t('Deshacer'), onAction: () => undo().then(invalidate) }) });
-      return true;
-    } catch (e) {
-      showToast({ message: describeError(e), tone: 'bad' });
-      return false;
-    }
-  };
+  const { run, runWithUndo } = useRun();
+  const moves = useSavingsMoves(data?.requestId ?? '', money);
 
   if (!data)
     return (
@@ -139,12 +130,6 @@ export const HomeScreen = () => {
       t('Sueldo registrado. Ya cuenta para hoy.'),
       async () => movements.remove(userId, createdId),
     );
-  };
-
-  /** Como `run`, para lo que devuelve su propio deshacer. */
-  const runWithUndo = (action: () => Promise<{ undo: () => Promise<void> }>, message: string) => {
-    let undo = async () => {};
-    return run(async () => void ({ undo } = await action()), message, () => undo());
   };
 
   const { salaryDue } = home;
@@ -242,37 +227,22 @@ export const HomeScreen = () => {
           )}
           <SavingsCard
             data={home}
-            onSetAside={(cents) =>
-              run(
-                () => savings.setAside(userId, profile, cents, data.requestId),
-                t('Apartaste {amount}.', { amount: money(cents) }),
-                () => savings.undo(userId, profile, data.requestId),
-              )
-            }
-            onWithdraw={(cents, toSpend) =>
-              runWithUndo(
-                async () => {
-                  const key = `${data.requestId}-retiro`;
-                  const done = await savings.withdraw(userId, cents, key, toSpend ? profile : null);
-                  return toSpend ? done : { undo: () => savings.undo(userId, profile, key) };
-                },
-                toSpend ? t('Retiraste {amount}. Cuenta desde mañana.', { amount: money(cents) }) : t('Retiraste {amount}.', { amount: money(cents) }),
-              )
-            }
-            onSkip={() => runWithUndo(() => budget.skipCarried(userId, profile), t('Ya no lo reservamos. Cuenta desde mañana.'))}
+            onSetAside={moves.setAside}
+            onWithdraw={moves.withdraw}
+            onSkip={() => runWithUndo(() => budget.skipCarried(userId, profile), t('Ya no lo reservamos.'))}
             onRelease={() => runWithUndo(() => savings.releaseSpent(userId, profile, `${data.requestId}-corregir`), t('Tu ahorro ya coincide con tu saldo.'))}
           />
         </View>
       </Animated.ScrollView>
       <CompactBar y={y} data={home} />
 
-      <BreakdownSheet budget={home.budget} savedCents={home.savings.savedBeforeTodayCents} today={home} visible={explaining} onClose={() => setExplaining(false)} />
+      <BreakdownSheet budget={home.budget} savedCents={home.savings.totalSavedCents} today={home} visible={explaining} onClose={() => setExplaining(false)} />
       <PaySheet
         occurrence={paying}
         payment={data.payments.find((p) => p.id === paying?.fixedPaymentId)}
         onClose={closePay}
-        onPay={async (o, p, cents, method, cardId) => {
-          await movements.payOccurrence(userId, o, p, cents, method, cardId);
+        onPay={async (o, p, cents, method, cardId, accountId) => {
+          await movements.payOccurrence(userId, o, p, cents, method, cardId, accountId);
           invalidate();
         }}
         onSettle={(o) => {

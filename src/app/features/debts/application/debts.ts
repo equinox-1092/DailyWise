@@ -1,3 +1,5 @@
+import { assertAccount } from '@/app/features/accounts/application/assert-account';
+import type { AccountRepository } from '@/app/features/accounts/domain/account-repository';
 import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
 import { limaToday, type LocalDate } from '@/app/shared/domain/calendar';
 import type { Due } from '@/app/shared/domain/due';
@@ -12,7 +14,7 @@ const PURGE_AFTER_MS = 24 * 60 * 60 * 1000;
 const FOREVER: LocalDate = '9999-12-31';
 
 /** Prestar no es gastar y recibir un préstamo no es un ingreso: mueven el saldo, no los totales ni el límite del día. */
-export const makeDebts = ({ clock, uow, debts }: { clock: Clock; uow: UnitOfWork; debts: DebtRepository }) => {
+export const makeDebts = ({ clock, uow, debts, accounts }: { clock: Clock; uow: UnitOfWork; debts: DebtRepository; accounts: AccountRepository }) => {
   const today = () => limaToday(clock.now());
 
   /** Deudas como estaban al empezar el día `before`. */
@@ -37,8 +39,9 @@ export const makeDebts = ({ clock, uow, debts }: { clock: Clock; uow: UnitOfWork
     async save(userId: number, id: number | null, draft: DebtDraft, requestId?: string): Promise<void> {
       const valid = validateDebt(draft);
       await uow.run(async () => {
-        if (id === null) return void (await debts.add(userId, valid, today(), requestId));
-        const current = await getOwned(userId, id);
+        const current = id === null ? null : await getOwned(userId, id);
+        await assertAccount(accounts, userId, valid.accountId, current?.accountId);
+        if (id === null || !current) return void (await debts.add(userId, valid, today(), requestId));
         if (valid.amountCents < current.paidCents) throw new DomainError('MONTO_MENOR_PAGADO', 'monto');
         // De quién es la deuda no cambia: sus pagos ya movieron el saldo en ese sentido.
         await debts.update(userId, id, { ...valid, direction: current.direction });
@@ -46,13 +49,14 @@ export const makeDebts = ({ clock, uow, debts }: { clock: Clock; uow: UnitOfWork
     },
 
     /** Registra un pago, hecho o recibido según de quién sea la deuda. Devuelve el id para deshacer. */
-    async pay(userId: number, id: number, amountCents: Cents, requestId?: string): Promise<number> {
+    async pay(userId: number, id: number, amountCents: Cents, requestId?: string, accountId: number | null = null): Promise<number> {
       assertAmount(amountCents);
       return uow.run(async () => {
         const done = requestId === undefined ? null : await debts.paymentOf(userId, requestId);
         if (done !== null) return done; // el mismo toque otra vez
         if (amountCents > (await getOwned(userId, id)).pendingCents) throw new DomainError('PAGO_MAYOR_DEUDA', 'monto');
-        return debts.addPayment(userId, id, today(), amountCents, clock.now(), requestId);
+        await assertAccount(accounts, userId, accountId);
+        return debts.addPayment(userId, id, today(), amountCents, clock.now(), requestId, accountId);
       });
     },
     removePayment: (userId: number, id: number): Promise<void> => uow.run(() => debts.removePayment(userId, id)),

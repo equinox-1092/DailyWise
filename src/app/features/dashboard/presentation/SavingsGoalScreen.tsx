@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { assignableMoney, maxGoalCents } from '@/app/features/budget/domain/assignable';
 import { budgetWindow } from '@/app/features/budget/domain/budget-window';
-import { expectedIncome, settleMonth, syncSavings } from '@/app/features/budget/domain/savings';
+import { savingsBase, settleMonth, syncSavings } from '@/app/features/budget/domain/savings';
 import { limitRows, totalLeft } from '@/app/features/categories/domain/limits';
 import { monthlyCents } from '@/app/features/fixed-payments/domain/fixed-payment';
 import { profileToDraft } from '@/app/features/onboarding/application/onboarding';
@@ -62,7 +62,7 @@ export const SavingsGoalScreen = () => {
   }, [userId, profile]);
 
   const fixed = profile.fixedIncome !== null;
-  const income = profile.fixedIncome ? expectedIncome(profile, monthOf(budget.today())) : (profile.variableIncome?.referenceMonthlyCents ?? null);
+  const income = profile.fixedIncome ? savingsBase(profile, now?.inputs.month.incomeCents ?? 0, monthOf(budget.today())) : (profile.variableIncome?.referenceMonthlyCents ?? null);
   const value = Math.max(0, goal.value);
   const synced = syncSavings(goal.mode === 'PORCENTAJE' ? { percent: value } : { amountCents: value }, income ?? 0);
   const left = (income ?? 0) - synced.amountCents;

@@ -2,7 +2,7 @@
   "expo": {
     "name": "DailyWise",
     "slug": "DailyWise",
-    "version": "2.8.6",
+    "version": "2.10.6",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "dailywise",
@@ -22,7 +22,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.dailywise.app",
-      "versionCode": 41,
+      "versionCode": 43,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],

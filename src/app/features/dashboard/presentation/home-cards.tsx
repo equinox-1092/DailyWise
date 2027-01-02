@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
+import { AccountField } from '@/app/features/accounts/presentation/account-field';
 import type { HomeData } from '@/app/features/budget/application/budget';
 import type { FixedOccurrence, FixedPayment } from '@/app/features/fixed-payments/domain/fixed-payment';
 import type { Category } from '@/app/features/categories/domain/category';
@@ -9,10 +10,9 @@ import { MethodPicker } from '@/app/features/movements/presentation/method-picke
 import { MovementRow } from '@/app/features/movements/presentation/MovementRow';
 import type { Due } from '@/app/shared/domain/due';
 import { t } from '@/app/shared/i18n';
-import { AmountSheet } from '@/app/shared/presentation/components/amount-sheet';
 import { ErrorText, Notice, ProgressBar, Sheet } from '@/app/shared/presentation/components/feedback';
 import { CentsInput } from '@/app/shared/presentation/components/inputs';
-import { AppText, Button, Card, IconTile, ListGroup, Press, Row, SmallButton, TextLink, type Tone } from '@/app/shared/presentation/components/primitives';
+import { AppText, Button, Card, IconTile, ListGroup, ListRow, Press, Row, SmallButton, TextLink, type Tone } from '@/app/shared/presentation/components/primitives';
 import { Robot } from '@/app/shared/presentation/components/robot';
 import { SaveButton } from '@/app/shared/presentation/components/save-button';
 import { describeError } from '@/app/shared/presentation/format/error-messages';
@@ -21,6 +21,7 @@ import { radius, space, TOUCH, useTheme } from '@/app/shared/presentation/theme/
 import { DOTS, useHomeMoney } from './hidden-amounts';
 import { Money } from './money';
 import type { Reaction } from './robot-mood';
+import { WithdrawSheets } from './withdraw-sheets';
 
 /** Título de una sección de Inicio. */
 const Section = ({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) => (
@@ -113,21 +114,15 @@ export const SavingsCard = ({
   data: HomeData;
   onSetAside: (cents: number) => Promise<unknown>;
   /** `toSpend`: lo apartado este mes no se vuelve a pedir. */
-  onWithdraw: (cents: number, toSpend: boolean) => Promise<unknown>;
+  onWithdraw: (cents: number, toSpend: boolean, accountId: number | null) => Promise<unknown>;
   /** No apartar lo que faltó en meses anteriores. */
   onSkip: () => Promise<unknown>;
   /** Bajar lo ahorrado a lo que hay de verdad. */
   onRelease: () => Promise<unknown>;
 }) => {
   const [taking, setTaking] = useState(false);
-  /** Monto a retirar que toca lo apartado este mes: hay que saber si se vuelve a reservar. */
-  const [asking, setAsking] = useState<number | null>(null);
   const { hidden, money } = useHomeMoney();
   const { savings: v } = data;
-  const answer = (toSpend: boolean) => {
-    if (asking !== null) void onWithdraw(asking, toSpend);
-    setAsking(null);
-  };
   return (
     <Section title={t('Tu ahorro')} right={v.generalCents > 0 && <TextLink label={t('Retirar')} onPress={() => setTaking(true)} />}>
       <Card style={{ gap: space.lg }}>
@@ -171,24 +166,9 @@ export const SavingsCard = ({
             <Button kind="secondary" label={t('Corregir mi ahorro')} onPress={() => void onRelease()} />
           </View>
         )}
+        <ListRow flush icon="chart-bar" title={t('Ver mi ahorro mes a mes')} onPress={() => router.push('/ahorro')} />
       </Card>
-      <AmountSheet
-        visible={taking}
-        title={t('¿Cuánto quieres retirar?')}
-        value={null}
-        max={v.generalCents}
-        onClose={() => setTaking(false)}
-        onPick={(cents) => {
-          setTaking(false);
-          if (v.monthTargetCents > 0 && cents > v.olderCents) setAsking(cents);
-          else void onWithdraw(cents, false);
-        }}
-      />
-      <Sheet visible={asking !== null} title={t('¿Lo vas a gastar?')} onClose={() => setAsking(null)}>
-        <AppText muted>{t('Es parte del ahorro de este mes. Si lo gastas, no te lo volvemos a pedir este mes')}</AppText>
-        <Button label={t('Sí, lo voy a gastar')} onPress={() => answer(true)} />
-        <Button kind="secondary" label={t('No, sigue reservándolo')} onPress={() => answer(false)} />
-      </Sheet>
+      <WithdrawSheets savings={v} open={taking} onClose={() => setTaking(false)} onWithdraw={onWithdraw} />
     </Section>
   );
 };
@@ -234,12 +214,13 @@ const PayForm = ({
 }: {
   occurrence: FixedOccurrence;
   onClose: () => void;
-  onPay: (amountCents: number, method: PaymentMethod, cardId: number | null) => Promise<unknown>;
+  onPay: (amountCents: number, method: PaymentMethod, cardId: number | null, accountId: number | null) => Promise<unknown>;
   onSettle: () => void;
 }) => {
   const [amount, setAmount] = useState<number | null>(occurrence.amountCents);
   const [paid, setPaid] = useState<{ method: PaymentMethod; cardId: number | null }>({ method: 'YAPE_PLIN', cardId: null });
   const [error, setError] = useState<string | null>(null);
+  const [account, setAccount] = useState<number | null>(null);
   const value = amount ?? 0;
   return (
     <>
@@ -251,13 +232,14 @@ const PayForm = ({
       />
       <ErrorText text={error} />
       <MethodPicker {...paid} onChange={(method, cardId) => setPaid({ method, cardId })} />
+      {paid.cardId === null && <AccountField title={t('Sale de')} value={account} onChange={setAccount} />}
       <SaveButton
         label={t('Pagar {amount}', { amount: formatMoney(Math.max(0, value)) })}
         savedLabel={t('Pagado')}
         icon="check"
         save={() => {
           setError(null);
-          return onPay(value, paid.method, paid.cardId);
+          return onPay(value, paid.method, paid.cardId, account);
         }}
         onSaved={onClose}
         onError={(e) => setError(describeError(e))}
@@ -278,7 +260,7 @@ export const PaySheet = ({
   occurrence: FixedOccurrence | null;
   payment: FixedPayment | undefined;
   onClose: () => void;
-  onPay: (o: FixedOccurrence, p: FixedPayment, amountCents: number, method: PaymentMethod, cardId: number | null) => Promise<unknown>;
+  onPay: (o: FixedOccurrence, p: FixedPayment, amountCents: number, method: PaymentMethod, cardId: number | null, accountId: number | null) => Promise<unknown>;
   onSettle: (o: FixedOccurrence) => void;
 }) => (
   <Sheet visible={occurrence !== null && payment !== undefined} title={occurrence ? t('Pagar {name}', { name: occurrence.name }) : ''} onClose={onClose}>
@@ -287,7 +269,7 @@ export const PaySheet = ({
         key={occurrence.id}
         occurrence={occurrence}
         onClose={onClose}
-        onPay={(cents, method, cardId) => onPay(occurrence, payment, cents, method, cardId)}
+        onPay={(cents, method, cardId, accountId) => onPay(occurrence, payment, cents, method, cardId, accountId)}
         onSettle={() => onSettle(occurrence)}
       />
     )}

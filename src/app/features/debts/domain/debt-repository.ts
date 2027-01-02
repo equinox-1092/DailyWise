@@ -17,6 +17,6 @@ export interface DebtRepository {
   paymentsBefore(userId: number, before: LocalDate): Promise<(Payment & { debtId: number })[]>;
   /** El pago que ya se guardó con esa clave. */
   paymentOf(userId: number, requestId: string): Promise<number | null>;
-  addPayment(userId: number, debtId: number, date: LocalDate, amountCents: Cents, createdAt: number, requestId?: string): Promise<number>;
+  addPayment(userId: number, debtId: number, date: LocalDate, amountCents: Cents, createdAt: number, requestId?: string, accountId?: number | null): Promise<number>;
   removePayment(userId: number, id: number): Promise<void>;
 }

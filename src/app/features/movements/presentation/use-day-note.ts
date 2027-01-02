@@ -21,8 +21,7 @@ export const useDayNote = ({ type, amountCents, date, cardId, installments = 1, 
     // Con sueldo fijo, un ingreso grande cerca del cobro puede ser otra cosa: se pregunta.
     const pay = profile.fixedIncome?.amountCents;
     const salary = pay !== undefined && enough ? { likely: amountCents * 4 >= pay * 3 } : undefined;
-    const counts = salary ? (isSalary ?? salary.likely) : enough;
-    return { text: counts ? t('Cuenta desde hoy') : t('Cuenta desde mañana'), over: false, salary };
+    return { text: t('Cuenta desde hoy'), over: false, salary };
   }
   if (!home || date !== today) return { text: '', over: false };
   const left = home.remainingCents - (parts > 1 ? installmentCents(amountCents, parts) : amountCents);

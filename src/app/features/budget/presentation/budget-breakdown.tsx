@@ -56,7 +56,7 @@ export const BreakdownSheet = ({ budget, savedCents, today, visible, onClose }: 
         ? t('Te faltan {amount}, por eso hoy es S/ 0.00', { amount: formatMoney(budget.shortfallCents) })
         : budget.salaryCents > 0
           ? t('Ya cuenta lo que cobraste ese día. Lo que no gastes pasa a los días siguientes')
-          : t('No cambia hasta mañana. Lo que no gastes pasa a los días siguientes')}
+          : t('Cambia al momento con lo que registres. Lo que no gastes pasa a los días siguientes')}
     </AppText>
     {surplusCents(budget) > 0 && (
       <AppText variant="note" muted>

@@ -64,16 +64,18 @@ describe('019: el ahorro que no se apartó sigue reservado el mes siguiente', ()
     expect(await reserve('2027-01-03')).toBe(0);
   });
 
-  it('"Ya no reservar eso" lo quita desde mañana, y se puede deshacer', async () => {
+  it('"Ya no reservar eso" lo quita al momento, y se puede deshacer', async () => {
     const { app, id, profile, home, reserve } = await december();
     app.setDay('2027-01-05');
     const before = (await home()).budget.budgetCents;
     const { undo } = await app.budget.skipCarried(id, profile);
     expect((await home()).savings.carriedCents).toBe(0);
-    expect((await home()).budget.budgetCents).toBe(before);
-    expect(await reserve('2027-01-06')).toBe(0);
+    expect((await home()).budget).toMatchObject({ pendingSavingsCents: 0 });
+    expect((await home()).budget.budgetCents).toBeGreaterThan(before);
     await undo();
-    expect((await home()).savings.carriedCents).toBe(30_000);
+    expect((await home()).budget.budgetCents).toBe(before);
+    await app.budget.skipCarried(id, profile);
+    expect(await reserve('2027-01-06')).toBe(0);
   });
 
   it('si ese dinero ya se gastó, no se anuncia como faltante', async () => {
@@ -148,14 +150,14 @@ describe('monto del día', () => {
     }
   });
 
-  it('022: con ingreso variable, un cobro grande cuenta hoy y uno chico mañana', async () => {
+  it('022: con ingreso variable, un cobro cuenta hoy, sea grande o chico', async () => {
     const draft: SetupDraft = { incomeType: 'VARIABLE', expenseStyle: 'FLUCTUANTES', fixedPayments: [], cushionCents: 0, variableIncome: { availableCents: 30_000, nextEstimatedDate: null, referenceMonthlyCents: 200_000, savingsPercent: 0 } };
     const { home, earn } = await start(draft);
-    expect(await home()).toMatchObject({ budget: { budgetCents: 1_000 }, salaryFromCents: 15_000 });
-    await earn(1_000, '2026-12-16');
-    expect((await home()).budget.budgetCents).toBe(1_000);
+    expect(await home()).toMatchObject({ budget: { budgetCents: 1_000 }, salaryFromCents: null });
+    await earn(3_000, '2026-12-16');
+    expect((await home()).budget.budgetCents).toBe(1_100);
     await earn(200_000, '2026-12-16');
-    expect((await home()).budget.budgetCents).toBe(7_700);
+    expect((await home()).budget.budgetCents).toBe(Math.floor(233_000 / 30));
   });
 
   it('023: un ingreso marcado como "no es mi sueldo" no adelanta el cobro; uno marcado cuenta aunque sea menor', async () => {

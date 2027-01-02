@@ -2,7 +2,7 @@ import type { LocalDate } from '@/app/shared/domain/calendar';
 import type { Cents } from '@/app/shared/domain/money';
 import type { WindowReason } from './budget-window';
 
-/** Valores al inicio del día (00:00 en Lima). */
+/** Con qué se calcula un día. Lo gastado ese mismo día no está descontado: baja lo que queda, no el monto. */
 export interface DailyBudgetInputs {
   date: LocalDate;
   /** Saldo real menos lo apartado (ahorro y metas). */
@@ -14,9 +14,9 @@ export interface DailyBudgetInputs {
   daysToCover: number;
   windowEnd: LocalDate;
   windowReason: WindowReason;
-  /** Lo cobrado ese mismo día que ya está en `availableCents`: el sueldo o, con ingreso variable, un cobro grande. */
+  /** Lo cobrado ese mismo día, que ya está en `availableCents`. */
   salaryCents: Cents;
-  /** Con sueldo fijo: lo gastado y los días del periodo, para no ofrecer de golpe lo que sobra. null: sin tope. */
+  /** Con sueldo fijo: lo ya usado (gastado, o apartado de más hoy) y los días del periodo, para no ofrecer de golpe lo que sobra. null: sin tope. */
   period: { spentCents: Cents; days: number } | null;
 }
 

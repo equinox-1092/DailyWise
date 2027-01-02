@@ -4,6 +4,7 @@ import type { DailyBudget } from './daily-budget';
 import type { FinancialProfile } from './financial-profile';
 import type { DayIncome } from './salary';
 import type { MonthSavings, MonthStart } from './savings';
+import type { SavingsEntry } from './savings-history';
 
 /** El monto de un día ya guardado. */
 export interface StoredBudget extends DailyBudget {
@@ -52,15 +53,32 @@ export interface LedgerRepository {
   saveSnapshot(userId: number, budget: Omit<StoredBudget, 'stale'>, computedAt: number, replace: boolean): Promise<void>;
   /** El de `date` se calculará otra vez; la racha recuerda el menor. */
   reopenSnapshot(userId: number, date: LocalDate): Promise<void>;
+  /** Si ese día ya se pasó de su monto, la racha lo recuerda: lo que se retire después no lo arregla. */
+  lockOverspent(userId: number, date: LocalDate): Promise<void>;
+  /** Cuánto bajó el saldo por los gastos de ese día. Sin lo comprado con tarjeta, ni lo que ya estaba reservado de un pago fijo. */
+  cashSpentOn(userId: number, date: LocalDate): Promise<Cents>;
   deleteSnapshot(userId: number, date: LocalDate): Promise<void>;
   hasFutureSnapshots(userId: number, from: LocalDate, now: number): Promise<boolean>;
   /** Quita los de `from` en adelante calculados después de `now`: el reloj del teléfono estuvo adelantado. */
   discardFutureSnapshots(userId: number, from: LocalDate, now: number): Promise<void>;
 }
 
+/** De dónde salió lo apartado. */
+export interface SavingsSource {
+  /** Se apartó solo. */
+  auto?: boolean;
+  incomeId?: number | null;
+  /** null: la cuenta principal. */
+  accountId?: number | null;
+}
+
 export interface SavingsRepository {
   /** Monto positivo aparta; negativo retira. goalId null = ahorro del mes. Un `requestId` ya usado no inserta: devuelve false. */
-  add(userId: number, date: LocalDate, amountCents: Cents, goalId: number | null, requestId?: string): Promise<boolean>;
+  add(userId: number, date: LocalDate, amountCents: Cents, goalId: number | null, requestId?: string, from?: SavingsSource): Promise<boolean>;
+  /** Lo que se apartó de ese ingreso. */
+  takenFrom(userId: number, incomeId: number): Promise<{ id: number; date: LocalDate; amountCents: Cents }[]>;
+  /** Deja esa operación en `cents`; con 0, la quita. */
+  resize(userId: number, id: number, cents: Cents): Promise<void>;
   /** Todo lo apartado (ahorro + metas) con fecha < before. */
   totalBefore(userId: number, before: LocalDate): Promise<Cents>;
   /** Ahorro general, sin lo que es de una meta. Sin límite de fecha: si el reloj retrocede, lo ya retirado sigue retirado. */
@@ -80,4 +98,6 @@ export interface SavingsRepository {
   removeByRequest(userId: number, requestId: string): Promise<{ date: LocalDate; cents: Cents } | null>;
   /** Aportes y retiros de una meta, en orden de fecha. */
   goalEntries(userId: number): Promise<{ goalId: number; date: LocalDate; amountCents: Cents }[]>;
+  /** Todas las operaciones del ahorro, en orden de fecha. */
+  entries(userId: number): Promise<SavingsEntry[]>;
 }

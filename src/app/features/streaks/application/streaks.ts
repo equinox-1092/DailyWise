@@ -86,7 +86,7 @@ export const makeStreaks = ({ clock, uow, streaks, ledger, savingsMonth, budgetF
       streaks.confirmationsBetween(userId, from, to),
       ledger.incomeByDay(userId, from, to),
     ]);
-    const incomeByDay = new Map(incomes.map((i) => [i.date, i.cents]));
+    const incomeByDay = new Map(incomes.map((i) => [i.date, i.totalCents]));
     const salaryByDay = new Map(budgets.map((b) => [b.date, b.salaryCents]));
     const byDay = new Map(activity.map((a) => [a.date, a]));
     const budgetByDay = new Map(budgets.map((b) => [b.date, b.budgetCents]));

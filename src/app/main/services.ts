@@ -5,6 +5,9 @@ import type { NotificationReader } from '@/app/features/detections/domain/notifi
 import { makeAuth } from '@/app/features/auth/application/auth';
 import type { AttemptStore, Biometrics, PasswordHasher, ProfilePhotoStore, SessionStore } from '@/app/features/auth/application/ports';
 import type { UserRepository } from '@/app/features/auth/domain/user-repository';
+import { makeAccounts } from '@/app/features/accounts/application/accounts';
+import type { AccountRepository } from '@/app/features/accounts/domain/account-repository';
+import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
 import { makeBudget } from '@/app/features/budget/application/budget';
 import { makeSavings } from '@/app/features/budget/application/savings';
 import type { LedgerRepository, ProfileRepository, SavingsRepository } from '@/app/features/budget/domain/repositories';
@@ -61,6 +64,7 @@ export interface AppDeps {
   fixedPayments: FixedPaymentRepository;
   cards: CardRepository;
   debts: DebtRepository;
+  accounts: AccountRepository;
   receipts: ReceiptStore;
   profilePhotos: ProfilePhotoStore;
   widget: DailyWidget;
@@ -78,18 +82,28 @@ export interface AppDeps {
 export const createServices = (deps: AppDeps) => {
   const cards = makeCards(deps);
   const debts = makeDebts(deps);
-  const duesBefore = async (userId: number, until: LocalDate, before: LocalDate) =>
-    (await Promise.all([cards.dues(userId, until, before), debts.dues(userId, until, before)])).flat().sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1));
+  const duesBefore = async (userId: number, until: LocalDate, before: LocalDate, without?: LocalDate) =>
+    (await Promise.all([cards.dues(userId, until, before, without), debts.dues(userId, until, before)])).flat().sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1));
   /** Con todo lo registrado hasta hoy. */
   const dues = (userId: number, until: LocalDate) => duesBefore(userId, until, addDays(limaToday(deps.clock.now()), 1));
   const budget = makeBudget({
     ...deps,
     // Lo que me deben no se reserva ni se cuenta: puede no llegar.
-    owed: async (userId, until, before) => (await duesBefore(userId, until, before)).filter((d) => d.kind !== 'ME_DEBEN'),
+    owed: async (userId, until, before, without) => (await duesBefore(userId, until, before, without)).filter((d) => d.kind !== 'ME_DEBEN'),
     categoryLimit: async (userId, categoryId) => (await deps.categories.list(userId, true)).find((c) => c.id === categoryId)?.monthlyBudgetCents ?? 0,
   });
   const savings = makeSavings(deps);
-  const movements = makeMovements(deps);
+  /** Aparta solo lo que toca hoy, sin dejar sin dinero a los pagos reservados. Devuelve cuánto. */
+  const autoSave = async (userId: number, income?: { id: number; accountId: number | null }): Promise<number> => {
+    const { profile } = await deps.profiles.get(userId);
+    if (!profile || profile.savingsPlan?.kind === 'MANUAL') return 0;
+    return savings.setAsideAuto(userId, profile, (await budget.savingsStatus(userId, profile, budget.today())).pendingNowCents, income);
+  };
+  const movements = makeMovements({ ...deps, saveFrom: autoSave, giveBack: savings.giveBack });
+  const editProfile = async (userId: number, change: (p: FinancialProfile) => FinancialProfile) => {
+    const { profile } = await deps.profiles.get(userId);
+    if (profile) await deps.profiles.save(userId, change(profile));
+  };
   const detections = makeDetections({ ...deps, addMovement: movements.add, removeMovement: movements.remove, cardFor: movements.cardFor });
   const onboarding = makeOnboarding({ ...deps, noSpendDays: deps.streaks.confirmationsBetween, rememberGoal: budget.rememberGoal, dues });
   const auth = makeAuth({ ...deps, clearUserData: deps.backups.clear });
@@ -102,6 +116,17 @@ export const createServices = (deps: AppDeps) => {
       },
     },
     biometrics: deps.biometrics,
+    accounts: makeAccounts({
+      ...deps,
+      async money(userId) {
+        const { profile } = await deps.profiles.get(userId);
+        if (!profile) return { totalCents: 0, since: limaToday(deps.clock.now()), mainName: null };
+        const net = await deps.ledger.netBetween(userId, profile.openingDate, addDays(budget.today(), 1));
+        return { totalCents: profile.openingBalanceCents + net, since: profile.openingDate, mainName: profile.mainAccountName ?? null };
+      },
+      addToOpening: (userId, cents) => editProfile(userId, (p) => ({ ...p, openingBalanceCents: p.openingBalanceCents + cents })),
+      renameMain: (userId, name) => editProfile(userId, (p) => ({ ...p, mainAccountName: name })),
+    }),
     cards,
     debts,
     dues,
@@ -129,7 +154,7 @@ export const createServices = (deps: AppDeps) => {
       },
     }),
     fixedPayments: makeFixedPayments(deps),
-    savings,
+    savings: { ...savings, autoSave },
     // Rachas y metas usan el presupuesto y el saldo de budget a través de funciones, no de sus repositorios.
     streaks: makeStreaks({ ...deps, budgetFor: budget.budgetFor, savingsMonth: budget.savingsMonth }),
     insights: makeInsights(deps),

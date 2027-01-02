@@ -105,7 +105,7 @@ export const HomeScene = ({ data, onExplain }: { data: HomeData | undefined; onE
               </AppText>
               <Money cents={data.balanceCents} hidden={hidden} variant="title" color={c.onScene} soft={c.sceneMuted} />
             </View>
-            <Press accessibilityLabel={`${t('Ver cuentas')}. ${t('Ver cómo se calcula')}`} onPress={onExplain} style={[s.explain, { backgroundColor: c.sceneTrack }]}>
+            <Press accessibilityLabel={t('Ver cuentas')} onPress={() => router.push('/cuentas')} style={[s.explain, { backgroundColor: c.sceneTrack }]}>
               <AppText variant="label" color={c.onScene} maxFontSizeMultiplier={1.3}>
                 {t('Ver cuentas')}
               </AppText>

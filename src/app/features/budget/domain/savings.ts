@@ -1,5 +1,5 @@
-import { addMonths, endOfMonth, type MonthKey, startOfMonth } from '@/app/shared/domain/calendar';
-import { type FinancialProfile, monthlyEquivalent, payDatesBetween } from './financial-profile';
+import { addMonths, endOfMonth, type MonthKey, monthOf, startOfMonth } from '@/app/shared/domain/calendar';
+import { type FinancialProfile, monthlyEquivalent, payDatesBetween, type SavingsGoal, type SavingsRule } from './financial-profile';
 import { basisPointsOf, type BasisPoints, type Cents, percentOf } from '@/app/shared/domain/money';
 
 /**
@@ -13,21 +13,43 @@ export const expectedIncome = (profile: FinancialProfile, month?: MonthKey): Cen
   return payDatesBetween(fixedIncome.schedule, startOfMonth(month), endOfMonth(month)).length * fixedIncome.amountCents;
 };
 
-/** Meta de ahorro del mes en S/. Variable: % de lo recibido en el mes. */
+/** La meta que regía en `month`. */
+export const savingsRuleIn = (profile: FinancialProfile, month: MonthKey): SavingsGoal => profile.savingsLog?.findLast((r) => r.from <= month) ?? profile.savings;
+
+/** Anota la meta nueva desde `month`; los meses anteriores conservan la suya. */
+export const logSavings = (current: FinancialProfile, next: SavingsGoal, month: MonthKey): SavingsRule[] | undefined => {
+  const { mode, value } = current.savings;
+  if (mode === next.mode && value === next.value) return current.savingsLog;
+  const before = current.savingsLog ?? [{ from: monthOf(current.openingDate), mode, value }];
+  return [...before.filter((r) => r.from < month), { from: month, mode: next.mode, value: next.value }];
+};
+
+/** Desde este mes se ahorra de cada ingreso. Antes, solo hasta la meta del sueldo: aplicarlo a meses ya cerrados haría aparecer ahorro atrasado. */
+const EVERY_INCOME_FROM: MonthKey = '2027-01';
+const everyIncome = (profile: FinancialProfile, month?: MonthKey): boolean => profile.savings.mode === 'PORCENTAJE' && month !== undefined && month >= EVERY_INCOME_FROM;
+
+/** El ingreso del mes sobre el que se calcula la meta: el que se espera o, si entró más, todo lo que entró. */
+export const savingsBase = (profile: FinancialProfile, incomeThisMonth: Cents, month?: MonthKey): Cents => {
+  if (profile.incomeType === 'VARIABLE' || !profile.fixedIncome) return incomeThisMonth;
+  const expected = expectedIncome(profile, month);
+  return everyIncome(profile, month) ? Math.max(expected, incomeThisMonth) : expected;
+};
+
+/** Meta de ahorro del mes en S/. En %: de lo recibido en el mes y, con sueldo fijo, al menos de lo que se espera cobrar. */
 export const monthlySavingsTarget = (profile: FinancialProfile, incomeThisMonth: Cents, month?: MonthKey): Cents => {
   const { mode, value } = profile.savings;
-  if (profile.incomeType === 'VARIABLE' || !profile.fixedIncome) return percentOf(incomeThisMonth, value);
-  if (mode === 'MONTO') return value;
-  return percentOf(expectedIncome(profile, month), value);
+  if (mode === 'MONTO' && profile.incomeType === 'FIJO' && profile.fixedIncome) return value;
+  return percentOf(savingsBase(profile, incomeThisMonth, month), value);
 };
 
 /**
- * Cuánto ahorro corresponde haber apartado según lo cobrado en el mes.
- * Ingreso fijo: proporcional a lo cobrado, para no reservar toda la meta antes del sueldo.
+ * Cuánto ahorro corresponde haber apartado según lo cobrado en el mes. En %: el porcentaje de cada ingreso, sea el sueldo u otro.
+ * Con un monto fijo: proporcional a lo cobrado, para no reservar toda la meta antes del sueldo, y nunca más que ese monto.
  */
 export const savingsDueSoFar = (profile: FinancialProfile, incomeThisMonth: Cents, month?: MonthKey): Cents => {
   const target = monthlySavingsTarget(profile, incomeThisMonth, month);
   if (profile.incomeType === 'VARIABLE' || !profile.fixedIncome) return target;
+  if (everyIncome(profile, month)) return percentOf(incomeThisMonth, profile.savings.value);
   const expected = expectedIncome(profile, month);
   if (expected <= 0) return 0;
   return Math.min(target, Math.floor((target * incomeThisMonth) / expected));

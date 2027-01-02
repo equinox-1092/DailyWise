@@ -14,6 +14,8 @@ export interface DebtDraft {
   dueDate: LocalDate | null;
   /** El dinero se movió al registrarla. false: ya estaba descontado (o recibido) desde antes. */
   movesCash: boolean;
+  /** De qué cuenta salió o a cuál entró. Sin dato: la principal. */
+  accountId?: number | null;
 }
 
 export interface Debt extends DebtDraft {

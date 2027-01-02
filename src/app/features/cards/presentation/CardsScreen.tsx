@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccountField } from '@/app/features/accounts/presentation/account-field';
 import type { CardView } from '@/app/features/cards/application/cards';
 import { CARD_NAME_MAX, withoutDigits } from '@/app/features/cards/domain/credit-card';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
@@ -187,6 +188,7 @@ export const CardsScreen = () => {
   const invalidate = useAppStore((s) => s.invalidate);
   const showToast = useAppStore((s) => s.showToast);
   const [sheet, setSheet] = useState<{ kind: 'form' | 'detail' | 'pay'; id: number | null } | null>(null);
+  const [account, setAccount] = useState<number | null>(null);
   const { data, error, reload } = useAsync(() => cards.list(userId), [userId]);
   const open = data?.find((x) => x.id === sheet?.id);
   const close = () => setSheet(null);
@@ -267,7 +269,8 @@ export const CardsScreen = () => {
             ]}
             hint={t('Sale de tu saldo. No cuenta como gasto otra vez')}
             label={(amount) => t('Pagar {amount}', { amount })}
-            onPay={(cents, requestId) => cards.pay(userId, open.id, cents, requestId)}
+            extra={<AccountField title={t('Sale de')} value={account} onChange={setAccount} />}
+            onPay={(cents, requestId) => cards.pay(userId, open.id, cents, requestId, account)}
             onDone={() => {
               close();
               invalidate();

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { AccountField } from '@/app/features/accounts/presentation/account-field';
 import { type DebtDirection, type DebtView, PERSON_MAX } from '@/app/features/debts/domain/debt';
 import { useAppStore, useUserId } from '@/app/main/session/app-store';
 import { useAsync, useContainer, useToday } from '@/app/main/session/container-context';
@@ -37,6 +38,7 @@ const DebtForm = ({ debt, onDone }: { debt: DebtView | undefined; onDone: () => 
     amount: (debt?.amountCents ?? null) as number | null,
     dueDate: (debt?.dueDate ?? null) as LocalDate | null,
     before: debt ? !debt.movesCash : false,
+    accountId: debt?.accountId ?? null,
   });
   const [requestId] = useState(newRequestId);
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +76,7 @@ const DebtForm = ({ debt, onDone }: { debt: DebtView | undefined; onDone: () => 
           onChange={(before) => setForm({ ...form, before })}
         />
       </Card>
+      {!form.before && <AccountField title={lent ? t('Sale de') : t('Entra a')} value={form.accountId} onChange={(accountId) => setForm({ ...form, accountId })} />}
       <ErrorText text={error} />
       <SaveButton
         label={t('Guardar')}
@@ -86,6 +89,7 @@ const DebtForm = ({ debt, onDone }: { debt: DebtView | undefined; onDone: () => 
             amountCents: form.amount ?? -1,
             dueDate: form.dueDate,
             movesCash: !form.before,
+            accountId: form.before ? null : form.accountId,
           }, requestId);
           invalidate();
         }}
@@ -217,6 +221,7 @@ export const DebtsScreen = () => {
   const invalidate = useAppStore((s) => s.invalidate);
   const showToast = useAppStore((s) => s.showToast);
   const [sheet, setSheet] = useState<{ kind: 'form' | 'detail' | 'pay' | 'done'; id: number | null } | null>(null);
+  const [account, setAccount] = useState<number | null>(null);
   const { data, error, reload } = useAsync(() => debts.list(userId), [userId]);
   const open = data?.find((d) => d.id === sheet?.id);
   const lent = open?.direction === 'ME_DEBEN';
@@ -324,7 +329,8 @@ export const DebtsScreen = () => {
             options={[{ label: t('Todo'), cents: open.pendingCents }]}
             hint={lent ? t('Entra a tu saldo. No cuenta como ingreso') : t('Sale de tu saldo. No cuenta como gasto')}
             label={(amount) => (lent ? t('Recibí {amount}', { amount }) : t('Pagar {amount}', { amount }))}
-            onPay={(cents, requestId) => debts.pay(userId, open.id, cents, requestId)}
+            extra={<AccountField title={lent ? t('Entra a') : t('Sale de')} value={account} onChange={setAccount} />}
+            onPay={(cents, requestId) => debts.pay(userId, open.id, cents, requestId, account)}
             onDone={() => {
               close();
               invalidate();
