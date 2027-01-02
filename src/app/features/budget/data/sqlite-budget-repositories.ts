@@ -1,4 +1,5 @@
 import type { WindowReason } from '@/app/features/budget/domain/budget-window';
+import type { SavingsEntry } from '@/app/features/budget/domain/savings-history';
 import { endOfMonth, startOfMonth } from '@/app/shared/domain/calendar';
 import type { LedgerRepository, SavingsRepository, StoredBudget } from '@/app/features/budget/domain/repositories';
 import type { Db } from '@/app/shared/data/sqlite/open-database';
@@ -91,6 +92,22 @@ export const sqliteLedgerRepository = (db: Db): LedgerRepository => ({
 
   activityBetween: (userId, from, to) => activity(db, userId, from, to),
 
+  async lockOverspent(userId, date) {
+    const spent = (await activity(db, userId, date, date))[0]?.spentCents ?? 0;
+    await db.runAsync(`UPDATE daily_budget_snapshots SET cap_cents = MIN(${DAY_LIMIT}, COALESCE(cap_cents, ${DAY_LIMIT})) WHERE user_id = ? AND local_date = ? AND ${DAY_LIMIT} < ?`, userId, date, spent);
+  },
+
+  cashSpentOn: (userId, date) =>
+    total(
+      db,
+      `SELECT SUM(CASE WHEN m.fixed_occurrence_id IS NOT NULL THEN MAX(0, m.amount_cents - COALESCE(o.amount_cents, 0))
+                       WHEN m.card_id IS NULL THEN m.amount_cents ELSE 0 END) AS total
+       FROM movements m LEFT JOIN fixed_occurrences o ON o.id = m.fixed_occurrence_id
+       WHERE m.user_id = ? AND m.type = 'GASTO' AND m.deleted_at IS NULL AND m.local_date = ?`,
+      userId,
+      date,
+    ),
+
   snapshotBudgetsBetween: (userId, from, to) =>
     db.getAllAsync<{ date: string; budgetCents: number; salaryCents: number }>(
       `SELECT local_date AS date, MIN(${DAY_LIMIT}, COALESCE(cap_cents, ${DAY_LIMIT})) AS budgetCents, salary_cents AS salaryCents FROM daily_budget_snapshots
@@ -174,17 +191,28 @@ export const sqliteLedgerRepository = (db: Db): LedgerRepository => ({
 });
 
 export const sqliteSavingsRepository = (db: Db): SavingsRepository => ({
-  async add(userId, date, amountCents, goalId, requestId) {
+  async add(userId, date, amountCents, goalId, requestId, from) {
     const { changes } = await db.runAsync(
-      'INSERT INTO savings_entries (user_id, local_date, amount_cents, goal_id, created_at, request_id) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
+      'INSERT INTO savings_entries (user_id, local_date, amount_cents, goal_id, created_at, request_id, auto, income_id, account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
       userId,
       date,
       amountCents,
       goalId,
       Date.now(),
       requestId ?? null,
+      from?.auto ? 1 : 0,
+      from?.incomeId ?? null,
+      from?.accountId ?? null,
     );
     return changes > 0;
+  },
+
+  takenFrom: (userId, incomeId) =>
+    db.getAllAsync<{ id: number; date: string; amountCents: number }>('SELECT id, local_date AS date, amount_cents AS amountCents FROM savings_entries WHERE user_id = ? AND income_id = ?', userId, incomeId),
+
+  async resize(userId, id, cents) {
+    if (cents === 0) await db.runAsync('DELETE FROM savings_entries WHERE id = ? AND user_id = ?', id, userId);
+    else await db.runAsync('UPDATE savings_entries SET amount_cents = ? WHERE id = ? AND user_id = ?', cents, id, userId);
   },
 
   totalBefore: (userId, before) =>
@@ -218,12 +246,12 @@ export const sqliteSavingsRepository = (db: Db): SavingsRepository => ({
   generalBefore: (userId, before) => total(db, 'SELECT SUM(amount_cents) AS total FROM savings_entries WHERE user_id = ? AND goal_id IS NULL AND local_date < ?', userId, before),
 
   async lastMark(userId, month) {
-    const r = await db.getFirstAsync<{ month: string; amount_cents: number; advance_cents: number; waived_cents: number; last_target_cents: number | null }>(
+    const r = await db.getFirstAsync<{ month: string; amount_cents: number; advance_cents: number; waived_cents: number; counted_cents: number; last_target_cents: number | null }>(
       'SELECT * FROM savings_carry WHERE user_id = ? AND month <= ? ORDER BY month DESC LIMIT 1',
       userId,
       month,
     );
-    return r && { month: r.month, carriedCents: r.amount_cents, advanceCents: r.advance_cents, waivedCents: r.waived_cents, lastTargetCents: r.last_target_cents };
+    return r && { month: r.month, carriedCents: r.amount_cents, advanceCents: r.advance_cents, waivedCents: r.waived_cents, countedCents: r.counted_cents, lastTargetCents: r.last_target_cents };
   },
 
   async hasMarkAfter(userId, month) {
@@ -232,12 +260,13 @@ export const sqliteSavingsRepository = (db: Db): SavingsRepository => ({
 
   async saveMark(userId, m) {
     await db.runAsync(
-      'INSERT OR REPLACE INTO savings_carry (user_id, month, amount_cents, advance_cents, waived_cents, last_target_cents) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT OR REPLACE INTO savings_carry (user_id, month, amount_cents, advance_cents, waived_cents, counted_cents, last_target_cents) VALUES (?, ?, ?, ?, ?, ?, ?)',
       userId,
       m.month,
       m.carriedCents,
       m.advanceCents,
       m.waivedCents,
+      m.countedCents,
       m.lastTargetCents,
     );
   },
@@ -259,4 +288,12 @@ export const sqliteSavingsRepository = (db: Db): SavingsRepository => ({
        WHERE user_id = ? AND goal_id IS NOT NULL ORDER BY goal_id, local_date, id`,
       userId,
     ),
+
+  entries: async (userId) =>
+    (await db.getAllAsync<Omit<SavingsEntry, 'auto'> & { auto: number }>(
+      `SELECT s.id, s.local_date AS date, s.amount_cents AS amountCents, s.goal_id AS goalId, g.name AS goalName, s.auto, s.account_id AS accountId
+       FROM savings_entries s LEFT JOIN goals g ON g.id = s.goal_id AND g.user_id = s.user_id
+       WHERE s.user_id = ? ORDER BY s.local_date, s.id`,
+      userId,
+    )).map((e) => ({ ...e, auto: e.auto === 1 })),
 });

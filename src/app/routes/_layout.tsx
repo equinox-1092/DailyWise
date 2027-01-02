@@ -116,6 +116,19 @@ export default function RootLayout() {
     };
   }, [container, userId, profile, dataVersion]);
 
+  // Aparta solo lo que toca: al abrir, al cambiar de día o si quedó a medias. Bloqueada, espera: el aviso diría un monto.
+  useEffect(() => {
+    if (!container || !userId || !profile || locked) return;
+    container.savings.autoSave(userId).then(
+      (cents) => {
+        if (cents === 0 || useAppStore.getState().user?.id !== userId) return;
+        useAppStore.getState().invalidate();
+        useAppStore.getState().showToast({ message: t('Apartamos {amount} para tu ahorro', { amount: formatMoney(cents) }) });
+      },
+      () => undefined,
+    );
+  }, [container, userId, profile, locked, dataVersion]);
+
   // Al volver a la app (p. ej. al día siguiente) se recargan los datos y el ícono vuelve a estar limpio.
   useEffect(() => {
     markAppOpened();
@@ -172,6 +185,8 @@ export default function RootLayout() {
               <Stack.Screen name="respaldo" />
               <Stack.Screen name="ayuda" />
               <Stack.Screen name="meta-ahorro" />
+              <Stack.Screen name="ahorro" />
+              <Stack.Screen name="cuentas" />
               <Stack.Screen name="mi-perfil" />
               <Stack.Screen name="tutorial" />
               <Stack.Screen name="detectados" />

@@ -10,20 +10,21 @@ const expoConfig = require('eslint-config-expo/flat');
  */
 const FEATURE_DEPS = {
   auth: [],
+  accounts: [],
   categories: [],
   'fixed-payments': ['categories'],
-  cards: [],
-  debts: [],
-  movements: ['categories', 'fixed-payments', 'cards'],
+  cards: ['accounts'],
+  debts: ['accounts'],
+  movements: ['accounts', 'categories', 'fixed-payments', 'cards'],
   detections: ['movements', 'categories'],
   scan: ['movements', 'categories', 'detections'],
-  budget: ['movements', 'fixed-payments'],
+  budget: ['accounts', 'movements', 'fixed-payments'],
   onboarding: ['budget', 'categories', 'fixed-payments'],
   streaks: ['budget'],
   goals: ['budget'],
   insights: ['movements', 'categories'],
-  backup: ['budget', 'categories', 'fixed-payments', 'movements', 'goals', 'streaks', 'cards', 'debts'],
-  dashboard: ['auth', 'budget', 'categories', 'fixed-payments', 'movements', 'onboarding', 'streaks', 'goals', 'insights', 'backup', 'detections', 'cards', 'debts'],
+  backup: ['accounts', 'budget', 'categories', 'fixed-payments', 'movements', 'goals', 'streaks', 'cards', 'debts'],
+  dashboard: ['accounts', 'auth', 'budget', 'categories', 'fixed-payments', 'movements', 'onboarding', 'streaks', 'goals', 'insights', 'backup', 'detections', 'cards', 'debts'],
 };
 
 const FRAMEWORKS = ['react', 'react-native', 'expo-*', '@expo/*', 'expo-router', 'react-native-*', '@shopify/*', 'zustand'];

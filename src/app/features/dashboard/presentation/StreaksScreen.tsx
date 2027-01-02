@@ -89,6 +89,7 @@ export const StreaksScreen = () => {
           incomeCents={home.savings.incomeThisMonthCents}
           savedCents={home.savings.grewThisMonthCents}
           targetCents={home.savings.monthTargetCents}
+          counted={home.savings.countedCents > 0}
           streak={monthly.current}
           last={last}
           completing={

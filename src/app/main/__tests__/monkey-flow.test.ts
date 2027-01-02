@@ -37,9 +37,13 @@ const BROKEN: Record<string, string> = {
   'ahorro sin meta negativo': `SELECT 1 FROM savings_entries WHERE goal_id IS NULL GROUP BY user_id HAVING SUM(amount_cents) < 0`,
   'usuario sin categorías activas': `SELECT 1 FROM users u WHERE NOT EXISTS (SELECT 1 FROM categories c WHERE c.user_id = u.id AND c.archived = 0)`,
   'dos vencimientos del mismo pago en un mes': `SELECT 1 FROM fixed_occurrences GROUP BY fixed_payment_id, substr(due_date, 1, 7) HAVING COUNT(*) > 1`,
+  'operación en una cuenta inexistente o ajena': `SELECT 1 FROM (SELECT user_id, account_id FROM movements UNION ALL SELECT user_id, account_id FROM card_payments UNION ALL SELECT user_id, account_id FROM debts
+    UNION ALL SELECT user_id, account_id FROM debt_payments UNION ALL SELECT user_id, account_id FROM savings_entries UNION ALL SELECT user_id, from_account_id FROM transfers UNION ALL SELECT user_id, to_account_id FROM transfers) x
+    LEFT JOIN accounts a ON a.id = x.account_id AND a.user_id = x.user_id WHERE x.account_id IS NOT NULL AND a.id IS NULL`,
+  'compra con tarjeta que además sale de una cuenta': `SELECT 1 FROM movements WHERE card_id IS NOT NULL AND account_id IS NOT NULL`,
   'racha negativa': `SELECT 1 FROM month_closures WHERE daily_streak_end < 0 OR monthly_streak_end < 0`,
 };
-const TABLES = ['categories', 'fixed_payments', 'fixed_occurrences', 'movements', 'goals', 'savings_entries', 'day_confirmations', 'month_closures', 'daily_budget_snapshots', 'user_settings'];
+const TABLES = ['categories', 'fixed_payments', 'fixed_occurrences', 'movements', 'goals', 'savings_entries', 'day_confirmations', 'month_closures', 'daily_budget_snapshots', 'user_settings', 'accounts', 'transfers'];
 
 const play = async (seed: number, worked: Map<string, number>, report: (problem: string, trail: string[]) => void) => {
   const next = random(seed * 7_919);
@@ -47,7 +51,8 @@ const play = async (seed: number, worked: Map<string, number>, report: (problem:
   const app = setupApp();
   const users = [(await app.auth.register('ana', 'clave1234')).id, (await app.auth.register('beto', 'clave1234')).id];
   const profiles = new Map([
-    [users[0], await app.onboarding.completeSetup(users[0], draftA)],
+    // Ana con ahorro automático; Beto lo aparta a mano.
+    [users[0], await app.budget.setSavingsPlan(users[0], await app.onboarding.completeSetup(users[0], draftA), { kind: 'INGRESO' })],
     [users[1], await app.onboarding.completeSetup(users[1], draftA)],
   ]);
   /** Casi siempre algo propio; a veces algo ajeno o que no existe. */
@@ -72,12 +77,16 @@ const play = async (seed: number, worked: Map<string, number>, report: (problem:
     const other = users.find((x) => x !== user)!;
     const profile = profiles.get(user)!;
     const [cats, movs, pays, occs, goalIds] = await Promise.all(['categories', 'movements', 'fixed_payments', 'fixed_occurrences', 'goals'].map((table) => ids(table, user)));
+    const accs = [null, null, ...(await ids('accounts', user))];
+    /** Crear una cuenta puede cambiar el saldo inicial. */
+    const reload = async () => void profiles.set(user, (await app.budget.loadProfile(user))!);
     const amount = () => (next() < 0.6 ? pick([1, 5, 1_999, 12_000]) : pick([190_000, 100_000_000, 100_000_001, 0, -5, 5.5, NaN, Infinity, 2 ** 53]));
     const draft = () => ({
       ...expense(amount(), pick(cats), pick(['2026-12-16', '2026-12-16', '2026-12-20', '2026-12-31', '1999-01-01', '2026-02-30', 'x'])),
       ...(next() < 0.3 && { type: 'INGRESO' as const, categoryId: null, necessity: null }),
       description: pick(['', 'ok', "'; DROP TABLE movements;--", 'x'.repeat(81)]),
       fixedOccurrenceId: next() < 0.1 ? pick(occs) : null,
+      accountId: pick(accs),
     });
     const actions: Record<string, () => Promise<unknown>> = {
       registrar: () => app.movements.add(user, draft()),
@@ -102,19 +111,26 @@ const play = async (seed: number, worked: Map<string, number>, report: (problem:
       'quitar categoría': () => app.categoryCatalog.removeCategory(user, pick(cats), pick([null, ...cats])),
       meta: () => app.goals.save(user, next() < 0.6 ? null : pick(goalIds), { name: pick(['Viaje', 'Moto', '']), targetCents: amount() }),
       aportar: () => app.goals.contribute(user, profile, pick(goalIds), amount()),
-      retirar: () => app.goals.withdraw(user, pick(goalIds), amount()),
+      // De una con dinero: al azar casi nunca había qué retirar.
+      retirar: async () => app.goals.withdraw(user, pick((await app.goals.list(user)).filter((g) => g.savedCents > 0).map((g) => g.id)) ?? -1, pick([1, amount()])),
       'quitar meta': async () => removedGoals.push([user, await app.goals.remove(user, pick(goalIds))]),
       'deshacer meta': async () => removedGoals.length && app.goals.undoRemove(...pick(removedGoals)),
       apartar: () => app.savings.setAside(user, profile, amount()),
       'retirar ahorro': () => app.savings.withdraw(user, amount()),
       'retirar para gastar': () => app.savings.withdraw(user, amount(), undefined, profile),
       'corregir ahorro': () => app.savings.releaseSpent(user, profile, `corregir-${Math.random()}`),
+      'contar ahorro': () => app.budget.countSaved(user, profile, next() < 0.7),
       'no reservar': () => app.budget.skipCarried(user, profile),
       'comprar con tarjeta': async () => app.movements.add(user, { ...expense(amount(), pick(cats), app.budget.today()), paymentMethod: 'CREDITO', cardId: pick((await app.cards.list(user)).map((c) => c.id)) ?? null, installments: pick([1, 3]) }),
       'nueva tarjeta': () => app.cards.save(user, null, { name: pick(['Visa', 'Amex', 'Oh']), closingDay: pick([5, 20, 31]), dueDay: pick([1, 15, 30]), openingCents: pick([0, 7_000]) }),
       'pagar tarjeta': async () => app.cards.pay(user, pick((await app.cards.list(user)).map((c) => c.id)) ?? -1, amount()),
       'nueva deuda': () => app.debts.save(user, null, { direction: pick(['DEBO', 'ME_DEBEN'] as const), person: 'Luis', amountCents: amount(), dueDate: pick([null, '2026-12-28', '2027-01-20']), movesCash: next() < 0.7 }),
       'pagar deuda': async () => app.debts.pay(user, pick((await app.debts.list(user)).map((d) => d.id)) ?? -1, amount()),
+      cuenta: () => app.accounts.create(user, { name: pick(['Yape', 'BCP', 'Alcancía', '']), kind: pick(['BANCO', 'BILLETERA'] as const), cents: pick([0, 5, 12_000, -1, 2 ** 53]), counted: next() < 0.5 }).finally(reload),
+      'quitar cuenta': () => app.accounts.remove(user, pick(accs) ?? -1),
+      transferir: () => app.accounts.transfer(user, pick(accs), pick(accs), pick([1, 5, amount()]), `t-${Math.random()}`),
+      'quitar transferencia': async () => app.accounts.removeTransfer(user, pick(await app.accounts.transfers(user))?.id ?? -1),
+      'apartar solo': () => app.savings.autoSave(user),
       'no gasté': () => app.streaks.confirmNoSpendToday(user),
       'ayer no gasté': () => app.streaks.confirmNoSpendYesterday(user, profile, addDays(app.budget.today(), pick([-1, -1, -2]))),
       rachas: () => app.streaks.summary(user, profile),
@@ -159,6 +175,7 @@ const play = async (seed: number, worked: Map<string, number>, report: (problem:
         home.today,
       );
       if (home.balanceCents !== p.openingBalanceCents + sum + other!.c) fail('el saldo no es inicio + ingresos − gastos ± tarjetas y deudas');
+      if ((await app.accounts.list(id)).reduce((total, a) => total + a.balanceCents, 0) !== home.balanceCents) fail('las cuentas no suman el saldo');
       const free = Math.max(0, await app.savings.spendable(id, p));
       if (home.remainingCents > free) fail('"te queda hoy" pasa del dinero libre');
       if (home.savings.pendingNowCents > free) fail('pide apartar más de lo que hay');

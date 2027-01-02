@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { MAX_AMOUNT_CENTS, parseAmountInput, parsePercentInput } from '@/app/shared/domain/money';
 import { t } from '@/app/shared/i18n';
 import { centsToInput, formatMoney, formatPercent, together, typedMoney } from '@/app/shared/presentation/format/format';
@@ -23,10 +23,12 @@ type Props = {
   onPick: (value: number) => void;
   /** Si se puede dejar vacío, qué hacer. Sin esto, hay que escribir más que 0. */
   onEmpty?: () => void;
+  /** Campo propio de la pantalla, sobre el botón. */
+  extra?: ReactNode;
 };
 
 /** Se monta al abrir la hoja: siempre empieza con el número actual. */
-const Body = ({ value, unit = 'S/', max, onPick, onEmpty }: Props) => {
+const Body = ({ value, unit = 'S/', max, onPick, onEmpty, extra }: Props) => {
   const c = useTheme();
   const { parse, input, show, max: top } = UNITS[unit];
   const [text, setText] = useState(input(value));
@@ -54,6 +56,7 @@ const Body = ({ value, unit = 'S/', max, onPick, onEmpty }: Props) => {
           setFresh(false);
         }}
       />
+      {extra}
       <Button
         label={unit === 'S/' ? t('Usar este monto') : t('Usar este número')}
         icon="check"

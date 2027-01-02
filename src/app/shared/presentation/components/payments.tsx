@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { LocalDate } from '@/app/shared/domain/calendar';
 import type { Payment } from '@/app/shared/domain/due';
 import type { Cents } from '@/app/shared/domain/money';
@@ -17,12 +17,15 @@ export const PaymentForm = ({
   options,
   hint,
   label,
+  extra,
   onPay,
   onDone,
 }: {
   options: readonly { label: string; cents: Cents }[];
   hint: string;
   label: (amount: string) => string;
+  /** Campo propio de la pantalla, bajo el monto. */
+  extra?: ReactNode;
   /** `requestId`: repetir el toque no paga dos veces. */
   onPay: (cents: Cents, requestId: string) => Promise<unknown>;
   onDone: () => void;
@@ -40,6 +43,7 @@ export const PaymentForm = ({
         />
       )}
       <CentsInput label={t('Monto')} cents={amount} onCents={setAmount} hint={hint} />
+      {extra}
       <ErrorText text={error} />
       <SaveButton
         label={label(formatMoney(Math.max(0, amount ?? 0)))}

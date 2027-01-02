@@ -3,7 +3,7 @@ import { limaToday } from '@/app/shared/domain/calendar';
 import { DomainError } from '@/app/shared/domain/errors';
 import { assertAmount, type Cents } from '@/app/shared/domain/money';
 import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
-import type { SavingsRepository } from '@/app/features/budget/domain/repositories';
+import type { LedgerRepository, SavingsRepository } from '@/app/features/budget/domain/repositories';
 import {
   assertDeadline,
   estimateGoal,
@@ -22,6 +22,7 @@ export interface GoalsDeps {
   uow: UnitOfWork;
   goals: GoalRepository;
   savings: SavingsRepository;
+  ledger: Pick<LedgerRepository, 'lockOverspent'>;
   /** Dinero que se puede apartar ahora. Lo provee el contexto budget. */
   spendable: (userId: number, profile: FinancialProfile) => Promise<Cents>;
 }
@@ -35,10 +36,9 @@ export interface GoalView extends Goal {
 }
 
 /**
- * Metas con nombre. Aportar aparta el dinero: deja de estar disponible desde el presupuesto de mañana
- * (el de hoy ya quedó fijo). Las metas no cuentan para la meta de ahorro del mes: no se cuenta dos veces.
+ * Metas con nombre. Aportar aparta el dinero: deja de estar disponible al momento. Las metas no cuentan para la meta de ahorro del mes: no se cuenta dos veces.
  */
-export const makeGoals = ({ clock, uow, goals, savings, spendable }: GoalsDeps) => {
+export const makeGoals = ({ clock, uow, goals, savings, ledger, spendable }: GoalsDeps) => {
   const today = () => limaToday(clock.now());
 
   const find = async (userId: number, goalId: number): Promise<Goal> => {
@@ -92,6 +92,7 @@ export const makeGoals = ({ clock, uow, goals, savings, spendable }: GoalsDeps) 
       await uow.run(async () => {
         const goal = await find(userId, goalId);
         if (amountCents > goal.savedCents) throw new DomainError('SALDO_INSUFICIENTE', 'monto');
+        await ledger.lockOverspent(userId, today());
         await savings.add(userId, today(), -amountCents, goalId, requestId);
       });
     },
@@ -100,6 +101,7 @@ export const makeGoals = ({ clock, uow, goals, savings, spendable }: GoalsDeps) 
     async remove(userId: number, goalId: number): Promise<Goal> {
       return uow.run(async () => {
         const goal = await find(userId, goalId);
+        await ledger.lockOverspent(userId, today());
         if (goal.savedCents > 0) await savings.add(userId, today(), -goal.savedCents, goalId);
         await goals.setArchived(userId, goalId, clock.now());
         return goal;

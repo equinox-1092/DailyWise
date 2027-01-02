@@ -20,7 +20,7 @@ describe('flujo completo con SQLite', () => {
     expect(home.budget.budgetCents).toBe(Math.floor((190_000 - 21_000 - 5_000) / 14));
     const day16Budget = home.budget.budgetCents;
 
-    // Un gasto no cambia el presupuesto del día (snapshot), solo lo restante.
+    // Un gasto no cambia el presupuesto del día, solo lo restante.
     await app.movements.add(user.id, expense(3_000, food.id));
     home = await app.budget.home(user.id, profile);
     expect(home.budget.budgetCents).toBe(day16Budget);
@@ -44,12 +44,11 @@ describe('flujo completo con SQLite', () => {
     expect(home.budget.daysToCover).toBe(13);
     expect(home.budget.budgetCents).toBe(Math.floor((173_500 - 9_000 - 5_000) / 13));
 
-    // Entra el sueldo hoy: el presupuesto de hoy no cambia, mañana sí (aviso).
-    const before = home.budget.budgetCents;
+    // Entra dinero hoy: cuenta hoy mismo, sin el ahorro que le toca.
     await app.movements.add(user.id, { ...expense(300_000, food.id, '2026-12-17'), type: 'INGRESO', categoryId: null, necessity: null });
     home = await app.budget.home(user.id, profile);
-    expect(home.budget.budgetCents).toBe(before);
-    expect(home.tomorrowBudgetCents).not.toBeNull();
+    expect(home.budget.budgetCents).toBe(Math.floor((473_500 - 30_000 - 9_000 - 5_000) / 13));
+    const withSalary = home.budget.budgetCents;
     expect(home.savings.pendingNowCents).toBe(30_000);
 
     // Apartar el ahorro no cambia el presupuesto de mañana (baja disponible y pendiente a la vez).
@@ -57,6 +56,7 @@ describe('flujo completo con SQLite', () => {
     await app.savings.setAside(user.id, profile, 30_000);
     home = await app.budget.home(user.id, profile);
     expect(home.tomorrowBudgetCents).toBe(tomorrowBefore);
+    expect(home.budget.budgetCents).toBe(withSalary);
     expect(home.savings.pendingNowCents).toBe(0);
 
     app.setDay('2026-12-18');

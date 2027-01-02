@@ -122,15 +122,6 @@ export const salaryStatus = (profile: FinancialProfile, date: LocalDate, incomes
   return { dueOn: null, nextPaid: missing <= 0, missingCents: Math.max(0, missing) };
 };
 
-/**
- * Con ingreso variable, un cobro cuenta el mismo día si es grande para lo que había: al menos la mitad. Si no, el día en que
- * más dinero hay tendría el monto más bajo. `availableCents`: lo que había al empezar el día.
- */
-export const bigIncome = (availableCents: Cents, incomeCents: Cents): SalaryStatus => {
-  const missing = Math.max(1, Math.ceil(Math.max(0, availableCents) / 2)) - incomeCents;
-  return { dueOn: null, nextPaid: false, missingCents: Math.max(0, missing) };
-};
-
 /** Cuándo empezó el periodo que cubre el dinero de hoy. */
 export const periodStart = (profile: FinancialProfile, date: LocalDate, status: SalaryStatus): LocalDate | null => {
   const schedule = profile.incomeType === 'FIJO' ? profile.fixedIncome?.schedule : undefined;

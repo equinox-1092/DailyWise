@@ -82,6 +82,7 @@ const openingMonth = (profile: FinancialProfile, today: LocalDate): MonthFacts =
   carriedCents: 0,
   advanceCents: 0,
   waivedCents: 0,
+  countedCents: 0,
   incomeCents: openingIncomeIn(profile, monthOf(today)),
   lateIncomeCents: 0,
   graceIncomeCents: 0,

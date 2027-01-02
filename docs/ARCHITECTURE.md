@@ -32,6 +32,7 @@ src/app/
 │  │  ├─ data/                  # SQLite and native adapters that implement the ports
 │  │  └─ presentation/          # the context's screens and components
 │  ├─ auth/                     # user, Argon2id, session in secure-store, sign in / sign up, change password, delete account
+│  ├─ accounts/                 # where the balance is: bank, wallet, cash; transfers between them
 │  ├─ categories/               # categories and monthly budget
 │  ├─ fixed-payments/           # fixed payments and their due dates
 │  ├─ cards/                    # credit cards, statements, installments and card payments
@@ -69,17 +70,17 @@ src/app/
 
 | Context | May import |
 |---|---|
-| auth, categories | (none) |
+| auth, accounts, categories | (none) |
 | fixed-payments | categories |
-| cards, debts | (none) |
-| movements | categories, fixed-payments, cards |
+| cards, debts | accounts |
+| movements | accounts, categories, fixed-payments, cards |
 | detections | movements, categories |
 | scan | movements, categories, detections |
-| budget | movements, fixed-payments |
+| budget | accounts, movements, fixed-payments |
 | onboarding | budget, categories, fixed-payments |
 | streaks, goals | budget |
 | insights | movements, categories |
-| backup | budget, categories, fixed-payments, movements, goals, streaks, cards, debts |
+| backup | accounts, budget, categories, fixed-payments, movements, goals, streaks, cards, debts |
 | dashboard | all except scan |
 
 - Screens get their use cases through `useContainer()`, not by import, so a screen can use another context without creating a code dependency.
@@ -113,10 +114,12 @@ Rules that apply to every table:
 | `card_payments` | id, user_id, card_id, local_date, amount_cents, created_at | index (user_id, local_date) |
 | `debts` | id, user_id, direction (`ME_DEBEN`/`DEBO`), person, amount_cents, due_date NULL, moves_cash, created_on, closed_on NULL, deleted_at | Migration 008. `moves_cash = 0`: the money had already moved before it was added |
 | `debt_payments` | id, user_id, debt_id, local_date, amount_cents, created_at | index (user_id, local_date) |
-| `savings_entries` | id, user_id, local_date, amount_cents (+ sets aside / − withdraws), goal_id NULL (NULL = the month's savings), source_movement_id NULL | index (user_id, local_date). Holds both set-aside savings and goal contributions |
-| `savings_carry` | PK(user_id, month), amount_cents, advance_cents, waived_cents, last_target_cents NULL | Migrations 011 and 012. What a month starts with, written only when it cannot be deduced (see the savings target): savings not set aside before, savings already set aside for a salary that came early, what the user chose not to set aside, and the target the previous month ended with if it changed later |
+| `accounts` | id, user_id, name, kind (`BANCO`/`BILLETERA`/`EFECTIVO`/`AHORRO`), created_on, archived | Migration 016. The main account has no row: it is `account_id NULL` everywhere |
+| `transfers` | id, user_id, from_account_id NULL, to_account_id NULL, amount_cents, local_date, created_at, request_id | Migration 016. Not income or expense. `movements`, `card_payments`, `debts`, `debt_payments` and `savings_entries` also have `account_id` |
+| `savings_entries` | id, user_id, local_date, amount_cents (+ sets aside / − withdraws), goal_id NULL (NULL = the month's savings), source_movement_id NULL | index (user_id, local_date). Holds both set-aside savings and goal contributions. Migration 016: `auto` (set aside by the app) and `income_id` (which income it came from) |
+| `savings_carry` | PK(user_id, month), amount_cents, advance_cents, waived_cents, counted_cents, last_target_cents NULL | Migrations 011, 012 and 015. What a month starts with, written only when it cannot be deduced (see the savings target): savings not set aside before, savings already set aside for a salary that came early, what the user chose not to set aside, earlier savings the user chose to count (`budget.countSaved`: they lower what is overdue first and then this month's target, that month only), and the target the previous month ended with if it changed later |
 | `goals` | id, user_id, name, target_cents CHECK > 0, created_on, archived_at, deadline NULL | Phase 2. The saved amount is summed from `savings_entries` (index `ix_sav_goal`) |
-| `daily_budget_snapshots` | PK(user_id, local_date), budget_cents, shortfall_cents, available_cents, pending_savings_cents, pending_fixed_cents, cushion_cents, days_to_cover, computed_at | `WITHOUT ROWID`. **This is what keeps the budget from changing during the day.** It also backs the "?" button |
+| `daily_budget_snapshots` | PK(user_id, local_date), budget_cents, shortfall_cents, available_cents, pending_savings_cents, pending_fixed_cents, cushion_cents, days_to_cover, computed_at | `WITHOUT ROWID`. The last amount of each day. Today's is computed live and stored when it changes; the streak reads the closed ones |
 | `day_confirmations` | PK(user_id, local_date), created_at | Days the user said nothing was spent: today, or yesterday if it had no movements |
 | `month_closures` | PK(user_id, month 'YYYY-MM'), daily_streak_end, daily_best_end, savings_outcome, monthly_streak_end, monthly_best_end, closed_at | Phase 2. Never modified once written. There is no per-day table: the current month is recomputed |
 | `help_seen` | PK(user_id, key), seen_at | Shows each contextual help only once |
@@ -128,7 +131,7 @@ Migration 008 also adds to `movements`: `card_id` (NULL unless it is an expense 
 - Tapping a shop takes its name and the nearest street from the map data; the tiles have no opening hours or house numbers. What the page sends is checked in `picked-place.ts`.
 - Without internet it says so, and the place can still be typed.
 
-Migration 014 adds `movements.place_lat` and `place_lng`, only for a place chosen on the map. Migration 013 adds `movements.place`: where it was spent, or who paid. Scans and detected payments fill it; the description is left for what was bought. Lists show the description or, without one, the place. Older rows keep the place in the description, and both are searched when suggesting the category of a known place.
+Migration 015 adds `savings_carry.counted_cents`. Migration 014 adds `movements.place_lat` and `place_lng`, only for a place chosen on the map. Migration 013 adds `movements.place`: where it was spent, or who paid. Scans and detected payments fill it; the description is left for what was bought. Lists show the description or, without one, the place. Older rows keep the place in the description, and both are searched when suggesting the category of a known place.
 
 Migration 011 adds `movements.is_salary` (NULL: not asked, so it is deduced; 0: not the salary; 1: the salary, whatever the amount) and `debts.request_id`.
 
@@ -173,19 +176,20 @@ Glossary: `saldo` balance, `saldo_inicial` opening balance, `ingresos` income, `
 
 ### Invariants
 
-1. **The budget is computed as if it were 00:00.**
-   - It uses movements with `local_date < hoy` (today).
-   - Occurrences paid today count as pending in that calculation.
-   - The result is stored in `daily_budget_snapshots` the first time the app opens that day.
-   - If the app opens at 18:00 and expenses were already registered, the result is the same as at 00:00.
+1. **Today's budget is live; spending only lowers what is left.**
+   - It is computed every time it is shown, with everything recorded up to now. Income, savings, withdrawals, limits, the profile and reserved payments change it at that moment: nothing waits for the next day.
+   - What was spent that same day is added back (`cashSpentOn`, and card purchases of that day are left out of the dues), so an expense lowers `te_queda_hoy` and never the day's amount. The order of the operations does not change the result.
+   - Setting aside more than what was asked does not lower what a normal day is (`savedExtra` in `inputsAt`): the surplus can be saved without touching today.
+   - It is stored in `daily_budget_snapshots` only when something changed, for the streak and for past days. Nothing is written for future days.
+   - A closed day keeps its amount. It is computed again only if the income of that day changes or the profile did, and it never goes down unless income was deleted.
    - If days are missing (the app was not opened), their snapshots are computed when it opens again.
-2. **Income received today does not change today's budget, except the salary.** Other income shows up tomorrow. The salary counts the day it arrives (`salary_cents` in the snapshot): payday already belongs to the new period, and without it the day would be almost S/ 0. One rule (`budget/domain/salary.ts`) decides what is the salary: what the user marked as "Es mi sueldo" (It is my salary), or else at least half of it, from 3 days before payday. Income marked as not the salary never counts as one. With variable income, an income of at least half of what was available that morning also counts that day. It also decides the window and "¿Ya cobraste?".
+2. **All income counts the moment it is recorded.** One rule (`budget/domain/salary.ts`) decides which income is the salary: what the user marked as "Es mi sueldo" (It is my salary), or else at least half of it, from 3 days before payday. Income marked as not the salary never counts as one. It decides the window and "¿Ya cobraste?". `salary_cents` in the snapshot holds all the income of that day, to notice when it changes.
 3. **Paying a reserved fixed payment does not count toward the day's spending and is not counted twice.**
    - Paying it lowers `saldo` and `fijos_pendientes` by the same amount, so the numerator does not change.
    - `gasto_del_día = Σ today's expenses without fixed_occurrence_id + Σ max(0, paid − reserved)` for fixed payments paid today.
    - If more than the reserved amount was paid, the excess does count as the day's spending.
 4. **Savings are not counted twice.** Setting aside S/ X lowers `disponible` and `ahorro_pendiente` by X. The same happens with goal contributions, which come out of `disponible`.
-5. **Unused money carries over to the following days with no special code:** tomorrow's snapshot is computed from the real balance. With fixed income the day never offers more than 1.5 times the average day of the period: otherwise the eve of payday would offer everything left. The surplus is shown in Home ("Te sobrarán S/ X") with a button to set it aside. Spending it is not overspending: "¿Me alcanza?" says so, and the streak compares the day with its amount plus its surplus.
+5. **Unused money carries over to the following days with no special code:** tomorrow's budget is computed from the real balance. With fixed income the day never offers more than 1.5 times the average day of the period: otherwise the eve of payday would offer everything left. The surplus is shown in Home ("Te sobrarán S/ X") with a button to set it aside. Spending it is not overspending: "¿Me alcanza?" says so, and the streak compares the day with its amount plus its surplus.
 6. **Rounding:** `floor` to the cent. The sum of the daily budgets never exceeds the available money.
 7. **`días_a_cubrir` includes today:**
    - Fixed income: from today until the day before the next payday. If that salary already arrived early, until the day before the following one.
@@ -197,15 +201,21 @@ Glossary: `saldo` balance, `saldo_inicial` opening balance, `ingresos` income, `
    - Variable income: the next **30 days**, even if an estimated payday comes earlier, because that payment is not guaranteed.
    - Occurrences are also created for the months in which the app was not opened.
 9. **Savings target:**
-   - Fixed income: stored as % or S/, and the other value is derived.
+   - Fixed income: stored as % or S/, and the other value is derived. In %, it applies to **every income of the month**, salary or not, once each: `ahorro_debido = floor(ingresos_mes × %)` and `meta_mes = floor(max(ingreso_esperado, ingresos_mes) × %)`. It never applies to the balance or to earlier savings. Loans, withdrawals and deleted income are not income. Months before 2027-01 keep the earlier rule (only up to the salary's target), so closed months do not show overdue savings. In S/, the target is that amount whatever comes in.
      - The monthly equivalent of the salary is: monthly ×1, biweekly ×2, weekly ×52/12. For the target of a given month, a weekly salary uses the paydays of that month (4 or 5).
      - Income dated before the account was opened is not counted: it was already in the opening balance.
      - A salary that comes up to 3 days early belongs to the month of its payday: with payday on the 1st, a holiday would put two salaries in one month and none in the next. A late one stays in the month it arrives and adds its own savings to that month's; if the previous month can still be completed, setting it aside completes that month.
      - Money set aside pays first what is overdue, then this month's target, and last the salary that came early. On days 1 and 2 the overdue part is dated in the month that ended, so Home and Racha never ask for the same money twice.
      - A withdrawal uses the savings of earlier months first, so setting money aside always lowers what is pending. If it touches this month's savings, the app asks whether it will be spent: then it is not asked for again this month. "Corregir mi ahorro" (Correct my savings) does the same.
    - What was not set aside carries over to the next month (`carriedSavings`): without it, day 1 would offer as spendable what was reserved the day before. It is deduced from the income and savings of each month since the last row of `savings_carry`. A row is written when the profile changes (the new target does not change the past, nor the month that just ended), when the user gives up part of it, when the only rows are of months that have not come yet (the clock was ahead), when the user taps "Ya no reservar eso" (Stop reserving that) and by migration 011 or an older backup, which start at 0. The monthly streak asks for the target of its month, after what is overdue has been paid.
-   - Variable income: it is a % of each income received, so `meta_mes = floor(Σ ingresos_mes × %)`. When income is registered, the app proposes "Apartar S/ X" (Set aside S/ X) already calculated, confirmed with 1 tap.
-10. **Profile change:** it recomputes today's snapshot, like the salary. The streak keeps the lowest amount of that day (`cap_cents`). It applies from today, does not touch closed days or months and does not erase history.
+   - Variable income: it is a % of each income received, so `meta_mes = floor(Σ ingresos_mes × %)`. See "When it is set aside".
+   - **When it is set aside** (`savingsPlan` in the profile; "Cuándo se aparta" in Mi ahorro):
+     - With every income (default): right after the income is saved, `setAsideAuto` records what is pending, up to what is left after the reserved payments. It is computed inside the transaction, so repeating it sets nothing aside. If it fails, the money is still reserved and the app completes it when it opens (`autoSave` in the root layout).
+     - On fixed days: what was pending on the last of those days, minus what was set aside since. Income that arrives later waits for the next one.
+     - By hand: the app only reserves it.
+     - Deleting or changing an income gives back what came from it (`giveBack`), except what was already withdrawn. With automatic savings a withdrawal is never asked for again that month.
+   - **Each month keeps its own target** (`savingsLog` in the profile): changing it does not rewrite earlier months in the history. Changes made before 2.10.6 were not stored, so their percentage is deduced from the amount.
+10. **Profile change:** today's budget uses it at once. The streak keeps the lowest amount of that day (`cap_cents`). It applies from today, does not touch closed days or months and does not erase history.
 
 ### Numeric examples (the 4 combinations)
 
@@ -258,9 +268,11 @@ Home screen. It always shows color + icon + text:
 - **Green** ("Vas bien", you're doing fine): in every other case.
 
 ### Category limits and real money
-Limits are a guide and never change the daily amount or the savings. They are compared with the money that exists (`budget/domain/assignable.ts`), using the same subtraction as the daily amount:
-- **Most that can be assigned** = balance − set aside − pending savings − pending payments and debts − cushion, with everything recorded so far. A fixed salary still to come this month adds only the share of its days that fall in this month. An estimated variable income adds nothing, and neither does a salary past its date and not recorded, nor the ones after it: nobody knows whether it arrived.
-- What is left in the limits (limit − spent, never below 0) must not exceed it. Raising a limit past it is blocked; lowering is always allowed. Overspending, saving more or a new payment can break the balance later: Categorías says by how much and "Ajustar a lo que tengo" scales the limits, with undo. "Ver la cuenta" shows the subtraction line by line. Savings come first: Ahorro del mes recalculates it while the goal moves and, if the limits no longer fit, offers to scale them when saving. Changing a limit never changes the savings goal.
+The monthly budget is not the money you have. Limits are a guide and never change the daily amount or the savings. Two sums, each with one source, meet in the last line:
+- **Available** (`assignableMoney`, `budget/domain/assignable.ts`) = balance − savings (set aside and still to set aside) − pending payments and debts − cushion. The same subtraction as the daily amount, with everything recorded so far. Only money that exists: a salary counts when it is recorded.
+- **Budget** (`budgetSummary`, `categories/domain/limits.ts`): monthly budget = sum of the limits. Left = monthly budget − spent + spent outside the limits. What goes over a limit, or has none, already lowered the balance, so it does not lower what is left in the other categories.
+- **Unassigned** = available − left. Not "available − monthly budget": the monthly budget includes what was already spent, and the balance no longer does, so that would subtract it twice.
+- What is left in the limits must not exceed what is available. `makeCategories` rejects raising a limit past it (`PRESUPUESTO_EXCEDIDO`), also during setup; lowering, or saving anything else about a category, is always allowed. Overspending, saving more or a new payment can break the balance later: Categorías says by how much and "Ajustar a lo que tengo" scales the limits, with undo. Savings come first: Ahorro del mes recalculates it while the goal moves and, if the limits no longer fit, offers to scale them when saving. Changing a limit never changes the savings goal.
 - Fixed payments do not use up a category's limit: they are already reserved.
 
 Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 %, red > 100 %.
@@ -270,6 +282,7 @@ Per category: green ≤ 80 % of the monthly budget, yellow between 80 % and 100 
 - **Daily streak.** Day *d* is evaluated when it ends:
   - Something recorded later than the next day does not rescue a day with no record, but an overspend always counts.
   - With movements: it is met if `gasto_del_día(d) ≤ the budget fixed for d + its surplus`. If the income that raised that day is deleted later, the day goes back to its own amount. Spending is measured as in the budget (of a reserved fixed payment only the excess counts). A day with only income is met.
+  - Withdrawing savings after going over does not fix the day: `lockOverspent` keeps the amount it had before the withdrawal. Withdrawing first and spending later does count.
   - Without movements: it is met only if the user tapped "Hoy no gasté" (I didn't spend today) that day, or "¿Ayer no gastaste?" (Spent nothing yesterday?) in Home the next day: the same time there is to record an expense. An older day cannot be confirmed, and neither can one with movements. The daily notice works the same way.
   - Today is not evaluated until it ends: the streak shown runs up to yesterday.
 - **Protectors.** At most 2 per month, reset every month and used **automatically** in date order. A protected day keeps the streak without adding to it. A protector is used only if there is a streak to save (with a streak of 0 none is spent). Approved example:
@@ -386,11 +399,11 @@ Domain tests (jest):
 - (Phase 2) A protector is used only if there is a streak to save: with a streak of 0, a missed day does not start a streak.
 
 - **Savings with fixed income:** reserved in proportion to what has been paid in the month. Reserving the whole target on day 1, before the salary, would leave the budget at 0.
-  - Fixed income: `ahorro_debido = min(meta, floor(meta × ingresos_mes / ingreso_mensual_esperado))`
+  - Fixed income with a target in S/: `ahorro_debido = min(meta, floor(meta × ingresos_mes / ingreso_mensual_esperado))`. In %: see invariant 9
   - Variable income: `ahorro_debido = floor(ingresos_mes × %)`
   - In both cases: `ahorro_pendiente = max(0, ahorro_debido − apartado_mes)`
   - The monthly streak (fixed income) is met if `apartado_mes ≥ meta`.
-- **Payday starts the new period:** the next payday is the first payday **after** today. Since the salary counts from tomorrow, the budget on payday is low and the app asks for the salary to be registered.
+- **Payday starts the new period:** the next payday is the first payday **after** today. Until the salary is registered the budget on payday is low, and the app asks for it.
 - **Movements from before setup:** the balance only adds movements dated ≥ the opening-balance date, because that balance already includes them. Earlier ones appear in the history.
 
 ## 8. Resolved questions (original text)
@@ -399,7 +412,7 @@ Domain tests (jest):
    - expo-crypto has no PBKDF2.
    - **Option a:** PBKDF2 in pure JS (`@noble/hashes`). It works in Expo Go, but with the 600,000 iterations OWASP recommends it probably takes several seconds on a mid-range Android in Hermes (to be measured). Iterations would have to be lowered.
    - **Option b (recommended):** `react-native-quick-crypto`, which is native and fast. It needs a *development build* (`expo-dev-client`) instead of Expo Go. That build is needed anyway to measure startup in release.
-2. **Income in the middle of the day.** Do you confirm it does not change today's budget and only shows up from tomorrow (invariant 2)?
+2. **Income in the middle of the day.** Do you confirm it does not change today's budget and only shows up from tomorrow (invariant 2)? Changed in 2.9.6: it counts at once.
 3. **Days to cover with fixed income.** Until the next payday (proposal) or always until the end of the month?
 4. **Traffic-light thresholds.** Do you accept those in section 3 (80 %, 100 % and 20 % Unnecessary)?
 5. **Protectors.** Are they used automatically (proposal) or does the user decide to use them?
@@ -528,12 +541,20 @@ The visual direction is in [DESIGN.md](DESIGN.md).
 ### Setup and profile
 - With no session the app opens at `(auth)/empezar`: create an account or log in. A new account goes to the setup questions, and from there `bienvenida` restores a backup instead.
 - The financial profile is one list (`mi-perfil`) where each line opens its own step, and the savings target on another (`meta-ahorro`). Both save through `onboarding.changeProfile`.
+- `ahorro` shows the accumulated savings, this month, a chart, each month and its operations. `budget.savingsHistory` builds it from `savings_entries` and the monthly ledger: nothing else is stored. Within a month, what was set aside counts first toward the target and the rest is extra (`budget/domain/savings-history.ts`). The total target (`savingsTotalCents` in the profile) only shows progress: it reserves nothing.
 
 ### Tests
 - `main/__tests__/account-flow.test.ts`: changing the password and deleting an account.
 - `backup/data/__tests__/aes-backup-cipher.test.ts`: the encrypted backup.
 - `shared/i18n/__tests__/i18n.test.ts`: every text has an English version.
 - `theme/__tests__/contrast.test.ts`: AA contrast in both themes.
+
+## 12a. Accounts and transfers (`features/accounts`)
+- Accounts split the balance; they never change it. The main account holds the total minus the others, so the sum always matches the balance and everything recorded before accounts existed stays in it. The budget, the limits and the savings keep using the total.
+- Each income, expense, card payment, loan and loan payment can name its account. A card purchase has none: the card payment does.
+- A new account takes its money from the main one. "No estaba en mi saldo" adds it to the opening balance instead: it is not income, so nothing is saved from it.
+- Deleting an account archives it: its money goes back to the main one and its operations keep its name.
+- With only the main account, no form asks for one.
 
 ## 12b. Cards, debts, receipts and widget
 

@@ -69,7 +69,7 @@ export interface MovementRepository {
   monthlyFlow(userId: number, from: LocalDate, to: LocalDate): Promise<MonthFlow[]>;
   /** Gasto del día a día (sin pagos fijos) por fecha, solo días con gasto. */
   dailySpendBetween(userId: number, from: LocalDate, to: LocalDate): Promise<{ date: LocalDate; cents: Cents }[]>;
-  lastExpenseDefaults(userId: number): Promise<{ categoryId: number; paymentMethod: PaymentMethod; cardId: number | null } | null>;
+  lastExpenseDefaults(userId: number): Promise<{ categoryId: number; paymentMethod: PaymentMethod; cardId: number | null; accountId: number | null } | null>;
   /** El último punto elegido en el mapa. */
   lastPlaceAt(userId: number): Promise<GeoPoint | null>;
   /** Lo elegido en el último gasto de cada lugar. Sin entrada si no hay ninguno. */

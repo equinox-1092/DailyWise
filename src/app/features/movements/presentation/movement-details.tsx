@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { View } from 'react-native';
+import { AccountField } from '@/app/features/accounts/presentation/account-field';
 import { addDays, isValidLocalDate } from '@/app/shared/domain/calendar';
 import { pastDates } from '@/app/shared/domain/date-wheel';
 import { INSTALLMENTS_MAX, installmentCents } from '@/app/features/cards/domain/credit-card';
@@ -62,6 +63,7 @@ export interface Details {
   placeAt?: GeoPoint | null;
   notes: string;
   cardId?: number | null;
+  accountId?: number | null;
   installments?: number;
   receipt?: string | null;
 }
@@ -112,6 +114,8 @@ export const MovementDetails = ({
       <ListGroup marked>
         {lead}
         <ListRow filled icon={METHOD_ICON[value.paymentMethod]} title={isExpense ? t('Pago') : t('Cobro')} value={method} onPress={() => setPaying(true)} />
+        {/* Con tarjeta no sale de ninguna cuenta: eso se elige al pagarla. */}
+        {!(byCard && value.cardId != null) && <AccountField row title={isExpense ? t('Sale de') : t('Entra a')} value={value.accountId ?? null} onChange={(accountId) => onChange({ accountId })} />}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 64, paddingLeft: space.lg, paddingRight: space.sm, paddingVertical: space.sm }}>
           <RowMark on icon="calendar-blank-outline" />
           {/* Con letra grande los botones bajan, alineados con el texto. */}

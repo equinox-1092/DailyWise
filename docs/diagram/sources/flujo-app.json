@@ -381,7 +381,7 @@
    "dot": "emerald",
    "title": "Uso diario",
    "items": [
-    "El presupuesto del día queda fijo hasta mañana",
+    "El presupuesto del día cambia con cada registro",
     "Al guardar, invalidate() recarga Inicio"
    ]
   },

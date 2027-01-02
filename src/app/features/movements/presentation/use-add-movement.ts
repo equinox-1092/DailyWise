@@ -11,26 +11,25 @@ export const useAddMovement = () => {
   const userId = useUserId();
   const profile = useProfile();
   const today = useToday();
-  const { budget, movements } = useContainer();
+  const { budget, movements, savings } = useContainer();
   const invalidate = useAppStore((s) => s.invalidate);
   const showToast = useAppStore((s) => s.showToast);
 
   /** Cómo quedó el día. Si no se puede calcular, el aviso sale sin ese dato: el gasto ya está guardado. */
   const afterExpense = (draft: MovementDraft, cents: number) =>
     draft.date === today ? budget.afterExpense(userId, profile, draft.categoryId, cents).catch(() => null) : Promise.resolve(null);
-  /** El sueldo ya cuenta hoy; cualquier otro ingreso, desde mañana. */
-  const countsToday = async (draft: MovementDraft) => draft.date === today && (await budget.home(userId, profile).catch(() => null))?.budget.salaryCents !== 0;
 
   return async (draft: MovementDraft, requestId: string, categories: readonly Category[]): Promise<void> => {
     const created = await movements.add(userId, draft, requestId);
     const cents = created.amountCents;
     const old = draft.date < profile.openingDate;
     const amount = formatMoney(cents);
+    const savedCents = draft.type === 'INGRESO' ? await savings.savedFrom(userId, created.id).catch(() => 0) : 0;
     const incomeDetail = old
       ? t('Ya estaba en tu saldo inicial: no lo cambia')
-      : draft.type === 'INGRESO' && (await countsToday(draft))
-        ? t('+ {amount}. Cuenta desde hoy.', { amount })
-        : t('+ {amount}. Cuenta desde mañana.', { amount });
+      : savedCents > 0
+        ? t('+ {amount}. Apartamos {saved}.', { amount, saved: formatMoney(savedCents) })
+        : t('+ {amount}. Cuenta desde hoy.', { amount });
     showToast({
       ...(draft.type === 'INGRESO'
         ? { message: t('Ingreso registrado'), detail: incomeDetail, tone: 'primary' as const }

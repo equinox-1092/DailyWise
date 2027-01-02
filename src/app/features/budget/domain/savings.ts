@@ -1,5 +1,5 @@
-import { addMonths, endOfMonth, type MonthKey, startOfMonth } from '@/app/shared/domain/calendar';
-import { type FinancialProfile, monthlyEquivalent, payDatesBetween } from './financial-profile';
+import { addMonths, endOfMonth, type MonthKey, monthOf, startOfMonth } from '@/app/shared/domain/calendar';
+import { type FinancialProfile, monthlyEquivalent, payDatesBetween, type SavingsGoal, type SavingsRule } from './financial-profile';
 import { basisPointsOf, type BasisPoints, type Cents, percentOf } from '@/app/shared/domain/money';
 
 /**
@@ -13,21 +13,43 @@ export const expectedIncome = (profile: FinancialProfile, month?: MonthKey): Cen
   return payDatesBetween(fixedIncome.schedule, startOfMonth(month), endOfMonth(month)).length * fixedIncome.amountCents;
 };
 
-/** Meta de ahorro del mes en S/. Variable: % de lo recibido en el mes. */
+/** La meta que regía en `month`. */
+export const savingsRuleIn = (profile: FinancialProfile, month: MonthKey): SavingsGoal => profile.savingsLog?.findLast((r) => r.from <= month) ?? profile.savings;
+
+/** Anota la meta nueva desde `month`; los meses anteriores conservan la suya. */
+export const logSavings = (current: FinancialProfile, next: SavingsGoal, month: MonthKey): SavingsRule[] | undefined => {
+  const { mode, value } = current.savings;
+  if (mode === next.mode && value === next.value) return current.savingsLog;
+  const before = current.savingsLog ?? [{ from: monthOf(current.openingDate), mode, value }];
+  return [...before.filter((r) => r.from < month), { from: month, mode: next.mode, value: next.value }];
+};
+
+/** Desde este mes se ahorra de cada ingreso. Antes, solo hasta la meta del sueldo: aplicarlo a meses ya cerrados haría aparecer ahorro atrasado. */
+const EVERY_INCOME_FROM: MonthKey = '2027-01';
+const everyIncome = (profile: FinancialProfile, month?: MonthKey): boolean => profile.savings.mode === 'PORCENTAJE' && month !== undefined && month >= EVERY_INCOME_FROM;
+
+/** El ingreso del mes sobre el que se calcula la meta: el que se espera o, si entró más, todo lo que entró. */
+export const savingsBase = (profile: FinancialProfile, incomeThisMonth: Cents, month?: MonthKey): Cents => {
+  if (profile.incomeType === 'VARIABLE' || !profile.fixedIncome) return incomeThisMonth;
+  const expected = expectedIncome(profile, month);
+  return everyIncome(profile, month) ? Math.max(expected, incomeThisMonth) : expected;
+};
+
+/** Meta de ahorro del mes en S/. En %: de lo recibido en el mes y, con sueldo fijo, al menos de lo que se espera cobrar. */
 export const monthlySavingsTarget = (profile: FinancialProfile, incomeThisMonth: Cents, month?: MonthKey): Cents => {
   const { mode, value } = profile.savings;
-  if (profile.incomeType === 'VARIABLE' || !profile.fixedIncome) return percentOf(incomeThisMonth, value);
-  if (mode === 'MONTO') return value;
-  return percentOf(expectedIncome(profile, month), value);
+  if (mode === 'MONTO' && profile.incomeType === 'FIJO' && profile.fixedIncome) return value;
+  return percentOf(savingsBase(profile, incomeThisMonth, month), value);
 };
 
 /**
- * Cuánto ahorro corresponde haber apartado según lo cobrado en el mes.
- * Ingreso fijo: proporcional a lo cobrado, para no reservar toda la meta antes del sueldo.
+ * Cuánto ahorro corresponde haber apartado según lo cobrado en el mes. En %: el porcentaje de cada ingreso, sea el sueldo u otro.
+ * Con un monto fijo: proporcional a lo cobrado, para no reservar toda la meta antes del sueldo, y nunca más que ese monto.
  */
 export const savingsDueSoFar = (profile: FinancialProfile, incomeThisMonth: Cents, month?: MonthKey): Cents => {
   const target = monthlySavingsTarget(profile, incomeThisMonth, month);
   if (profile.incomeType === 'VARIABLE' || !profile.fixedIncome) return target;
+  if (everyIncome(profile, month)) return percentOf(incomeThisMonth, profile.savings.value);
   const expected = expectedIncome(profile, month);
   if (expected <= 0) return 0;
   return Math.min(target, Math.floor((target * incomeThisMonth) / expected));
@@ -52,6 +74,8 @@ export interface MonthStart {
   advanceCents: Cents;
   /** Lo que este mes no se pide: el usuario decidió no apartarlo, o ya lo apartó al completar el mes anterior. */
   waivedCents: Cents;
+  /** Lo ahorrado antes que el usuario decidió contar: baja primero lo atrasado y después la meta de este mes. No pasa al siguiente. */
+  countedCents: Cents;
 }
 
 export interface MonthFacts extends MonthStart {
@@ -75,6 +99,8 @@ export interface SettledMonth {
   doneCents: Cents;
   /** Lo apartado que no es de este mes: pagó lo atrasado o adelantó el siguiente, menos lo que ya venía adelantado. */
   elsewhereCents: Cents;
+  /** Lo ahorrado antes que cuenta para la meta de este mes, ya sin lo que bajó lo atrasado. */
+  countedOwnCents: Cents;
   /** Con qué empieza el mes siguiente. */
   carry: MonthStart;
 }
@@ -84,21 +110,28 @@ export const settleMonth = (profile: FinancialProfile, month: MonthKey, f: Month
   const regular = savingsDueSoFar(profile, f.incomeCents, month);
   const due = Math.max(0, regular + savingsDueSoFar(profile, f.lateIncomeCents, month) - f.advanceCents);
   const nextDue = savingsDueSoFar(profile, f.nextIncomeCents, addMonths(month, 1));
-  const own = Math.max(0, due - f.waivedCents);
-  const old = Math.max(0, f.carriedCents - Math.max(0, f.waivedCents - due));
+  const arrears = Math.max(0, f.carriedCents - Math.max(0, f.waivedCents - due));
+  const countedOld = Math.min(f.countedCents, arrears);
+  const old = arrears - countedOld;
+  const countedOwnCents = f.countedCents - countedOld;
+  const asked = Math.max(0, due - f.waivedCents);
+  const own = Math.max(0, asked - countedOwnCents);
   const paidOld = Math.min(f.setAsideCents, old);
   const paidOwn = Math.min(f.setAsideCents - paidOld, own);
   const ahead = Math.min(f.setAsideCents - paidOld - paidOwn, nextDue);
   // Al completar este mes con un sueldo que llegó tarde, el siguiente ya no pide el ahorro de ese sueldo.
   const missing = Math.max(0, monthlySavingsTarget(profile, f.incomeCents, month) - regular);
   const covered = Math.min(f.setAsideCents - paidOld - paidOwn - ahead, missing, savingsDueSoFar(profile, f.graceIncomeCents, month));
+  // Lo contado que no hizo falta porque el sueldo no llegó: baja lo que se pedirá cuando llegue.
+  const countedLater = Math.min(countedOwnCents - (asked - own), Math.max(0, savingsDueSoFar(profile, f.graceIncomeCents, month) - covered));
   const elsewhereCents = paidOld + ahead - f.advanceCents;
   return {
     arrearsCents: old - paidOld,
     pendingCents: old - paidOld + own - paidOwn + nextDue - ahead,
     doneCents: f.setAsideCents - elsewhereCents,
     elsewhereCents,
-    carry: { carriedCents: old - paidOld + own - paidOwn, advanceCents: ahead, waivedCents: covered },
+    countedOwnCents,
+    carry: { carriedCents: old - paidOld + own - paidOwn, advanceCents: ahead, waivedCents: covered + countedLater, countedCents: 0 },
   };
 };
 

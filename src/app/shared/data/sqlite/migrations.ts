@@ -355,4 +355,45 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE movements ADD COLUMN place_lat REAL;
   ALTER TABLE movements ADD COLUMN place_lng REAL;
   `,
+  // 015: lo ahorrado antes que el usuario decidió contar para la meta de un mes. Solo vale ese mes.
+  `
+  ALTER TABLE savings_carry ADD COLUMN counted_cents INTEGER NOT NULL DEFAULT 0 CHECK (counted_cents >= 0);
+  `,
+  // 016: cuentas y transferencias. `account_id` NULL es la cuenta principal: el saldo total no cambia, solo se reparte. El ahorro
+  // recuerda además si se apartó solo y de qué ingreso salió: si ese ingreso se borra o cambia, lo apartado lo sigue.
+  `
+  CREATE TABLE accounts (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('BANCO', 'BILLETERA', 'EFECTIVO', 'AHORRO')),
+    created_on TEXT NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX ix_accounts_user ON accounts (user_id);
+
+  CREATE TABLE transfers (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    from_account_id INTEGER REFERENCES accounts(id),
+    to_account_id INTEGER REFERENCES accounts(id),
+    amount_cents INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents > 0),
+    local_date TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    request_id TEXT,
+    CHECK (from_account_id IS NOT to_account_id)
+  );
+  CREATE INDEX ix_transfers_user ON transfers (user_id, local_date DESC, id DESC);
+  CREATE UNIQUE INDEX ux_transfers_request ON transfers (user_id, request_id) WHERE request_id IS NOT NULL;
+
+  ALTER TABLE movements ADD COLUMN account_id INTEGER REFERENCES accounts(id);
+  ALTER TABLE card_payments ADD COLUMN account_id INTEGER REFERENCES accounts(id);
+  ALTER TABLE debts ADD COLUMN account_id INTEGER REFERENCES accounts(id);
+  ALTER TABLE debt_payments ADD COLUMN account_id INTEGER REFERENCES accounts(id);
+  ALTER TABLE savings_entries ADD COLUMN account_id INTEGER REFERENCES accounts(id);
+  ALTER TABLE savings_entries ADD COLUMN auto INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE savings_entries ADD COLUMN income_id INTEGER;
+  CREATE INDEX ix_mov_account ON movements (user_id, account_id) WHERE account_id IS NOT NULL AND deleted_at IS NULL;
+  CREATE INDEX ix_sav_income ON savings_entries (user_id, income_id) WHERE income_id IS NOT NULL;
+  `,
 ];

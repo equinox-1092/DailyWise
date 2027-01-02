@@ -30,21 +30,7 @@
    "id": "budget",
    "type": "backend",
    "label": "Caso de uso budget",
-   "sublabel": "home / budgetFor",
-   "sources": [
-    {
-     "path": "src/app/features/budget/application/budget.ts",
-     "line": 77,
-     "end_line": 84,
-     "label": "budgetFor"
-    },
-    {
-     "path": "src/app/features/budget/application/budget.ts",
-     "line": 119,
-     "end_line": 149,
-     "label": "home"
-    }
-   ]
+   "sublabel": "home / budgetFor"
   },
   {
    "id": "dominio",
@@ -103,12 +89,17 @@
   {
    "from": 150,
    "to": 270,
-   "label": "¿Ya se calculó hoy?"
+   "label": "Lo último que se guardó"
   },
   {
    "from": 280,
+   "to": 428,
+   "label": "Cada vez que se muestra"
+  },
+  {
+   "from": 434,
    "to": 522,
-   "label": "Solo la primera vez del día"
+   "label": "Solo si algo cambió"
   },
   {
    "from": 532,
@@ -153,7 +144,7 @@
    "to": "ledger",
    "y": 292,
    "label": "ledger + savings + fixedPayments",
-   "note": "saldo neto, ahorro y fijos pendientes con fecha < hoy"
+   "note": "todo hasta ahora; lo gastado hoy se suma de vuelta"
   },
   {
    "id": "m6",
@@ -190,9 +181,9 @@
    "from": "ledger",
    "to": "db",
    "y": 476,
-   "label": "INSERT OR IGNORE",
+   "label": "INSERT",
    "variant": "emphasis",
-   "note": "gana el primero: el monto no cambia hasta mañana"
+   "note": "para la racha: los días cerrados se leen de aquí"
   },
   {
    "id": "m11",
@@ -247,10 +238,10 @@
  "cards": [
   {
    "dot": "emerald",
-   "title": "Fijo durante el día",
+   "title": "Se actualiza al momento",
    "items": [
-    "El primer cálculo del día se guarda en daily_budget_snapshots",
-    "Un ingreso de hoy cuenta desde mañana"
+    "Un ingreso, ahorro, retiro o pago cambia el monto de hoy",
+    "Un gasto no cambia el monto: baja lo que queda"
    ]
   },
   {

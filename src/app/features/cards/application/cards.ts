@@ -1,3 +1,5 @@
+import { assertAccount } from '@/app/features/accounts/application/assert-account';
+import type { AccountRepository } from '@/app/features/accounts/domain/account-repository';
 import type { Clock, UnitOfWork } from '@/app/shared/application/ports';
 import { addDays, limaToday, type LocalDate } from '@/app/shared/domain/calendar';
 import type { Due, Payment } from '@/app/shared/domain/due';
@@ -23,12 +25,12 @@ export interface CardView extends CreditCard {
 
 const FOREVER: LocalDate = '9999-12-31';
 
-export const makeCards = ({ clock, uow, cards }: { clock: Clock; uow: UnitOfWork; cards: CardRepository }) => {
+export const makeCards = ({ clock, uow, cards, accounts }: { clock: Clock; uow: UnitOfWork; cards: CardRepository; accounts: AccountRepository }) => {
   const today = () => limaToday(clock.now());
 
   /** Tarjetas como estaban al empezar el día `before`. */
-  const viewsAt = async (userId: number, before: LocalDate): Promise<CardView[]> => {
-    const [all, purchases, payments] = await Promise.all([cards.list(userId), cards.purchasesBefore(userId, before), cards.paymentsBefore(userId, before)]);
+  const viewsAt = async (userId: number, before: LocalDate, without?: LocalDate): Promise<CardView[]> => {
+    const [all, purchases, payments] = await Promise.all([cards.list(userId), cards.purchasesBefore(userId, before, without), cards.paymentsBefore(userId, before)]);
     return all
       .filter((c) => c.createdOn < before)
       .map((card) => {
@@ -84,20 +86,21 @@ export const makeCards = ({ clock, uow, cards }: { clock: Clock; uow: UnitOfWork
     undoRemove: (userId: number, id: number): Promise<void> => uow.run(() => cards.setArchived(userId, id, false)),
 
     /** Paga la tarjeta: aquí baja el saldo. No es un gasto nuevo, los gastos ya se registraron. Devuelve el id para deshacer. */
-    async pay(userId: number, id: number, amountCents: Cents, requestId?: string): Promise<number> {
+    async pay(userId: number, id: number, amountCents: Cents, requestId?: string, accountId: number | null = null): Promise<number> {
       assertAmount(amountCents);
       return uow.run(async () => {
         const done = requestId === undefined ? null : await cards.paymentOf(userId, requestId);
         if (done !== null) return done; // el mismo toque otra vez
         if (amountCents > (await getOwned(userId, id)).debtCents) throw new DomainError('PAGO_MAYOR_DEUDA', 'monto');
-        return cards.addPayment(userId, id, today(), amountCents, clock.now(), requestId);
+        await assertAccount(accounts, userId, accountId);
+        return cards.addPayment(userId, id, today(), amountCents, clock.now(), requestId, accountId);
       });
     },
     removePayment: (userId: number, id: number): Promise<void> => uow.run(() => cards.removePayment(userId, id)),
 
-    /** Lo que vence hasta `until`, con lo registrado antes de `before`. */
-    async dues(userId: number, until: LocalDate, before: LocalDate): Promise<Due[]> {
-      return (await viewsAt(userId, before)).flatMap((c) =>
+    /** Lo que vence hasta `until`, con lo registrado antes de `before`. `without`: sin lo comprado ese día. */
+    async dues(userId: number, until: LocalDate, before: LocalDate, without?: LocalDate): Promise<Due[]> {
+      return (await viewsAt(userId, before, without)).flatMap((c) =>
         c.dues.filter((d) => d.dueDate <= until).map((d): Due => ({ kind: 'TARJETA', id: c.id, name: c.name, dueDate: d.dueDate, amountCents: d.pendingCents })),
       );
     },

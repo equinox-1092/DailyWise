@@ -15,6 +15,29 @@ export const limitLeft = (row: Pick<LimitRow, 'monthlyBudgetCents' | 'spentCents
 
 export const totalLeft = (rows: readonly LimitRow[]): Cents => rows.reduce((sum, row) => sum + limitLeft(row), 0);
 
+/**
+ * El presupuesto del mes. No es el dinero que se tiene: `assignedCents` incluye lo que ya se gastó.
+ * assigned − spent + outside = remaining, y available − remaining = unassigned.
+ */
+export interface BudgetSummary {
+  /** Presupuesto mensual: la suma de los límites. */
+  assignedCents: Cents;
+  /** Todo lo gastado en el mes, sin pagos fijos. */
+  spentCents: Cents;
+  /** Parte de lo gastado que ningún límite cubría: pasó del suyo o su categoría no tiene. Ya bajó el saldo: no baja otros límites. */
+  outsideCents: Cents;
+  /** Lo que queda por gastar en los límites. */
+  remainingCents: Cents;
+  /** Dinero disponible que ningún límite usa. Negativo: los límites prometen más de lo que hay. */
+  unassignedCents: Cents;
+}
+
+export const budgetSummary = (rows: readonly LimitRow[], spentCents: Cents, availableCents: Cents): BudgetSummary => {
+  const assignedCents = rows.reduce((sum, row) => sum + row.monthlyBudgetCents, 0);
+  const remainingCents = totalLeft(rows);
+  return { assignedCents, spentCents, outsideCents: spentCents - (assignedCents - remainingCents), remainingCents, unassignedCents: availableCents - remainingCents };
+};
+
 /** Lo más que puede valer el límite de `id` (null: una nueva). Nunca menos que el que ya tiene: bajarlo siempre se puede. */
 export const maxLimit = (rows: readonly LimitRow[], id: number | null, moneyCents: Cents): Cents => {
   const own = rows.find((row) => row.id === id);

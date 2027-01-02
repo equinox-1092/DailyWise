@@ -125,7 +125,9 @@ describe('sugerencias explicables', () => {
     expect(s.cushionExplanation).toBe('PORCENTAJE_SUELDO');
     // 3 000 − (800 + 120 + 90) − 300 = 1 690
     expect(s.freeMonthlyCents).toBe(169_000);
-    expect(s.categoryBudgets.Comida).toBe(59_150);
+    // Un mes normal deja S/ 1 690, pero ahora tiene S/ 1 640: se reparte lo que hay.
+    expect(s.assignable.maxCents).toBe(164_000);
+    expect(s.categoryBudgets.Comida).toBe(57_400);
   });
 
   it('con S/ 100 los límites sugeridos suman S/ 100, aunque el sueldo sea mayor y falten 2 días de mes', () => {
