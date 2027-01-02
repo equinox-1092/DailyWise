@@ -3,7 +3,7 @@ import type { Cents } from '@/app/shared/domain/money';
 import { budgetWindow } from './budget-window';
 import { type FinancialProfile, nextPayDateAfter, payDatesBetween } from './financial-profile';
 import { NO_SALARY, type SalaryStatus } from './salary';
-import { type MonthFacts, reservable, settleMonth } from './savings';
+import { expectedIncome, type MonthFacts, reservable, settleMonth } from './savings';
 
 /** Días que cubre un cobro: desde que llega hasta la víspera del siguiente. */
 export interface PayPeriod {
@@ -108,4 +108,27 @@ export const assignableMoney = (profile: FinancialProfile, today: LocalDate, inp
     thisMonthCents += share;
   });
   return { maxCents, thisMonthCents, expectedCents: Math.max(0, maxCents - Math.max(0, ownedCents)), ownedCents, salaryDue: salary.dueOn !== null, parts };
+};
+
+/**
+ * Lo más que puede ser la meta con lo que queda del dinero de este mes: lo ya gastado no se puede ahorrar. Solo cuenta los
+ * cobros que faltan para completar el ingreso del mes. null si ese dinero aún no llega (o el ingreso es variable): manda el ingreso.
+ */
+export const maxGoalCents = (profile: FinancialProfile, today: LocalDate, inputs: AssignableInputs): Cents | null => {
+  const pay = profile.incomeType === 'FIJO' ? (profile.fixedIncome?.amountCents ?? 0) : 0;
+  const { incomeCents } = inputs.month;
+  if (pay <= 0 || incomeCents <= 0) return null;
+  const month = monthOf(today);
+  const expected = expectedIncome(profile, month);
+  // Uno ya llegó, aunque al configurar quedara solo una parte: con un cobro al mes no se cuenta con el siguiente.
+  const pays = Math.max(0, Math.min(payPeriodsLeft(profile, today, inputs.salary).length, Math.round((expected - incomeCents) / pay), Math.round(expected / pay) - 1));
+  const money = inputs.balanceCents - inputs.savedCents - profile.cushionCents - (inputs.pendingUntil[pays] ?? 0) + pays * pay;
+  const fits = (value: Cents) => settleMonth({ ...profile, savings: { mode: 'MONTO', value } }, month, { ...inputs.month, incomeCents: Math.max(expected, incomeCents + pays * pay) }).pendingCents <= money;
+  let [low, high] = [0, expected];
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (fits(middle)) low = middle;
+    else high = middle - 1;
+  }
+  return low;
 };

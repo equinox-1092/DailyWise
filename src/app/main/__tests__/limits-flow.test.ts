@@ -1,5 +1,5 @@
 /** Los límites de las categorías frente al dinero real: ahorro, pagos fijos, gastos y sueldo. */
-import { assignableMoney } from '@/app/features/budget/domain/assignable';
+import { assignableMoney, maxGoalCents } from '@/app/features/budget/domain/assignable';
 import { limitLeft } from '@/app/features/categories/domain/limits';
 import { profileToDraft } from '@/app/features/onboarding/application/onboarding';
 import type { SetupDraft } from '@/app/features/onboarding/domain/setup-draft';
@@ -22,6 +22,54 @@ const start = async (draft: SetupDraft) => {
   return { app, id, profile, food, money: () => app.budget.assignable(id, profile) };
 };
 const income = (cents: number, date: string) => ({ ...expense(cents, 0, date), type: 'INGRESO' as const, categoryId: null, necessity: null });
+
+describe('lo más que puede ser la meta', () => {
+  const pays = (payDays: number[], nextPayDate: string, amountCents = 123_000): Partial<SetupDraft> => ({ fixedIncome: { amountCents, frequency: payDays.length === 2 ? 'QUINCENAL' : 'MENSUAL', payDays, nextPayDate } });
+  const limit = async ({ app, id, profile }: Awaited<ReturnType<typeof start>>, over = {}) => {
+    const inputs = await app.budget.assignableInputs(id, profile);
+    return maxGoalCents(profile, app.budget.today(), { ...inputs, month: { ...inputs.month, ...over } });
+  };
+  /** S/ 1,555.88 con el sueldo ya dentro y meta de S/ 900. */
+  const paid = () => start({ ...plain, ...pays([30], '2026-12-30'), openingBalanceCents: 155_588, hasLastSalary: true, savings: { mode: 'MONTO', value: 90_000 } });
+
+  it('lo gastado ya no se puede ahorrar', async () => {
+    const c = await paid();
+    expect(await limit(c)).toBe(123_000); // con todo el dinero, manda el ingreso
+    await c.app.movements.add(c.id, expense(45_808, c.food.id));
+    expect(await limit(c)).toBe(155_588 - 45_808);
+    // Con S/ 1,097.80 y una meta de S/ 850 quedan S/ 247.80, y es lo mismo que dice la cuenta de Categorías.
+    const inputs = await c.app.budget.assignableInputs(c.id, c.profile);
+    const lower = { ...c.profile, savings: { mode: 'MONTO' as const, value: 85_000 } };
+    expect((await limit(c))! - 85_000).toBe(24_780);
+    expect(assignableMoney(lower, c.app.budget.today(), inputs).ownedCents).toBe(24_780);
+  });
+
+  it('apartar no cambia el tope, y lo ahorrado de antes que se cuenta lo sube', async () => {
+    const c = await paid();
+    await c.app.movements.add(c.id, expense(75_588, c.food.id));
+    expect(await limit(c)).toBe(80_000);
+    await c.app.savings.setAside(c.id, c.profile, 50_000);
+    expect(await limit(c)).toBe(80_000);
+    expect(await limit(c, { countedCents: 10_000 })).toBe(90_000);
+  });
+
+  it('deja aparte los pagos fijos y los imprevistos', async () => {
+    const c = await start({ ...plain, ...pays([30], '2026-12-30'), openingBalanceCents: 100_000, hasLastSalary: true, cushionCents: 4_000, fixedPayments: draftA.fixedPayments });
+    const { pendingUntil } = await c.app.budget.assignableInputs(c.id, c.profile);
+    expect(pendingUntil[0]).toBeGreaterThan(0);
+    expect(await limit(c)).toBe(100_000 - 4_000 - pendingUntil[0]);
+  });
+
+  it('antes de cobrar no hay tope: la meta es para el sueldo que viene', async () => {
+    expect(await limit(await start({ ...plain, ...pays([30], '2026-12-30'), openingBalanceCents: 5_000, hasLastSalary: false }))).toBeNull();
+  });
+
+  it('con dos cobros al mes cuenta el que falta', async () => {
+    const c = await start({ ...plain, ...pays([1, 20], '2026-12-20', 60_000), openingBalanceCents: 10_000, hasLastSalary: true });
+    // Quedan S/ 100 del primero y llegan S/ 600 del segundo.
+    expect(await limit(c)).toBe(70_000);
+  });
+});
 
 describe('dinero que se puede repartir', () => {
   it('con ingreso variable y S/ 100, son S/ 100: el cobro estimado no cuenta', async () => {

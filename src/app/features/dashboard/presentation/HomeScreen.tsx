@@ -266,7 +266,7 @@ export const HomeScreen = () => {
       </Animated.ScrollView>
       <CompactBar y={y} data={home} />
 
-      <BreakdownSheet budget={home.budget} savedCents={home.savings.savedBeforeTodayCents} visible={explaining} onClose={() => setExplaining(false)} />
+      <BreakdownSheet budget={home.budget} savedCents={home.savings.savedBeforeTodayCents} today={home} visible={explaining} onClose={() => setExplaining(false)} />
       <PaySheet
         occurrence={paying}
         payment={data.payments.find((p) => p.id === paying?.fixedPaymentId)}
