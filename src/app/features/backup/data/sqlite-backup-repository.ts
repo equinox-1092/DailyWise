@@ -86,7 +86,7 @@ export const sqliteBackupRepository = (db: Db): BackupRepository => ({
         `SELECT p.debt_id AS debtId, p.local_date AS date, p.amount_cents AS amountCents, p.created_at AS createdAt
          FROM debt_payments p JOIN debts d ON d.id = p.debt_id WHERE p.user_id = ? AND d.deleted_at IS NULL ORDER BY p.id`,
       ),
-      all<{ month: string; amount_cents: number; advance_cents: number; waived_cents: number; last_target_cents: number | null }>('SELECT * FROM savings_carry WHERE user_id = ? ORDER BY month'),
+      all<{ month: string; amount_cents: number; advance_cents: number; waived_cents: number; counted_cents: number; last_target_cents: number | null }>('SELECT * FROM savings_carry WHERE user_id = ? ORDER BY month'),
     ]);
     const live = new Set(movements.map((m) => m.id));
     return {
@@ -120,7 +120,7 @@ export const sqliteBackupRepository = (db: Db): BackupRepository => ({
       debtPayments: debtPayments.map((p) => ({ ...p })),
       goals: goals.map((g) => ({ id: g.id, name: g.name, targetCents: g.target_cents, createdOn: g.created_on, archivedAt: g.archived_at, deadline: g.deadline })),
       savingsEntries: savings.map((s) => ({ date: s.local_date, amountCents: s.amount_cents, goalId: s.goal_id, createdAt: s.created_at })),
-      savingsCarry: carry.map((x) => ({ month: x.month, cents: x.amount_cents, advanceCents: x.advance_cents, waivedCents: x.waived_cents, lastTargetCents: x.last_target_cents })),
+      savingsCarry: carry.map((x) => ({ month: x.month, cents: x.amount_cents, advanceCents: x.advance_cents, waivedCents: x.waived_cents, countedCents: x.counted_cents, lastTargetCents: x.last_target_cents })),
       budgetSnapshots: snapshots.map((s) => ({
         date: s.local_date, budgetCents: s.budget_cents, freeCents: s.free_cents, shortfallCents: s.shortfall_cents, availableCents: s.available_cents,
         pendingSavingsCents: s.pending_savings_cents, pendingFixedCents: s.pending_fixed_cents, cushionCents: s.cushion_cents,
@@ -201,7 +201,7 @@ export const sqliteBackupRepository = (db: Db): BackupRepository => ({
       await insert('INSERT INTO savings_entries (user_id, local_date, amount_cents, goal_id, created_at) VALUES (?, ?, ?, ?, ?)',
         s.date, s.amountCents, s.goalId === null ? null : mapped(goals, s.goalId), s.createdAt);
     }
-    for (const x of d.savingsCarry ?? []) await insert('INSERT INTO savings_carry (user_id, month, amount_cents, advance_cents, waived_cents, last_target_cents) VALUES (?, ?, ?, ?, ?, ?)', x.month, x.cents, x.advanceCents, x.waivedCents, x.lastTargetCents);
+    for (const x of d.savingsCarry ?? []) await insert('INSERT INTO savings_carry (user_id, month, amount_cents, advance_cents, waived_cents, counted_cents, last_target_cents) VALUES (?, ?, ?, ?, ?, ?, ?)', x.month, x.cents, x.advanceCents, x.waivedCents, x.countedCents, x.lastTargetCents);
     for (const s of d.budgetSnapshots) {
       await insert(
         `INSERT INTO daily_budget_snapshots (user_id, local_date, budget_cents, free_cents, shortfall_cents, available_cents, pending_savings_cents,

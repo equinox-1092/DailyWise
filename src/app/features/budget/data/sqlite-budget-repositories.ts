@@ -218,12 +218,12 @@ export const sqliteSavingsRepository = (db: Db): SavingsRepository => ({
   generalBefore: (userId, before) => total(db, 'SELECT SUM(amount_cents) AS total FROM savings_entries WHERE user_id = ? AND goal_id IS NULL AND local_date < ?', userId, before),
 
   async lastMark(userId, month) {
-    const r = await db.getFirstAsync<{ month: string; amount_cents: number; advance_cents: number; waived_cents: number; last_target_cents: number | null }>(
+    const r = await db.getFirstAsync<{ month: string; amount_cents: number; advance_cents: number; waived_cents: number; counted_cents: number; last_target_cents: number | null }>(
       'SELECT * FROM savings_carry WHERE user_id = ? AND month <= ? ORDER BY month DESC LIMIT 1',
       userId,
       month,
     );
-    return r && { month: r.month, carriedCents: r.amount_cents, advanceCents: r.advance_cents, waivedCents: r.waived_cents, lastTargetCents: r.last_target_cents };
+    return r && { month: r.month, carriedCents: r.amount_cents, advanceCents: r.advance_cents, waivedCents: r.waived_cents, countedCents: r.counted_cents, lastTargetCents: r.last_target_cents };
   },
 
   async hasMarkAfter(userId, month) {
@@ -232,12 +232,13 @@ export const sqliteSavingsRepository = (db: Db): SavingsRepository => ({
 
   async saveMark(userId, m) {
     await db.runAsync(
-      'INSERT OR REPLACE INTO savings_carry (user_id, month, amount_cents, advance_cents, waived_cents, last_target_cents) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT OR REPLACE INTO savings_carry (user_id, month, amount_cents, advance_cents, waived_cents, counted_cents, last_target_cents) VALUES (?, ?, ?, ?, ?, ?, ?)',
       userId,
       m.month,
       m.carriedCents,
       m.advanceCents,
       m.waivedCents,
+      m.countedCents,
       m.lastTargetCents,
     );
   },

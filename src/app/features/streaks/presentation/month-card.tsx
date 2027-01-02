@@ -22,6 +22,7 @@ export const MonthCard = ({
   incomeCents,
   savedCents,
   targetCents,
+  counted,
   streak,
   last,
   completing,
@@ -33,6 +34,8 @@ export const MonthCard = ({
   incomeCents: number;
   savedCents: number;
   targetCents: number;
+  /** Parte de la meta se cubre con lo ahorrado antes. */
+  counted: boolean;
   streak: number;
   /** Cómo terminó el último mes. */
   last: string;
@@ -51,7 +54,9 @@ export const MonthCard = ({
   const detail = open
     ? t('Cumpliste tu meta de ahorro')
     : targetCents <= 0
-      ? t('Pon una meta de ahorro para ganarla')
+      ? counted
+        ? t('Este mes te basta con lo que ya tenías ahorrado')
+        : t('Pon una meta de ahorro para ganarla')
       : t('Aparta {amount} más para abrirla', { amount: formatMoney(targetCents - savedCents) });
   return (
     <Card style={{ gap: space.sm }}>

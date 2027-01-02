@@ -85,7 +85,7 @@ export const ProfileEditScreen = () => {
           value={income ? formatMoney(income.amountCents) : undefined}
           onPress={() => open('ingreso')}
         />
-        <ListRow icon="piggy-bank-outline" title={t('Ahorras')} detail={savings.detail} value={savings.value} onPress={() => router.push('/meta-ahorro')} />
+        <ListRow icon="piggy-bank-outline" title={t('Ahorras al mes')} detail={savings.detail} value={savings.value} onPress={() => router.push('/meta-ahorro')} />
         <ListRow icon="calendar-sync-outline" title={t('Pagos fijos')} value={data && plural(data.payments, t('pago'), t('pagos'))} onPress={() => router.push('/pagos-fijos')} />
         <ListRow icon="shield-check-outline" title={t('Para imprevistos')} value={formatMoney(profile.cushionCents)} onPress={() => open('imprevistos')} />
         <ListRow icon="repeat" title={t('Tus gastos')} value={profile.expenseStyle === 'FIJOS' ? t('Fijos') : t('Fluctuantes')} onPress={() => open('gastos')} />

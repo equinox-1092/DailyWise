@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { assignableMoney } from '@/app/features/budget/domain/assignable';
-import { expectedIncome, syncSavings } from '@/app/features/budget/domain/savings';
+import { expectedIncome, settleMonth, syncSavings } from '@/app/features/budget/domain/savings';
 import { limitRows, totalLeft } from '@/app/features/categories/domain/limits';
 import { monthlyCents } from '@/app/features/fixed-payments/domain/fixed-payment';
 import { profileToDraft } from '@/app/features/onboarding/application/onboarding';
@@ -36,6 +36,8 @@ export const SavingsGoalScreen = () => {
   const showToast = useAppStore((s) => s.showToast);
   const { budget, categoryCatalog, fixedPayments, movements, onboarding } = useContainer();
   const [fit, setFit] = useState(true);
+  /** null: como está guardado. */
+  const [count, setCount] = useState<boolean | null>(null);
   const [goal, setGoal] = useState(profile.savings);
   const [typing, setTyping] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,12 +49,14 @@ export const SavingsGoalScreen = () => {
   /** Los límites de las categorías y el dinero del que salen, que baja si sube la meta. */
   const { data: now } = useAsync(async () => {
     const today = budget.today();
-    const [inputs, categories, totals] = await Promise.all([
+    const [inputs, { generalCents }, countable, categories, totals] = await Promise.all([
       budget.assignableInputs(userId, profile),
+      budget.savingsStatus(userId, profile, today),
+      budget.countable(userId, profile),
       categoryCatalog.listCategories(userId),
       movements.monthTotals(userId, monthOf(today)),
     ]);
-    return { today, inputs, rows: limitRows(categories, totals.byCategory) };
+    return { today, inputs, generalCents, countable, rows: limitRows(categories, totals.byCategory) };
   }, [userId, profile]);
 
   const fixed = profile.fixedIncome !== null;
@@ -60,10 +64,20 @@ export const SavingsGoalScreen = () => {
   const value = Math.max(0, goal.value);
   const synced = syncSavings(goal.mode === 'PORCENTAJE' ? { percent: value } : { amountCents: value }, income ?? 0);
   const left = (income ?? 0) - synced.amountCents;
-  const changed = goal.mode !== profile.savings.mode || goal.value !== profile.savings.value;
+  const goalChanged = goal.mode !== profile.savings.mode || goal.value !== profile.savings.value;
+  const wasCounted = (now?.inputs.month.countedCents ?? 0) > 0;
+  const counted = count ?? wasCounted;
+  const changed = goalChanged || counted !== wasCounted;
+  /** Lo que ya contaba o, si no, lo que se puede contar. */
+  const older = wasCounted ? (now?.inputs.month.countedCents ?? 0) : (now?.countable ?? 0);
   const tooMuch = goal.mode === 'MONTO' && income !== null && value > income;
 
-  const maxCents = now ? assignableMoney({ ...profile, savings: { ...goal, value } }, now.today, now.inputs).maxCents : 0;
+  const next = { ...profile, savings: { ...goal, value } };
+  const month = now && { ...now.inputs.month, countedCents: counted ? older : 0 };
+  const maxCents = now && month ? assignableMoney(next, now.today, { ...now.inputs, month }).maxCents : 0;
+  const settled = now && month && settleMonth(next, monthOf(now.today), month);
+  /** Ya apartó la meta entera y además tiene lo de antes: contarlo no libera nada, hay que retirarlo. */
+  const extra = settled && counted && settled.pendingCents === 0 ? Math.min(older, Math.max(0, now.generalCents - synced.amountCents)) : 0;
   const limitsLeft = totalLeft(now?.rows ?? []);
   const limitsOver = !tooMuch && now !== undefined && limitsLeft > maxCents;
   // Menos de S/ 1 no vale la pena repartirlo.
@@ -79,13 +93,16 @@ export const SavingsGoalScreen = () => {
   const save = async () => {
     setError(null);
     if (!changed) return fitToGoal(); // guardar recalcula el día: sin cambios no se toca
-    const draft = profileToDraft(profile, budget.today());
-    const next = await onboarding.changeProfile(
-      userId,
-      profile,
-      fixed ? { ...draft, savings: goal } : { ...draft, variableIncome: { ...draft.variableIncome, savingsPercent: goal.value } },
-    );
-    setProfile(next);
+    let saved = profile;
+    if (goalChanged) {
+      const draft = profileToDraft(profile, budget.today());
+      saved = await onboarding.changeProfile(userId, profile, fixed ? { ...draft, savings: goal } : { ...draft, variableIncome: { ...draft.variableIncome, savingsPercent: goal.value } });
+      setProfile(saved);
+    }
+    if (counted !== wasCounted) {
+      await budget.countSaved(userId, saved, counted);
+      invalidate();
+    }
     await fitToGoal();
   };
 
@@ -139,6 +156,20 @@ export const SavingsGoalScreen = () => {
           </AppText>
           <AppText muted money style={{ textAlign: 'center' }}>
             {free < 0 ? t('Faltan {amount}. Baja la meta', { amount: formatMoney(-free) }) : t('Unos {amount} al día', { amount: formatMoney(Math.floor(free / 3000) * 100) })}
+          </AppText>
+        </View>
+      )}
+      {older > 0 && (
+        <View style={{ gap: space.xs }}>
+          <Checkbox label={t('Contar los {amount} que ya tenía ahorrados', { amount: formatMoney(older) })} checked={counted} onChange={setCount} />
+          <AppText variant="note" muted money accessibilityLiveRegion="polite">
+            {!counted
+              ? t('Ahora la meta es ahorro nuevo: se suma a lo que ya tenías')
+              : extra > 0
+                ? t('Ya apartaste de más: retira {amount} en Inicio para poder usarlo', { amount: formatMoney(extra) })
+                : settled && settled.pendingCents > 0
+                  ? t('Solo este mes. Te falta apartar {amount}', { amount: formatMoney(settled.pendingCents) })
+                  : t('Solo este mes. Por ahora no te falta apartar nada')}
           </AppText>
         </View>
       )}

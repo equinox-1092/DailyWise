@@ -355,4 +355,8 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE movements ADD COLUMN place_lat REAL;
   ALTER TABLE movements ADD COLUMN place_lng REAL;
   `,
+  // 015: lo ahorrado antes que el usuario decidió contar para la meta de un mes. Solo vale ese mes.
+  `
+  ALTER TABLE savings_carry ADD COLUMN counted_cents INTEGER NOT NULL DEFAULT 0 CHECK (counted_cents >= 0);
+  `,
 ];

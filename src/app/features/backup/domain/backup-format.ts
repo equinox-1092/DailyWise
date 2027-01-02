@@ -153,6 +153,8 @@ export const backupSchema = z.strictObject({
     // Desde la migración 012.
     advanceCents: nonNegative.default(0),
     waivedCents: nonNegative.default(0),
+    // Desde la migración 015.
+    countedCents: nonNegative.default(0),
     lastTargetCents: nonNegative.nullable().default(null),
   })).optional(),
   budgetSnapshots: rows(

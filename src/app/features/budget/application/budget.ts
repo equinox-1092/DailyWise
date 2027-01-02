@@ -4,7 +4,8 @@ import { canAfford, type Affordability } from '@/app/features/budget/domain/affo
 import { computeDailyBudget, type DailyBudget, type DailyBudgetInputs, remainingToday, surplusCents } from '@/app/features/budget/domain/daily-budget';
 import { bigIncome, type DatedDue, duesHorizon, monthBefore, NO_SALARY, periodStart, reservedCents, type SalaryStatus, salaryStatus } from '@/app/features/budget/domain/salary';
 import { makeSavingsState } from '@/app/features/budget/application/savings-state';
-import { reservable } from '@/app/features/budget/domain/savings';
+import { lastMonthOpen } from '@/app/features/budget/application/savings';
+import { reservable, settleMonth } from '@/app/features/budget/domain/savings';
 import { addDays, addMonths, diffDays, endOfMonth, type LocalDate, limaToday, maxDate, type MonthKey, monthOf, startOfMonth } from '@/app/shared/domain/calendar';
 import type { FinancialProfile } from '@/app/features/budget/domain/financial-profile';
 import { assertAmount, type Cents } from '@/app/shared/domain/money';
@@ -36,12 +37,14 @@ export interface SavingsStatus {
   /** Cuánto creció el ahorro para la meta de este mes: con esto se cumple el mes. Negativo si se retiró más. */
   grewThisMonthCents: Cents;
   incomeThisMonthCents: Cents;
-  /** Lo apartado antes de hoy (ahorro y metas): lo que el monto del día ya descontó de lo que tienes. */
+  /** Lo apartado (ahorro y metas) que el monto del día descontó de lo que tenías al calcularlo. */
   savedBeforeTodayCents: Cents;
   /** Lo que se puede apartar ahora de lo que falta, sin tocar los pagos ni el colchón. */
   pendingNowCents: Cents;
   /** De eso, lo de meses anteriores. */
   carriedCents: Cents;
+  /** Lo ahorrado antes que ya cuenta para la meta de este mes. */
+  countedCents: Cents;
   /** Ahorro y metas que ya no están en el saldo: se gastaron. */
   uncoveredCents: Cents;
   totalSavedCents: Cents;
@@ -211,6 +214,7 @@ export const makeBudget = (deps: BudgetDeps) => {
       incomeThisMonthCents: month.facts.incomeCents + month.facts.lateIncomeCents,
       pendingNowCents: inputs.pendingSavingsCents,
       carriedCents: Math.min(month.settled.arrearsCents, inputs.pendingSavingsCents),
+      countedCents: month.start.countedCents,
       uncoveredCents: Math.max(0, Math.min(savedTotal, -freeCents)),
       olderCents: month.olderCents,
       totalSavedCents: savedTotal,
@@ -246,6 +250,14 @@ export const makeBudget = (deps: BudgetDeps) => {
     };
   };
 
+  /** Lo ahorrado que se puede contar: lo de antes del mes que se está completando, si sigue ahí. */
+  const countable = async (userId: number, profile: FinancialProfile): Promise<Cents> => {
+    const [month, before] = [monthOf(today()), addDays(today(), 1)];
+    const now = await state.at(userId, profile, month, before);
+    if (settleMonth(profile, month, { ...now.facts, countedCents: 0 }).arrearsCents === 0) return now.olderCents;
+    return Math.min(now.olderCents, (await state.at(userId, profile, addMonths(month, -1), before)).olderCents);
+  };
+
   return {
     today,
     todayBudget,
@@ -256,9 +268,10 @@ export const makeBudget = (deps: BudgetDeps) => {
     async home(userId: number, profile: FinancialProfile): Promise<HomeData> {
       const date = today();
       const tomorrow = addDays(date, 1);
-      const [left, net, totals, savingsInfo, salary, due, next] = await Promise.all([
+      const [left, net, netBefore, totals, savingsInfo, salary, due, next] = await Promise.all([
         leftToday(userId, profile, date),
         ledger.netBetween(userId, profile.openingDate, tomorrow),
+        ledger.netBetween(userId, profile.openingDate, date),
         movements.totalsBetween(userId, startOfMonth(monthOf(date)), date),
         savingsStatus(userId, profile, date),
         salaryOn(userId, profile, date),
@@ -284,7 +297,11 @@ export const makeBudget = (deps: BudgetDeps) => {
           monthExpensesCents: totals.expenseCents,
           monthUnnecessaryCents: totals.unnecessaryCents,
         }),
-        savings: savingsInfo,
+        savings: {
+          ...savingsInfo,
+          // Los primeros días lo apartado se anota en el mes anterior: sin esto, el desglose lo sumaría a un monto que ya lo incluía.
+          savedBeforeTodayCents: Math.min(savingsInfo.savedBeforeTodayCents, Math.max(0, profile.openingBalanceCents + netBefore + budget.salaryCents - budget.availableCents)),
+        },
         salaryDue: due,
         tomorrowBudgetCents: next.budgetCents,
       };
@@ -335,9 +352,31 @@ export const makeBudget = (deps: BudgetDeps) => {
       const month = monthOf(today());
       const last = await savings.lastMark(userId, month);
       const mark = await state.markFor(userId, profile, month, addDays(today(), 1));
-      await uow.run(() => state.save(userId, profile, { ...mark, carriedCents: 0 }, addDays(today(), 1)));
+      // Lo contado que ya bajaba lo atrasado se va con él: si no, bajaría la meta de este mes.
+      const countedCents = Math.max(0, mark.countedCents - mark.carriedCents);
+      await uow.run(() => state.save(userId, profile, { ...mark, carriedCents: 0, countedCents }, addDays(today(), 1)));
       return { undo: () => uow.run(() => (last?.month === month ? savings.saveMark(userId, last) : savings.removeMark(userId, month))) };
     },
+
+    countable,
+
+    /**
+     * Lo ahorrado antes cuenta, o deja de contar, para lo que falta apartar. Solo este mes. Mientras el mes anterior se puede
+     * completar, baja también su meta: si no, la racha pediría lo que aquí ya no se pide. El monto de hoy se calcula otra vez.
+     */
+    countSaved: (userId: number, profile: FinancialProfile, on: boolean): Promise<void> =>
+      uow.run(async () => {
+        const [month, before, ended] = [monthOf(today()), addDays(today(), 1), lastMonthOpen(today())];
+        const mark = await state.markFor(userId, profile, month, before);
+        const countedCents = on ? await countable(userId, profile) : 0;
+        let { lastTargetCents } = mark;
+        if (ended !== null && ended >= profile.openingDate) {
+          const last = (await state.at(userId, profile, monthOf(ended), before)).targetCents;
+          lastTargetCents = Math.max(0, last + Math.min(mark.countedCents, mark.carriedCents) - Math.min(countedCents, mark.carriedCents));
+        }
+        await state.save(userId, profile, { ...mark, countedCents, lastTargetCents }, before);
+        await ledger.reopenSnapshot(userId, today());
+      }),
 
     /** Cómo quedó hoy después de guardar un gasto de `cents` en una categoría. */
     async afterExpense(userId: number, profile: FinancialProfile, categoryId: number | null, cents: Cents): Promise<AfterExpense> {
